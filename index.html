@@ -1,15 +1,16 @@
 <!doctype html>
-<html>
+<html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
-    <title>圣魔机缘</title>
-    <link href="style.css?v=20261102-actionfx1" rel="stylesheet" type="text/css" />
+    <title>圣魔机缘 · 焦土战线 V5 暗流涌动</title>
+    <link href="style.css?v=frontier50" rel="stylesheet" type="text/css" />
   </head>
   <body>
+    <main id="front"><div id="field"></div><dialog id="fpop"></dialog><div id="fnotice" role="status"></div></main>
     <div id="global-invite-alert" style="display: none">
       <span id="invite-alert-text">特工 XXX 邀请你加入房间</span>
       <div>
@@ -22,10 +23,10 @@
       </div>
     </div>
 
-    <div id="auth-overlay" class="fixed-overlay">
+    <div id="auth-overlay" style="display:none" class="fixed-overlay">
       <div id="auth-box" class="modal-content">
         <h1 class="main-title" style="font-size: 2.5em">圣魔机缘</h1>
-        <p class="sub-title">身份验证终端</p>
+        <p class="sub-title">经典账号使用明文密码，请勿与其他账号共用。</p>
 
         <div style="margin-top: 20px">
           <input
@@ -61,7 +62,7 @@
           </button>
         </div>
 
-        <div class="guest-login-divider"><span>或</span></div>
+        <button class="back-link" onclick="location.reload()">返回焦土战线</button><div class="guest-login-divider"><span>或</span></div>
         <button class="guest-login-btn" onclick="handleGuestLogin()">
           🧪 游客离线测试
           <small>不连接 Firebase，仅用于进入大厅、机缘图鉴与 PvE / 沙盒测试</small>
@@ -1587,12 +1588,4 @@
   </div>
 
   <!-- Firebase 延迟到页面主体加载完成后再加载，降低移动端首屏阻塞风险 -->
-  <script src="https://www.gstatic.com/firebasejs/9.1.0/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.1.0/firebase-database-compat.js"></script>
-
-  <!-- App Check 暂时停用，用于定位手机端无法进入的问题 -->
-  <!-- <script src="https://www.gstatic.com/firebasejs/9.1.0/firebase-app-check-compat.js"></script> -->
-
-  <script src="script.js?v=20261102-actionfx1"></script>
-</body>
-</html>
+  <script src="script.js?v=frontier50"></script></body></html>

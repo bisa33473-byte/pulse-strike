@@ -16,7 +16,7 @@ let db = null;
 let backendAvailable = false;
 let backendInitError = null;
 
-try {
+function bootOriginal(){try {
   if (typeof firebase === 'undefined') throw new Error('Firebase SDK 未加载');
   if (!firebase.apps || firebase.apps.length === 0) firebase.initializeApp(firebaseConfig);
 
@@ -32,6 +32,7 @@ try {
 }
 // =============================================================
 
+}
 let isGuestMode = false;
 let myRole = null, roomRef = null, currentRoomId = "", isPvE = false;
 let gameState = null, gameVersion = 'stable', isProcessing = false; 
@@ -168,7 +169,7 @@ function publishDeveloperAnnouncement() {
 // ==================== 用户认证与缓存 ====================
 let currentUser = { uid: "", username: "", title: "初阶特工", avatar: "", signatureTalent: "", community: "", stats: { total: 0, wins: 0 }, factions: { angel: {total:0, wins:0, history:{}}, demon: {total:0, wins:0, history:{}}, heretic: {total:0, wins:0, history:{}} }, friends: {} };
 
-window.onload = function() {
+function originalLogin() {
   const msg = document.getElementById('auth-msg');
   if (!backendAvailable) {
     if (msg) msg.innerText = '在线服务暂不可用，你仍可使用“游客离线测试”进入游戏。';
@@ -3558,7 +3559,7 @@ function showTalentCodex() {
   document.getElementById('codex-modal').style.display = 'flex';
 }
 // Battle presentation layer. Original actions and Firebase data format are retained.
-(() => {
+if(typeof document!=="undefined") (() => {
   const byId = id => document.getElementById(id);
   const controls = byId('action-controls');
   const wheel = byId('command-wheel');
@@ -3722,7 +3723,7 @@ function showTalentCodex() {
 })();
 
 // Readable round report, without changing the shared battle log format.
-(() => {
+if(typeof document!=="undefined") (() => {
   const original = render;
   let lastLog = '';
   render = function(data) {
@@ -3751,7 +3752,7 @@ function showTalentCodex() {
 
 
 // Compare displayed snapshots, not render counts: repeated network updates do not replay FX.
-(() => {
+if(typeof document!=="undefined") (() => {
   const original=render;
   let previous=null, epoch=-1, room='', lastRound=0;
   function effect(parent, cls, text, duration=1800) {
@@ -3813,7 +3814,7 @@ function showTalentCodex() {
 
 
 // Give each resource one explicit grid label (including the original ammo label ID).
-document.querySelectorAll('#stats-board .stat-item').forEach(row => {
+if(typeof document!=="undefined") document.querySelectorAll('#stats-board .stat-item').forEach(row => {
   const caption=document.createElement('span');caption.className='resource-caption';
   Array.from(row.childNodes).forEach(node=>{
     if(node.nodeType===1 && (node.classList.contains('val-text')||node.classList.contains('resource-visual')))return;
@@ -4033,11 +4034,11 @@ function afxReposition() {
     afxLive.forEach(function (item) { if (!item.retired) afxPlace(item); });
   });
 }
-window.addEventListener('scroll', afxReposition, true);
-window.addEventListener('resize', afxReposition);
+if(typeof window!=="undefined") window.addEventListener('scroll', afxReposition, true);
+if(typeof window!=="undefined") window.addEventListener('resize', afxReposition);
 
 // 只有在「回合数前进」且 actionFx 正好是上一回合的结算时才播放，避免重复渲染反复触发
-(() => {
+if(typeof document!=="undefined") (() => {
   const original = render;
   let lastRound = -1;
   let epoch = -1;
@@ -4066,3 +4067,1631 @@ window.addEventListener('resize', afxReposition);
 })();
 
 
+
+if(typeof window!=="undefined"){window.classicStart=async guest=>{
+ document.getElementById("front").hidden=true;
+ if(guest){handleGuestLogin();return}
+ document.getElementById("auth-overlay").style.display="flex";
+ try{
+  for(const file of ["app","database"])await new Promise((ok,no)=>{
+   const tag=document.createElement("script");tag.src="https://www.gstatic.com/firebasejs/9.1.0/firebase-"+file+"-compat.js";tag.onload=ok;tag.onerror=no;document.head.append(tag)
+  });
+  bootOriginal()
+ }catch{}
+ originalLogin()
+};
+}
+
+// ===== 焦土战线 | Hex rules shared by solo, static rooms and optional LAN host =====
+const Frontier=(()=>{
+ // Index, faction, passive and three exclusive upgrades. A second seal allows a second branch.
+ const gifts=[
+ ['圣盾坚壁','防御加 2 盾。一次最多射击 2 发。',
+  ['不动如山','原地防御再回 1 AP。'],['圣域庇护','防御时为相邻队友抵挡 1 点射击，独行时自身多挡 1。'],['破碎之誓','射击时可消耗 1 盾，伤害加 1。']],
+ ['双向渡灵','包扎只需 1 盾，同时为最近的受伤队友恢复 1 血。',
+  ['余光','包扎多回 1 血。'],['回流','包扎后立即补 1 弹。'],['恩典','每逢第 4 回合结束，自己和相邻队友恢复 1 血。']],
+ ['巡光之眼','常驻视野增加 1 格，射程不变。',
+  ['远望','原地装弹后下一回合视野再加 1。'],['寻径','森林每格仅耗 1 AP。'],['先知','射击恰好相距 2 格的目标时伤害加 1。']],
+ ['嗜血狂热','装弹可选耗 1 血换额外 2 弹，冷却 2 回合。开启实验返血时，强化弹首次打出伤害返 1 血。',
+  ['狂猎','嗜血触发时恢复 1 AP。'],['贪婪吞噬','射击穿过防护造成伤害时回复 1 血。'],['濒死狂欢','生命 ≤3 时嗜血不扣血，冷却改为 3 回合。']],
+ ['猎魂印记','射击生命不高于一半的对手，伤害加 1。',
+  ['追风','射击时允许移动 2 格。'],['回收','射击命中后返还 1 发弹药。'],['绝境','自身生命不高于一半时，射击伤害再加 1。']],
+ ['熔火之心','免疫过热伤害。每第 3 回合装弹额外加 1 弹。',
+  ['烈焰','原地射击至少 2 发时，伤害加 1。'],['余烬','地刺击中趴下者多造成 1 伤。'],['炽甲','使用石头后额外获得 1 盾。']],
+ ['缄默','可主动隐匿至下回合结束，攻击会解除，相邻可发现。冷却 3 回合。',
+  ['无声行者','隐匿中进入森林仅耗 1 AP。'],['虚假足迹','隐匿移动时留下原地残影，欺骗远处敌人一回合。'],['暗幕降临','开启隐匿时，相邻敌人下回合视野减 1。']],
+ ['镜中人','趴下成功避开射击时获得 1 弹，每回合一次。',
+  ['折射','趴下避弹时同时获得 1 盾。'],['倒影','石头反弹地刺的伤害加 1。'],['易位','使用石头后交换自身弹药与护盾。']],
+ ['归光还魂','首次受到致命伤时复活至 2 血，清空弹盾。',
+  ['复苏','立刻恢复 2 血。'],['遗志','每次包扎后补 1 盾。'],['轮回','每第 4 回合结束恢复 1 AP。']]
+ ];
+ const has=(p,k)=>p.core===k,up=(p,k,j)=>has(p,k)&&p.branches?.includes(j);
+ const sight=p=>Math.max(1,3+(p.sky||0)+(p.scan||0)+Number(has(p,2))+Number(!!p.scout)+Number(!!p.watch)-Number(!!p.blind));
+ function clear(g,a,b){
+  const n=dist(a,b);if(n<2)return true;
+  let [x,y]=xy(a),[q,r]=xy(b);
+  for(let i=1;i<n;i++){
+   const u=x+(q-x)*i/n+1e-6,v=y+(r-y)*i/n+2e-6,w=-u-v;
+   let A=Math.round(u),B=Math.round(v),C=Math.round(w);
+   if(Math.abs(A-u)>Math.max(Math.abs(B-v),Math.abs(C-w)))A=-B-C;
+   else if(Math.abs(B-v)>Math.abs(C-w))B=-A-C;
+   if(g.fog?.includes(key(A,B))||['peak','rock'].includes(g.map[key(A,B)]))return false
+  }
+  return true
+ }
+ function canSee(g,p,u){
+  if(!u?.pos)return false;
+  const d=dist(p.pos,u.pos);
+  if(d<=1)return true;
+  if(d>sight(p)||!clear(g,p.pos,u.pos))return false;
+  if(!enemy(p,u)||g.me)return true;
+  if(u.reveal)return true;
+  if((u.veil||u.hidden)&&!around(u.pos).some(k=>g.map[k]==='sun')&&g.map[u.pos]!=='sun')return false;
+  return d<=sight(p)-Number(!!u.evade)-Number(g.map[u.pos]==='rock')
+ }
+ const direction=(a,b)=>{const [x,y]=xy(a),[q,r]=xy(b);return (Math.round(Math.atan2((r-y)*.866,q-x+(r-y)/2)*3/Math.PI)+6)%6};
+ const dirs=['东','东南','西南','西','西北','东北'];
+ function remember(g,p,all){
+  p.memory??={};
+  for(const u of all){
+   if(!enemy(p,u))continue;
+   const ghost=p.memory[u.id],seen=canSee(g,p,u);
+   if(!u.hp){delete p.memory[u.id];continue}
+   const fake=!seen&&u.decoy&&dist(p.pos,u.decoy)>1&&dist(p.pos,u.decoy)<=sight(p)&&clear(g,p.pos,u.decoy);
+   if(seen||fake){
+    const pos=seen?u.pos:u.decoy;
+    p.memory[u.id]={pos,id:u.id,age:0,hp:dist(p.pos,pos)<=1?u.hp:null}
+   }else if(ghost){
+    ghost.age++;
+    if(ghost.age>=3||dist(p.pos,ghost.pos)<=1||g.map[ghost.pos]!=='wood'&&dist(p.pos,ghost.pos)<=sight(p)&&clear(g,p.pos,ghost.pos)&&!has(u,6))delete p.memory[u.id]
+   }
+  }
+ }
+ const stations=['well','inn','star','echo','altar'];
+ function shuffled(list){
+  const copy=list.slice();
+  for(let i=copy.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[copy[i],copy[j]]=[copy[j],copy[i]]}
+  return copy
+ }
+ const styles=['追猎','稳健','侦察','伺机','地形'];
+ function establish(g,big){
+  g.readyAt={};
+  const pool=stations.filter(x=>g.bless||x!=='altar'),take=()=>pool.splice(Math.floor(Math.random()*pool.length),1)[0];
+  const types=[take(),take()];
+  const cells=Object.keys(g.map).filter(k=>g.map[k]==='plain'&&dist(k)>=2&&dist(k)<4&&(!big||!['1,-3','-1,3','2,2','-2,-2'].includes(k))&&g.map[xy(k).map(x=>-x).join(',')]==='plain');
+  if(!big)for(const k in g.map)if(g.map[k]==='sun')g.map[k]=types[0];
+  for(const t of big?types:types.slice(1)){
+   if(!cells.length){
+    const lone=Object.keys(g.map).filter(k=>g.map[k]==='plain'&&dist(k)>1&&dist(k)<4&&!['1,-3','2,2'].includes(k));
+    if(lone.length)g.map[lone[Math.floor(Math.random()*lone.length)]]=t;
+    else if(!big)g.map[Object.keys(g.map).find(k=>g.map[k]===types[0])]=t;
+    continue
+   }
+   const k=cells[Math.floor(Math.random()*cells.length)],j=xy(k).map(x=>-x).join(',');
+   g.map[k]=g.map[j]=t;
+   cells.splice(cells.indexOf(k),1);cells.splice(cells.indexOf(j),1)
+  }
+ }
+ function station(g,p){
+  const tile=g.map[p.pos];
+  const ready=g.readyAt[p.pos]||0;
+  // Simultaneous activation is shared. Seat order cannot win a contested building.
+  if(!stations.includes(tile)||(ready>g.round&&ready!==g.round+4)||p.last!=='guard')return;
+  if(tile==='well'){if(p.hp===p.max)return;p.restore+=2}
+  if(tile==='inn')p.ap=Math.min(6,p.ap+3);
+  if(tile==='star')p.watch=2;
+  if(tile==='altar'){if(!g.bless||p.respec||p.usedAltar||p.foe)return;p.respec=p.usedAltar=true}
+  if(tile==='echo')p.listen=true;
+  p.rang=true;g.readyAt[p.pos]=g.round+4;add(p,'激活 · '+terrains[tile][0])
+ }
+ function listen(g,p,all){
+  p.signals=[];
+  for(const x of all){
+   if(!enemy(p,x)||canSee(g,p,x)||g.map[x.pos]==='void'||g.map[p.pos]==='void')continue;
+   const d=dist(p.pos,x.pos);
+   let type=x.rang?'建筑':x.last==='shoot'?'射击':x.last==='dash'&&x.trace.length>1?'疾行':x.order.cast?'机缘':x.heat>=2?'热源':'';
+   if(!type||d>(p.listen?7:Math.max(sight(p)+1,4)))continue;
+   const dir=direction(p.pos,x.pos);
+   p.signals.push({dir,type});
+   if(g.map[x.pos]==='mirror'&&g.round%5===0)p.signals.push({dir:(dir+3)%6,type:'镜海回声'})
+  }
+  const recent=p.signals.slice(0,5);
+  if(p.listen)p.signals.push(...(p.lastSound||[]).map(x=>({...x,type:'上轮'+x.type})));
+  p.lastSound=recent;p.listen=false;
+  if(p.signals.length)add(p,'感知 · '+p.signals.map(s=>dirs[s.dir]+'方'+s.type).join(' / '))
+ }
+ const maxShot=p=>Math.min(p.ammo,has(p,0)?2:5);
+ const healCost=p=>has(p,1)?1:2;
+ const moveLimit=(p,a)=>a==='shoot'&&up(p,4,0)?2:skills[a][1];
+ function offer(p){
+  const list=[],pool=gifts.map((_,i)=>i);
+  if(Number.isInteger(p.favorite)&&p.favorite>=0&&p.favorite<9&&Math.random()<.5)list.push(p.favorite);
+  while(list.length<3){
+   const bag=pool.filter(n=>!list.includes(n)).flatMap(n=>Math.floor(n/3)===p.prayer?[n,n,n]:[n]);
+   list.push(bag[Math.floor(Math.random()*bag.length)])
+  }
+  return list
+ }
+ function choose(p,n){
+  guard(p.offer?.includes(n),'这个选项已失效');
+  if(p.core==null){p.core=n;add(p,'获得机缘 · '+gifts[n][0])}
+  else{
+   p.branches.push(n);
+   if(up(p,8,0)&&n===0)p.hp=Math.min(p.max,p.hp+2);
+   add(p,'觉醒 · '+gifts[p.core][n+2][0])
+  }
+  p.offer=null
+ }
+ function settle(g){
+  if(!g.bless||g.state!=='fight')return;
+  const level=g.mode==='coop'?Math.min(g.lit.length,2):Number(g.round>=6);
+  for(const p of living(g)){
+   if(p.foe)continue;
+   for(let i=0;i<4;i++){
+    if(p.core==null)p.offer??=offer(p);
+    else if(p.branches.length<level)p.offer=[0,1,2].filter(k=>!p.branches.includes(k));
+    else break;
+    if(!p.ai)break;
+    choose(p,p.offer[Math.floor(Math.random()*p.offer.length)])
+   }
+   discover(g,p)
+  }
+  g.choosing=living(g).some(x=>x.offer)
+ }
+ const directions=[[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]];
+ const terrains={
+  well:['生命之泉','#38aaa2',1,'在此防御恢复 2 血，满血不消耗。'],
+  inn:['古代驿站','#cb8851',1,'在此防御额外恢复 3 AP。'],
+  star:['观星塔','#6384da',1,'在此防御，接下来两回合视野增加 1 格。'],
+  echo:['回响神殿','#bd76bd',1,'在此防御，听取附近七格动静并回顾上轮声响。'],
+  altar:['圣魔祭坛','#b68a51',1,'在此防御，获得一次重选觉醒的机会，每人限一次。'],
+  plain:['草甸','#6eae73',1,'平坦草地，移动消耗 1 AP。'],
+  wood:['苍松林','#388774',2,'进入 2 AP，林内 1。静止隐蔽，林内慢行保持。未攻击时减 1 射击伤害。'],
+  rock:['荒芜废墟','#9c9482',2,'进入 2 AP，区内 1。阻隔远视，石头多补 1 盾。'],
+  center:['焦土中心','#d9ab63',1,'装弹额外获得 1 弹。'],
+  sun:['永昼圣堂','#ebc878',1,'相邻区域削弱隐蔽。每逢第 4 的倍数回合，消耗 2 盾恢复 1 血。'],
+  fire:['熔毁边境','#dc7052',1,'装弹额外加 1 弹、积热 2。热量达 4 损失 1 血并清零。石头或离开可散热 2。'],
+  mirror:['镜海遗迹','#589ed0',1,'每 5 回合交换弹盾，石头免疫。潮汐时，动静会产生反向回声。'],
+  void:['寂静教廷','#9475c2',1,'回合开始时身处此区，不能连续两次使用相同指令。'],
+  peak:['断崖','#657f90',99,'无法进入，需要绕行。'],
+  tower:['封印塔','#52d4c2',1,'讨伐者在此结束移动即可永久点亮。点亮两座，领主失去无敌。'],
+  abyss:['深渊王座','#944858',1,'深渊领主的据点。解除封印后集中火力。']
+ };
+ const skills={reload:['装弹',1,'补 1 弹'],guard:['防御',1,'加 1 盾并挡弹'],shoot:['射击',1,'射程 2 格'],duck:['趴下',0,'避弹 · 补 1 AP'],spike:['地刺',0,'避弹 · 克制趴下'],stone:['石头',0,'反刺 · 补 1 AP'],heal:['包扎',0,'2 盾换 1 血'],dash:['疾行',4,'移动至多 4 格']};
+ const key=(q,r)=>q+','+r,xy=k=>k.split(',').map(Number);
+ function dist(a,b='0,0'){let [q,r]=xy(a),[x,y]=xy(b);return Math.max(Math.abs(q-x),Math.abs(r-y),Math.abs(q+r-x-y))}
+ function around(k){let [q,r]=xy(k);return directions.map(([x,y])=>key(q+x,r+y))}
+ const towers=['-3,0','0,3','3,-3'],lair='3,0';
+ const fields=[
+  ['随机战场','每局从三张战场中抽取一张。'],
+  ['烬潮原野','苍松林、熔毁边境、镜海遗迹、荒芜废墟。特殊建筑分守两翼。',['wood','fire','mirror','rock']],
+  ['失语回廊','苍松林、熔毁边境、寂静教廷、镜海遗迹。贯穿中路的草地便于快速转移。',['wood','fire','void','mirror']],
+  ['沉星环城','苍松林、荒芜废墟、镜海遗迹、寂静教廷。内环开阔，外围适合迂回。',['wood','rock','mirror','void']]
+ ];
+ const spawns=['0,-4','4,-4','4,0','0,4','-4,4','-4,0'];
+ function generate(big,seed,kind=1){
+  const map={},radius=big?6:4;
+  const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  const pick=a=>a[Math.floor(rand()*a.length)];
+  const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){let j=Math.floor(rand()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+  const holy=shuffle(['sun','mirror','fire','void']);
+  for(let r=-radius;r<=radius;r++)for(let q=-radius;q<=radius;q++){
+   const k=key(q,r),d=dist(k);if(d>radius)continue;
+   let tile='plain';
+   if(big){
+    const v=rand();tile=v<.17?'wood':v<.26?'rock':'plain';
+    ['-2,-2','-3,3','2,2','2,-3'].forEach((loc,i)=>{if(dist(k,loc)<=1)tile=holy[i]});
+    if(['-1,2','1,-2','-4,2','4,-2','2,-5','-2,5'].includes(k))tile='peak';
+    if(towers.includes(k))tile='tower';
+    if(k===lair)tile='abyss';
+    if(d===radius)tile='plain'
+   }
+   map[k]=d===0?'center':tile
+  }
+  if(big)return map;
+  if(!kind)kind=pick([1,2,3]);
+  const keys=Object.keys(map),axis=pick([0,1,2]);
+  const road=k=>{let [q,r]=xy(k);return kind===2?[q,r,q+r][axis]===0:kind===3&&dist(k)===1};
+  const pool=keys.filter(k=>!road(k)&&!spawns.includes(k)&&dist(k)>0);
+  const shrine=pick(pool.filter(k=>dist(k)===2));
+  map[shrine]=map[xy(shrine).map(v=>-v).join(',')]='sun';
+  // Grow four compact connected provinces, leaving the spawn corners neutral.
+  const free=pool.filter(k=>map[k]==='plain');
+  for(let attempt=0;attempt<80;attempt++){
+   const remaining=new Set(free),zones=[];
+   for(const tile of shuffle(fields[kind][2])){
+    const options=free.filter(k=>dist(k)<=3&&dist(k)>=2&&zones.every(z=>dist(k,z.cells[0])>=3));
+    if(!options.length)break;
+    const root=pick(options);remaining.delete(root);
+    zones.push({tile,cells:[root],size:6+Math.floor(rand()*3)})
+   }
+   if(zones.length!==4)continue;
+   for(let step=1;step<=7;step++)for(const z of shuffle(zones)){
+    if(step>=z.size)continue;
+    let best,score=-Infinity;
+    for(const k of new Set(z.cells.flatMap(around))){
+     if(!remaining.has(k))continue;
+     const weight=around(k).filter(x=>z.cells.includes(x)).length*2-dist(k,z.cells[0])+rand()*2.5;
+     if(weight>score){score=weight;best=k}
+    }
+    if(best){z.cells.push(best);remaining.delete(best)}
+   }
+   if(zones.some(z=>z.cells.length<6))continue;
+   for(const z of zones)for(const k of z.cells)map[k]=z.tile;
+   return map
+  }
+  return generate(false,seed^0xac537,kind)
+ }
+ function guard(ok,msg){if(!ok)throw Error(msg)}
+ const living=g=>g.units.filter(p=>p.hp>0||g.me&&p.pos&&!p.dead);
+ const at=(g,id)=>g.units.find(p=>p.id===id);
+ const enemy=(a,b)=>a.id!==b.id&&a.side!==b.side;
+ const visible=(g,u)=>Object.keys(g.map).filter(k=>dist(k,u.pos)<=sight(u)&&clear(g,u.pos,k));
+ const add=(p,line)=>{p.news.unshift(line);p.news.length=Math.min(14,p.news.length)};
+ function discover(g,p){const v=visible(g,p);p.knownMap??={};for(const k of v)p.knownMap[k]=g.map[k];p.seen=[...new Set(p.seen.concat(v))]}
+ const botNames=['白昼','长夜','天穹','墨羽','潮汐','微光'];
+ const clean=x=>String(x||'').replace(/[^\u4e00-\u9fffA-Za-z0-9_-]/g,'').slice(0,10)||'旅者';
+ function seat(g,name,token,ai=false){
+  const id=[1,2,3,4,5,6].find(i=>!at(g,i));
+  guard(id&&g.units.length<(g.mode==='coop'?3:6),'席位已满，房主可先移除 AI');
+  const side=g.mode==='coop'?1:g.mode==='team'?g.units.filter(x=>x.side===1).length<=g.units.filter(x=>x.side===2).length?1:2:id;
+  g.units.push({id,name:ai?botNames[id-1]:clean(name),token,ai,side,ready:ai||id===1})
+ }
+ // V5 · Public forecasts are generated by the host, once per turn.
+ const defaults={zone:'roam',size:'auto',fog:true,sky:true,woods:true,burn:true,renew:true,scan:true,core:'random',tracks:true,blood:true};
+ const prizes={holy:'神圣',mana:'魔能',eye:'洞察',fate:'命运'};
+ function area(g,r){
+  const fixed={c:'0,0',rad:g.radius};
+  if(g.mode==='coop'||r<12)return fixed;
+  const mode=g.rules.zone;
+  let t=r<16?1:2,rad=r<16?3:r<20?2:r<27||['roam','arc'].includes(mode)?1:0;
+  if(mode==='arc'&&r>=20){
+   const [x,y]=xy(g.axis),start=g.orbit.indexOf(key(2*x,2*y));
+   return {rad,c:g.orbit[(start+12+g.sign*(1+Math.floor((r-20)/2)))%12]}
+  }
+  if(mode==='fixed')t=0;
+  else if(r>=20&&mode!=='offset'){
+   const step=1+Math.floor((r-20)/(mode==='fast'?1:2));
+   t=mode==='roam'?Math.abs(step%8-4)-2:2-Math.min(4,step)
+  }
+  const [x,y]=xy(g.axis);return {c:key(x*t,y*t),rad}
+ }
+ function prepare(g){
+  const r=g.round,opt=g.rules,big=g.mode==='coop',keys=Object.keys(g.base);
+  g.z=area(g,r);g.next=area(g,r+1);g.next2=area(g,r+2);
+  const fog=t=>!big&&opt.fog&&t>=6&&t<=9?keys.filter(k=>{const [x,y]=xy(k);return [x,y,x+y][g.wind]===g.sign*(t-8)}):[];
+  g.fog=fog(r);g.warn=fog(r+1);
+  g.sky=!big&&opt.sky&&[14,15].includes(r)?g.light:0;
+  g.forecast=!big&&opt.sky&&r===13?g.light:0;
+  g.prize=!big&&!g.taken&&opt.core!=='off'&&r>=10&&r<=14?g.orbit[(g.phase+r)%12]:null;
+  g.future=!big&&!g.taken&&opt.core!=='off'&&r>=9&&r<14?g.orbit[(g.phase+r+1)%12]:null;
+  g.map={...g.base};
+  if(!big&&opt.woods&&r>=10&&r<=12)for(const k of g.grove)g.map[k]='wood';
+  for(const [k,t] of Object.entries(g.burned))if(t>=r)g.map[k]='plain';
+  if(!big&&opt.renew&&r===14)g.readyAt={};
+  for(const p of living(g)){
+   p.sky=g.sky;p.scan=0;p.track=[];
+   if(g.map[p.pos]!=='wood')p.hidden=false;
+   if(opt.tracks)for(const x of living(g)){
+    if(enemy(p,x)&&x.last==='dash'&&x.trace?.length>1&&dist(p.pos,x.trace[0])<=1&&!canSee(g,p,x)&&g.map[x.trace[0]]!=='void')p.track.push(x.trace[0])
+   }
+   discover(g,p)
+  }
+ }
+ function initTide(g){
+  g.base={...g.map};g.burned={};g.taken=null;g.history=[];
+  const pick=a=>a[Math.floor(Math.random()*a.length)];
+  g.axis=pick(around('0,0'));g.light=pick([1,-1]);g.wind=pick([0,1,2]);g.sign=pick([1,-1]);
+  const pool=Object.keys(prizes).filter(k=>k!=='fate'||g.bless);
+  g.kind=pool.includes(g.rules.core)?g.rules.core:g.rules.core==='fate'?'mana':pick(pool);
+  const keys=Object.keys(g.map),angle=k=>Math.atan2(xy(k)[1],xy(k)[0]);
+  g.orbit=keys.filter(k=>dist(k)===2).sort((a,b)=>angle(a)-angle(b));g.phase=pick([...Array(12).keys()]);
+  const root=pick(keys.filter(k=>dist(k)<=3&&g.map[k]==='plain'&&around(k).some(j=>g.map[j]==='wood')));
+  g.grove=root?[root,...around(root).filter(k=>g.map[k]==='plain').slice(0,2)]:[];
+  prepare(g)
+ }
+ function scan(g,p){
+  guard(g.rules.scan&&p.hp&&!p.order&&!g.choosing&&p.ap>=2&&!(p.scanAt>g.round),'侦察未就绪');
+  p.ap-=2;p.scan=1;p.scanAt=g.round+3;discover(g,p);add(p,'主动侦察 · 本轮视野 +1，消耗 2 AP')
+ }
+ function collect(g){
+  if(!g.prize)return;
+  const on=living(g).filter(p=>p.pos===g.prize);
+  if(on.length!==1)return;
+  const p=on[0];if(p.last!=='guard'||p.trace.length!==1)return;
+  if(g.kind==='holy'){p.hp=Math.min(p.max,p.hp+2);p.shield=Math.min(5,p.shield+1)}
+  if(g.kind==='mana'){p.ap=Math.min(6,p.ap+2);p.ammo=Math.min(5,p.ammo+1)}
+  if(g.kind==='eye')p.watch=Math.max(p.watch,3);
+  if(g.kind==='fate')p.respec=true;
+  g.taken={id:p.id,r:g.round};
+  for(const u of living(g))add(u,'P'+p.id+' 取得'+prizes[g.kind]+'核心')
+ }
+ function snapshot(g,all){
+  const cells=Object.keys(g.base),changes=Object.fromEntries(cells.filter(k=>g.base[k]!==g.map[k]).map(k=>[k,g.map[k]]));
+  return {r:g.round,z:g.z,sky:g.sky,fog:g.fog,prize:g.prize,changes,units:all.map(p=>({
+   id:p.id,pos:p.pos,hp:p.hp,ap:p.ap,vis:visible(g,p).map(k=>cells.indexOf(k)),see:all.filter(x=>canSee(g,p,x)).map(x=>x.id),a:p.order.a
+  }))}
+ }
+ function create(mode,name,token){
+  guard(['free','team','coop'].includes(mode),'模式无效');
+  const g={rules:{...defaults},mode,units:[],state:'lobby',version:0,round:0,session:0};
+  seat(g,name,token);return g
+ }
+ function start(g){
+  guard(g.units.length>=2,'请添加 AI 或邀请好友');
+  guard(g.units.every(p=>p.ready),'等待其他玩家准备');
+  const big=g.mode==='coop';
+  guard(!big||g.units.length===3,'合作需要三名队员，可用 AI 补位');
+  guard(g.mode!=='team'||new Set(g.units.map(p=>p.side)).size===2,'请分配两支队伍');
+  g.choosing=false;g.state='fight';g.session++;g.round=1;g.lit=[];g.field=big?0:g.layout||1+Math.floor(Math.random()*3);g.map=generate(big,Math.floor(Math.random()*4294967296),g.field);g.radius=big?6:4;
+  establish(g,big);
+  if(!big&&(g.rules.size==='large'||g.rules.size==='auto'&&g.units.length>=5)){
+   g.radius=5;for(let x=-5;x<=5;x++)for(let y=-5;y<=5;y++)if(dist(key(x,y))===5)g.map[key(x,y)]='plain'
+  }
+  initTide(g);
+  let spawn=spawns.slice();const roll=Math.floor(Math.random()*6);
+  spawn=spawn.slice(roll).concat(spawn.slice(0,roll));if(Math.random()<.5)spawn.reverse();
+  if(big){
+   spawn=['-5,0','-5,1','-4,-1','1,-3','2,2',lair];
+   for(let j=2;j>0;j--){const h=Math.floor(Math.random()*(j+1));[spawn[h],spawn[j]]=[spawn[j],spawn[h]]}for(let i=4;i<=6;i++)g.units.push({id:i,name:['巡夜者','守誓者','深渊领主'][i-4],ai:true,token:'',side:2,boss:i===6,foe:true});
+  }
+  if(g.radius===5)spawn=spawn.map(k=>xy(k).map(x=>x*1.25).join(","));
+  const count=[0,0,0];
+  g.units.forEach((p,i)=>{
+   const pos=big?spawn[i]:g.mode==='team'?spawn[([0,1,5,2,4][count[p.side]++]+(p.side-1)*3)%6]:spawn[Math.floor(6*i/g.units.length)];
+   let max=p.boss?15:big?(p.foe?5:10):8;
+   Object.assign(p,{pos,hp:max,max,ammo:p.boss?3:1,shield:1,ap:4,steps:0,dealt:0,kills:0,style:Math.floor(Math.random()*5),read:{},track:[],knownMap:{},memory:{},signals:[],trail:[],escapeCD:0,watch:0,heat:0,cd:0,seen:[],news:[],last:'',order:null});
+   Object.assign(p,{core:null,branches:[],skillCD:0,cool:0,veil:0,offer:null});
+   discover(g,p)
+  });
+  settle(g)
+ }
+ const locked=(g,p,a)=>g.map[p.pos]==='void'&&p.last===a;
+ const entry=(g,p,a,b)=>g.map[b]==='wood'&&(up(p,2,1)||up(p,6,0)&&p.veil)||g.map[a]===g.map[b]&&['wood','rock'].includes(g.map[b])?1:terrains[g.map[b]][2];
+ function routes(g,p,a){
+  if(!g.me&&p.knownMap)g={...g,map:p.knownMap};
+  const paths={[p.pos]:{cost:0,path:[]}},queue=[p.pos],limit=moveLimit(p,a),known=new Set(p.seen);
+  while(queue.length){
+   const k=queue.shift(),path=paths[k];if(path.path.length>=limit)continue;
+   for(const j of around(k)){
+    if(dist(j)>g.radius||!known.has(j)&&a!=='dash')continue;
+    const cost=path.cost+(known.has(j)?entry(g,p,known.has(k)?k:'',j):1);
+    if(cost>p.ap||paths[j]?.cost<=cost)continue;
+    paths[j]={path:[...path.path,j],cost,unknown:!!path.unknown||!known.has(j)};queue.push(j)
+   }
+  }
+  return paths
+ }
+ function walk(g,p,all){
+  const o=p.order;let cost=0;const path=[],start=p.pos;
+  const known=new Set(all.filter(x=>enemy(p,x)&&canSee(g,p,x)).map(x=>x.id));
+  for(const j of o.path){
+   const next=cost+entry(g,p,p.pos,j);
+   if(next>p.ap||g.map[j]==='peak')break;
+   cost=next;path.push(j);p.pos=j;discover(g,p);
+   if(o.a==='dash'&&all.some(x=>enemy(p,x)&&!known.has(x.id)&&canSee(g,p,x)))break
+  }
+  p.pos=start;o.cost=cost;o.path=path;o.to=path.at(-1)||start;
+  p.steps+=path.length;
+  p.fleeing=o.a==='dash'&&path.length&&!p.escapeCD?[...known].filter(id=>dist(start,at(g,id).pos)<=2):[];
+  p.escapeCD=Math.max(0,p.escapeCD-1)
+ }
+ function targets(g,p,a,to){
+  return living(g).filter(x=>enemy(p,x)).filter(x=>{
+   const pos=canSee(g,p,x)?x.pos:x.decoy&&clear(g,p.pos,x.decoy)&&dist(p.pos,x.decoy)>1&&dist(p.pos,x.decoy)<=sight(p)?x.decoy:null;
+   return pos&&dist(to,pos)<=(a==='spike'?1:2)
+  })
+ }
+ function check(g,p,o){
+  guard(p.hp>0&&!p.order&&o&&Object.hasOwn(skills,o.a),'指令无效或已锁定');
+  guard(!locked(g,p,o.a),'教廷禁止重复指令');
+  const dest=routes(g,p,o.a)[o.to];guard(dest&&Array.isArray(dest.path),'无法抵达该地格');
+  if(['shoot','spike'].includes(o.a)){
+   if(o.aim)guard(typeof o.aim==='string'&&p.seen.includes(o.aim)&&dist(o.to,o.aim)<=(o.a==='shoot'?2:1),'请指定射程内已探索的格子');
+   else guard(targets(g,p,o.a,o.to).some(x=>x.id===o.id),'请选择射程内可见的敌人');
+   if(o.a==='shoot')guard(Number.isInteger(o.n)&&o.n>=1&&o.n<=maxShot(p),'弹药不足');
+  }
+  if(o.cast)guard(has(p,6)&&!p.skillCD&&!['shoot','spike'].includes(o.a)||up(p,0,2)&&o.a==='shoot'&&p.shield,'机缘技能不可用');
+  if(o.a==='heal')guard(p.shield>=healCost(p)&&p.hp<p.max&&!p.cd,'包扎需要受伤、2 盾且冷却完毕');
+  return {blood:!!o.blood,a:o.a,to:o.to,id:o.aim?0:o.id,aim:['shoot','spike'].includes(o.a)?o.aim:null,n:o.n,cast:!!o.cast,decoy:!!(o.id&&at(g,o.id)?.decoy&&!canSee(g,p,at(g,o.id))),cost:dest.cost,path:dest.path}
+ }
+ function ai(g,p){
+  // Score only observed terrain, public objectives and personal memories.
+  const view=visible(g,p),known=new Set(p.seen),big=g.mode==='coop',safeR=big?6:safe(g);
+  const foes=shuffled(living(g)).filter(x=>enemy(p,x)&&(!x.boss||g.lit.length>=2)).map(x=>{
+   if(canSee(g,p,x))return {id:x.id,pos:x.pos,weak:dist(p.pos,x.pos)<=1&&x.hp<=2,loaded:dist(p.pos,x.pos)<=1&&x.ammo>0};
+   if(x.decoy&&view.includes(x.decoy)&&dist(p.pos,x.decoy)>1)return {id:x.id,pos:x.decoy};
+  }).filter(Boolean).sort((a,b)=>dist(p.pos,a.pos)-dist(p.pos,b.pos));
+  const near=foes[0],d=near?dist(p.pos,near.pos):99,style=p.style;
+  const danger=p.hp<=Math.ceil(p.max*.35)||foes.length>=2&&style===3;
+  const allies=shuffled(living(g)).filter(x=>x!==p&&!enemy(p,x)&&view.includes(x.pos));
+  const mem=shuffled(Object.values(p.memory)).filter(m=>m.age&&m.pos!==p.pos);
+  const need=t=>t==='well'?p.hp<p.max-1:t==='inn'?p.ap<3:t==='altar'?g.bless&&!p.usedAltar&&!p.foe:t==='star'||t==='echo';
+  const usable=k=>known.has(k)&&need(g.map[k])&&(!view.includes(k)||(g.readyAt[k]||0)<=g.round);
+  const rand=Math.random();
+  let a='reload',id=0,aim;
+  if(danger&&d<=2&&p.ap>=2&&!p.boss&&!near.weak&&rand<.72)a='dash';
+  else if(d<=2&&p.ammo&&(near.weak||rand<(style===0?.84:.64))) {a='shoot';id=near.id}
+  else if(p.hp<p.max-1&&p.shield>=2&&!p.cd&&(d>2||rand<.5))a='heal';
+  else if(d<=1&&rand>.82){a='spike';id=near.id}
+  else if(d<=2&&near.loaded&&rand>.65)a=rand>.87?'duck':'guard';
+  else if(usable(p.pos))a='guard';
+  else if(!near&&mem.length&&dist(mem[0].pos,p.pos)<=2&&p.ammo>=3&&rand<.24){a='shoot';aim=mem[0].pos}
+  else if(p.ammo>=2&&p.shield<3&&rand<.49)a='guard';
+  else if(!near&&p.ammo>=2&&p.ap>=2)a='dash';
+  else if(p.ammo>=4)a=rand<.6?'guard':'stone';
+  if(near&&d<=2&&p.read?.[near.id]==='shoot'&&rand<.26){a='duck';id=0;aim=null}
+  else if(!near&&p.ammo>=2&&mem.some(x=>x.age===1&&dist(p.pos,x.pos)<=2)&&rand<.30){a='shoot';aim=mem.find(x=>x.age===1&&dist(p.pos,x.pos)<=2).pos}
+  if(g.prize===p.pos&&p.hp>=3){a='guard';id=0;aim=null}
+  if(!big&&(dist(p.pos,g.z.c)>safeR||dist(p.pos,g.next.c)>g.next.rad+1)){a=p.ap>=2?'dash':'guard';id=0;aim=null}
+  if(locked(g,p,a)){a=a==='guard'?'reload':'guard';id=0;aim=null}
+  let goals=[];
+  if(big&&!p.foe){
+   const open=towers.filter(k=>!g.lit.includes(k));
+   goals=[g.lit.length>=2?lair:open[(p.id-1)%open.length]];
+   const friend=allies.find(x=>x.hp<=3);if(friend&&g.lit.length<2)goals=[friend.pos]
+  }else if(big)goals=[p.boss?lair:towers[(p.id+Math.floor(g.round/7))%3]];
+  else if(!near){
+   const places=p.seen.filter(k=>usable(k)&&dist(k,g.z.c)<=safeR);
+   if(places.length&&(danger||style===4||rand<.32))goals=places;
+   else if(mem.length&&style!==2)goals=mem.map(m=>m.pos);
+   else if(p.signals.length&&style!==1)goals=p.seen.filter(k=>direction(p.pos,k)===p.signals[0].dir&&dist(p.pos,k)>=2);
+   if(!goals.length)goals=p.seen.filter(k=>dist(k,g.z.c)<=safeR&&g.map[k]!=='peak'&&around(k).some(j=>dist(j,g.z.c)<=safeR&&!known.has(j)));
+  }
+  let best=-Infinity,to=p.pos;
+  for(const [k,path] of Object.entries(routes(g,p,a))){
+   if(g.prize===p.pos&&a==='guard'&&k!==p.pos||p.boss&&k!==p.pos||aim&&k!==p.pos||id&&dist(k,near.pos)>(a==='shoot'?2:1))continue;
+   const t=known.has(k)?g.map[k]:'',range=near?dist(k,near.pos):0;
+   let score=Math.random()*.94-9*Math.max(0,dist(k,g.z.c)-safeR);
+   if(!big)score-=5*Math.max(0,dist(k,g.next.c)-g.next.rad)+1.4*Math.max(0,dist(k,g.next2.c)-g.next2.rad);
+   if(g.prize&&p.hp>=3&&d>1)score-=2.3*dist(k,g.prize)+.7*dist(k,g.future||g.prize);
+   if(g.warn.includes(k)&&danger)score+=1;
+   if(!near&&p.track?.includes(k))score+=1.5;
+   if(!near&&style===4&&g.prize)score-=dist(k,g.prize);
+   if(style===1&&t==='wood'&&!near)score+=1;
+   if(near)score+=danger||a==='dash'?range*2.4:-Math.abs(range-(style===0?1:2))*2;
+   else if(goals.length)score-=Math.min(...goals.map(j=>dist(k,j)))*1.4;
+   if(!near)score+=around(k).filter(j=>dist(j,g.z.c)<=safeR&&!known.has(j)).length*(style===2?.82:.33);
+   if(usable(k))score+=a==='guard'?4:1.4;
+   if(t==='wood'&&a!=='shoot')score+=style===1?1.5:.46;
+   if(t==='fire'&&a==='reload')score+=p.heat&&!has(p,5)?-3:1;
+   if(p.trail.includes(k)&&!near)score-=1.9;
+   if(allies.some(x=>x.pos===k))score-=1;
+   if(score>best){best=score;to=k}
+  }
+  const o={a,to,id,aim,blood:!!(up(p,3,2)&&p.hp<=3||p.hp>=5&&p.ammo<=1),n:a==='shoot'?(aim?1:maxShot(p)):1};
+  if(has(p,6)&&!p.skillCD&&!['shoot','spike'].includes(a))o.cast=true;
+  return check(g,p,o)
+ }
+ function finish(g){
+  const sides=[...new Set(living(g).map(p=>p.side))];
+  if(g.mode==='coop'){
+   if(!sides.includes(1))g.result='讨伐队全灭';
+   else if(!at(g,6).hp)g.result='讨伐成功';
+   else if(g.round>=50)g.result='封印崩塌，讨伐失败'
+  }else if(sides.length<=1)g.result=!sides.length?'同归于尽':g.mode==='team'?(sides[0]===1?'青队':'红队')+'胜利':living(g)[0].name+' 获胜';
+  else if(g.round>=38)g.result='战线崩塌，平局';
+  if(!g.result&&!living(g).some(p=>!p.ai))g.result='真人玩家已全部退场';if(g.result)g.state='end'
+ }
+ const safe=g=>g.z?.rad??g.radius;
+ function resolve(g){
+  const all=living(g),big=g.mode==='coop',round=g.round;
+  for(const p of all)if(p.ai){
+   if(g.rules.scan&&!p.boss&&p.ap>=5&&!p.watch&&!(p.scanAt>round)&&round<20&&!all.some(x=>enemy(p,x)&&canSee(g,p,x)))scan(g,p);
+   p.order=ai(g,p)
+  }
+  const record=snapshot(g,all);
+  for(const p of all)walk(g,p,all);
+  // Record contact before simultaneous movement, including the first encounter.
+  for(const p of all)for(const x of all)if(enemy(p,x)&&canSee(g,p,x))p.memory[x.id]={pos:x.pos,id:x.id,age:0,hp:dist(p.pos,x.pos)<=1?x.hp:null};
+  const startVisible=new Map(all.map(p=>[p,all.filter(x=>canSee(g,p,x)).map(x=>x.id)]));
+  for(const p of all){
+   const o=p.order;p.rang=false;p.watch=Math.max(0,p.watch-1);p.evade=false;p.reveal=false;p.sources=[];p.trail=[p.pos,...p.trail].slice(0,4);p.last=o.a;p.ap-=o.cost;p.cd=Math.max(0,p.cd-1);p.skillCD=Math.max(0,p.skillCD-1);
+   p.damage=p.hits=p.cover=p.extra=p.restore=0;p.dodged=false;p.decoy='';p.hitBy=[];p.note='';
+   p.trace=[p.pos,...o.path];p.attack=['shoot','spike'].includes(o.a)?o.id:0;
+   if(o.cast&&has(p,6)){p.veil=2;p.skillCD=3}
+   p.aim=o.aim||null;if(p.attack||p.aim)p.veil=0;
+   if(up(p,6,1)&&p.veil&&o.path.length){p.decoy=p.pos;p.echoInfo={hp:p.hp,max:p.max,shield:p.shield,ammo:p.ammo}}
+   if(o.cast&&up(p,0,2)){p.shield--;p.extra++}
+   for(const k of o.path){p.pos=k;discover(g,p)}
+   if(g.map[p.pos]==='tower'&&p.side===1&&!g.lit.includes(p.pos)){
+    g.lit.push(p.pos);if(g.lit.length<=2)all.filter(x=>x.side===1).forEach(x=>add(x,'封印塔已点亮 '+g.lit.length+'/2'))
+   }
+   const tile=g.map[p.pos];
+   if(tile==='void'&&big&&!p.foe&&!p.visited&&g.bless){p.visited=true;p.respec=true;add(p,'教廷赐予一次重选觉醒的机会')}
+   if(o.a==='guard'){p.shield+=has(p,0)?2:1;if(up(p,0,0)&&!o.cost)p.ap++}
+   if(o.a==='reload'){
+    let gain=1+Number(['center','fire'].includes(tile))+Number(has(p,5)&&round%3===0);
+    if(has(p,3)&&o.blood&&!p.cool&&p.ammo+gain<5&&(p.hp>1||up(p,3,2))){
+     p.charged=0;if(g.rules.blood&&!(up(p,3,2)&&p.hp<=3))p.charged=Math.min(2,5-p.ammo-gain);
+     if(up(p,3,2)&&p.hp<=3)p.skillCD=3;
+     else{p.hp--;p.skillCD=2}
+     gain+=2;if(up(p,3,0))p.ap++;p.note='嗜血'
+    }
+    p.ammo+=gain;if(tile==='fire')p.heat+=2
+   }
+   if(o.a==='heal'){p.shield-=healCost(p);p.restore+=up(p,1,0)?2:1;p.cd=2;if(up(p,1,1))p.ammo++;if(up(p,8,1))p.shield++}
+   if(o.a==='stone')p.shield+=Number(tile==='rock')+Number(up(p,5,2));
+   if(o.a==='stone'||tile!=='fire')p.heat=Math.max(0,p.heat-2);
+   p.rebate=false;
+   if(o.a==='shoot'){if(p.charged){p.rebate=true;p.charged=Math.max(0,p.charged-o.n)}p.ammo-=o.n}
+   p.ap=Math.min(6,p.ap+1+Number(!o.cost)+Number(['stone','duck'].includes(o.a))+Number(up(p,8,2)&&round%4===0));
+   p.shield=Math.min(5,p.shield);p.ammo=Math.min(5,p.ammo);
+   p.scout=up(p,2,0)&&o.a==='reload'&&!o.cost;p.blind=false;
+  }
+  for(const p of all){
+   const o=p.order;
+   p.hidden=g.map[p.pos]==='wood'&&!around(p.pos).some(k=>g.map[k]==='sun')&&!['shoot','spike','dash'].includes(o.a)&&(!o.cost||p.hidden&&p.trace.every(k=>g.map[k]==='wood'));
+   if(p.fleeing.length&&p.fleeing.every(id=>dist(p.pos,at(g,id).pos)>2)){
+    p.evade=true;p.escapeCD=3;add(p,'脱离接触 · 远距探测降低')
+   }
+   station(g,p)
+  }
+  for(const p of all){
+   const adjacent=all.filter(t=>t!==p&&!enemy(p,t)&&dist(p.pos,t.pos)<=1);
+   if(p.last==='guard'&&up(p,0,1)){
+    if(all.some(t=>t!==p&&!enemy(p,t)))adjacent.forEach(x=>x.cover++);else p.cover++
+   }
+   if(p.last==='heal'&&has(p,1)){
+    let ally=shuffled(all).filter(t=>t!==p&&!enemy(p,t)&&t.hp<t.max).sort((a,b)=>dist(a.pos,p.pos)-dist(b.pos,p.pos))[0];
+    if(ally)ally.restore++
+   }
+   if(up(p,1,2)&&round%4===0)[p,...adjacent].forEach(x=>x.restore++);
+   if(p.order.cast&&up(p,6,2))all.filter(x=>enemy(p,x)&&dist(x.pos,p.pos)<=1).forEach(x=>x.blind=true);
+   const o=p.order;if(!p.attack&&!o.aim)continue;
+   const t=o.aim?shuffled(all).find(x=>enemy(p,x)&&x.pos===o.aim):at(g,o.id),shot=o.a==='shoot';
+   if(!t){p.note='预判落空';continue}
+   const range=dist(p.pos,t.pos);
+   if(!o.aim&&(o.decoy||!t.hp||range>(shot?2:1)||!canSee(g,p,t))){p.note='目标脱离锁定';continue}
+   if(t.boss&&g.lit.length<2){p.note='封印未解除';continue}
+   if(shot){
+    if(['duck','spike'].includes(t.last)){p.note='对方闪避';t.dodged=true;continue}
+    const amount=o.n+p.extra+Number(up(p,2,2)&&range===2)+Number(has(p,4)&&t.hp*2<=t.max)+Number(up(p,4,2)&&p.hp*2<=p.max)+Number(up(p,5,0)&&!o.cost&&o.n>=2);
+    t.hits+=amount;t.hitBy.push({p,amount});if(o.aim){t.reveal=true;t.hidden=false;t.veil=0}
+   }else if(t.last==='duck'){const n=2+Number(up(p,5,1));t.damage+=n;t.sources.push([p.id,n]);if(o.aim){t.reveal=true;t.hidden=false;t.veil=0}p.note='地刺命中'}
+   else if(t.last==='stone'){const n=1+Number(up(t,7,1));p.damage+=n;p.sources.push([t.id,n]);p.note='地刺被反弹'}
+   else p.note='地刺落空'
+  }
+  for(const p of all){
+   const tile=g.map[p.pos];
+   let hit=Math.max(0,p.hits-Number(tile==='wood'&&!['shoot','spike'].includes(p.last))-p.cover);
+   if(p.last==='guard'){let blocked=Math.min(hit,p.shield);hit-=blocked;p.shield-=blocked}
+   p.damage+=hit;
+   for(const {p:a,amount} of p.hitBy){
+    if(hit)p.sources.push([a.id,amount*hit/p.hits]);
+    a.note=hit?'击穿防护':'被抵挡';
+    if(hit&&a.rebate){a.restore++;a.charged=0;add(a,'嗜血 · 强化弹命中，回复 1 血')}
+    if(hit&&up(a,3,1))a.restore++;
+    if(up(a,4,1))a.ammo=Math.min(5,a.ammo+1)
+   }
+   delete p.hitBy;
+   if(p.dodged&&has(p,7)&&p.last==='duck'){p.ammo=Math.min(5,p.ammo+1);if(up(p,7,0))p.shield=Math.min(5,p.shield+1)}
+   if(p.heat>=4){if(!has(p,5)){p.damage++;add(p,'过热 −1')}p.heat=0}
+   if(tile==='mirror'&&round%5===0&&p.last!=='stone'||up(p,7,2)&&p.last==='stone'){[p.shield,p.ammo]=[p.ammo,p.shield];add(p,'弹盾互换')}
+   if(tile==='sun'&&round%4===0&&p.hp<p.max&&p.shield>=2){p.shield-=2;p.restore++;add(p,'洗礼 +1')}
+   if(!big&&dist(p.pos,g.z.c)>safe(g)){p.damage+=2;add(p,'圈外 −2')}
+   if(!big&&round>=27)p.damage++;
+   if(p.boss&&g.lit.length<2)p.damage=0
+  }
+  for(const p of all){
+   p.veil=Math.max(0,p.veil-1);const before=p.hp;p.hp=Math.max(0,Math.min(p.max,p.hp+p.restore)-p.damage);
+   if(!p.hp&&has(p,8)&&!p.revived){p.revived=true;p.hp=2;p.ammo=p.shield=0;p.note='归光复活'}
+   const total=p.sources.reduce((n,x)=>n+x[1],0);
+   for(const [id,dmg] of p.sources)at(g,id).dealt+=dmg*Math.min(1,before/total);
+   if(!p.hp&&total)at(g,shuffled(p.sources).sort((a,b)=>b[1]-a[1])[0][0]).kills++;
+   p.charged=Math.min(p.ammo,p.charged||0);p.cool=p.skillCD;discover(g,p)
+  }
+  for(const p of all){
+   remember(g,p,all);listen(g,p,all);const nearby=all.filter(x=>x!==p&&canSee(g,p,x)&&!x.decoy);
+   if(nearby.length)add(p,'R'+round+' · '+nearby.map(x=>'P'+x.id+' '+skills[x.last][0]).join(' / '));
+   add(p,'R'+round+' · '+skills[p.last][0]+(p.order.a==='shoot'?' ×'+p.order.n+(p.order.aim?' · 预判':' 对 P'+p.order.id):'')+(p.note?' · '+p.note:'')+(p.order.cost?'　−'+p.order.cost+' AP':'')+(p.damage?'　生命 −'+p.damage:''));
+   for(const x of nearby)if(enemy(p,x))p.read[x.id]=x.last;
+   if(!big&&g.rules.burn&&p.last==='shoot'&&g.map[p.pos]==='wood')g.burned[p.pos]=round+2;
+   p.fromIds=startVisible.get(p)
+  }
+  collect(g);
+  for(const row of record.units){const p=at(g,row.id);row.end=p.pos;row.after=p.hp}
+  g.history.push(record);
+  all.forEach(p=>p.order=null);finish(g);if(g.state==='fight'){g.round++;prepare(g);settle(g)}
+ }
+ function advance(g){
+  if(g.state!=='fight')return;
+  settle(g);if(g.choosing)return;
+  const humans=living(g).filter(x=>!x.ai);
+  if(!humans.length){g.state='end';g.result='玩家已全部退场';return}
+  if(humans.every(p=>p.order))resolve(g)
+ }
+ function apply(g,token,c){
+  guard(g,'房间不存在或已解散');
+  const me=g.units.find(x=>x.token===token&&!x.ai),host=me?.id===1,wait=g.state==='lobby';
+  if(c.type==='join'&&!me){guard(wait,'已经开战');seat(g,c.name,token)}
+  else{
+   guard(me,'不在本房间');
+   if(c.type==='join')return g;
+   if(['bot','remove','start','side','replace','reset','layout'].includes(c.type))guard(host,'仅房主可操作');
+   if(c.type==='leave'&&host)return null;
+   if(wait){
+    if(c.type==='rules'){
+     guard(host,'仅房主可操作');
+     for(const k of Object.keys(defaults)){
+      const v=c.rules?.[k],allowed={zone:['fixed','offset','fast','slow','roam','arc'],size:['auto','small','large'],core:['off','random',...Object.keys(prizes)]};
+      guard(allowed[k]?allowed[k].includes(v):typeof v==='boolean','实验规则无效')
+     }
+     g.rules=Object.fromEntries(Object.keys(defaults).map(k=>[k,c.rules[k]]));
+     for(const u of g.units)if(!u.ai&&u.id!==1)u.ready=false
+    }else if(c.type==='layout'){guard(g.mode!=='coop'&&Number.isInteger(c.value)&&fields[c.value],'未知战场');g.layout=c.value;for(const u of g.units)if(!u.ai&&u.id!==1)u.ready=false}
+    else if(c.type==='bless'){guard(host,'仅房主可操作');g.bless=!!c.value}
+    else if(c.type==='preference'){
+     guard(Number.isInteger(c.prayer)&&c.prayer>=-1&&c.prayer<3&&Number.isInteger(c.favorite)&&c.favorite>=-1&&c.favorite<9,'祈祷无效');
+     me.favorite=c.favorite;me.prayer=c.prayer
+    }
+    else if(c.type==='bot')seat(g,'','',true);
+    else if(c.type==='remove'||c.type==='leave'){
+     const id=c.type==='leave'?me.id:c.id;guard(id!==1,'不可移除房主');g.units=g.units.filter(p=>p.id!==id)
+    }else if(c.type==='side'){
+     const p=at(g,c.id);guard(g.mode==='team'&&p,'无法换队');p.side=3-p.side;if(!p.ai&&p.id!==1)p.ready=false
+    }else if(c.type==='ready')me.ready=!!c.value;
+    else if(c.type==='start')start(g);
+    else throw Error('大厅已变更')
+   }else if(c.type==='reset'){
+    guard(g.state==='end','本局还未结束');g.result='';g.units=g.units.filter(x=>!x.foe).map(({id,name,side,ai,token})=>({id,name,side,ai,token,ready:id===1||ai}));g.state='lobby';g.round=0;delete g.map;delete g.history;delete g.base;
+   }else if(c.type==='replace'||c.type==='leave'){
+    let p=c.type==='leave'?me:at(g,c.id);guard(p&&p.id!==1&&!p.ai,'不可替换');
+    p.ai=true;p.token='';p.order=null;advance(g)
+   }else{
+    guard(g.state==='fight'&&c.session===g.session&&c.round===g.round,'回合已更新');
+    if(c.type==='pick'){
+     guard(me.offer&&c.level===(me.core==null?-1:me.branches.length),'选择已更新');
+     choose(me,c.pick);settle(g)
+    }else if(c.type==='relearn'){
+     guard(me.hp&&me.respec&&!me.order&&!g.choosing&&me.branches.length&&!me.branches.includes(c.pick)&&[0,1,2].includes(c.pick),'暂时无法重选');
+     me.respec=false;me.branches.pop();me.offer=[c.pick];choose(me,c.pick);settle(g)
+    }else if(g.choosing)throw Error('等待机缘选择')
+    else if(c.type==='scan')scan(g,me);
+    else if(c.type==='order')me.order=check(g,me,c.order);
+    else if(c.type==='undo')me.order=null;
+    else throw Error('指令无效');
+    advance(g)
+   }
+  }
+  g.version++;return g
+ }
+ // Each player gets only their own terrain memory, never another player's orders.
+ function view(g,token){
+  guard(g,'房间不存在或已解散');
+  const p=g.units.find(u=>u.token===token&&!u.ai);guard(p,'你已离开房间');
+  const lobby=g.state==='lobby',vis=lobby||!p.hp?[]:visible(g,p);
+  let out={rules:g.rules,readyAt:{},layout:g.layout||0,field:g.field,bless:g.bless,choosing:g.choosing,mode:g.mode,state:g.state,version:g.version,round:g.round,session:g.session,radius:g.radius,result:g.result,me:p.id,vis,litCount:g.lit?.length||0,map:{},lit:[]};
+  if(!lobby){
+   for(const k of ['z','next','next2','fog','warn','sky','forecast','prize','future','kind','taken'])out[k]=g[k];
+   if(g.state==='end'){
+    const cells=Object.keys(g.base);
+    out.history=g.history.map(t=>({...t,map:{...g.base,...t.changes},units:t.units.map(u=>({...u,vis:u.vis.map(i=>cells[i])}))}))
+   }
+   for(const k of p.seen)out.map[k]=vis.includes(k)?g.map[k]:p.knownMap?.[k]||g.map[k];for(const k of vis)if(g.readyAt[k])out.readyAt[k]=g.readyAt[k];out.lit=g.lit.filter(k=>vis.includes(k))}
+  out.units=g.units.map(u=>{
+   let row={id:u.id,name:u.name,side:u.side,ai:u.ai,ready:u.ready,boss:u.boss,dead:u.hp===0,done:!!u.order};
+   row.pending=!!u.offer;if(u.ai)row.style=u.style;
+   if(u===p)Object.assign(row,{track:p.track,charged:p.charged,sky:p.sky,scan:p.scan,scanAt:p.scanAt,memory:p.memory,signals:p.signals,hidden:p.hidden,evade:p.evade,escapeCD:p.escapeCD,watch:p.watch,steps:p.steps,dealt:p.dealt,kills:p.kills,favorite:p.favorite,prayer:p.prayer,offer:p.offer,respec:p.respec,blind:p.blind,scout:p.scout,revived:p.revived});
+   const shown=!lobby&&(u===p||vis.includes(u.pos)&&canSee(g,p,u));
+   if(!shown&&!lobby&&enemy(p,u)&&u.hp&&u.decoy&&vis.includes(u.decoy)&&dist(p.pos,u.decoy)>1)Object.assign(row,{pos:u.decoy,...u.echoInfo});
+   if(shown)Object.assign(row,{core:u.core,branches:u.branches,skillCD:u.skillCD,veil:u.veil});
+   if(shown)Object.assign(row,{pos:u.pos,hp:u.hp,max:u.max,shield:u.shield,ammo:u.ammo});
+   if(shown){
+    if(u.aim&&vis.includes(u.aim))row.aim=u.aim;row.recent=u.last;row.injury=u.damage||0;row.restore=u.restore||0;
+    if(u.trace&&p.fromIds?.includes(u.id)&&u.trace.every(k=>vis.includes(k)))row.trace=u.trace;
+    if(u.attack&&vis.includes(at(g,u.attack)?.pos)&&canSee(g,p,at(g,u.attack)))row.attack=u.attack
+   }
+   if(u===p&&!lobby)Object.assign(row,{seen:p.seen,last:p.last,ap:p.ap,heat:p.heat,cd:p.cd,news:p.news,order:p.order});
+   if(row.pos&&enemy(p,u)&&dist(p.pos,row.pos)>1){
+    delete row.hp;delete row.max;delete row.ammo;delete row.shield;delete row.core;delete row.branches;delete row.skillCD;delete row.veil
+   }
+   return row
+  });
+  return out
+ }
+ return {prepare,defaults,prizes,entry,stations,dirs,styles,clear,canSee,gifts,has,up,sight,maxShot,healCost,moveLimit,terrains,skills,dist,xy,key,around,visible,fields,generate,create,apply,view,check,routes,targets,at,enemy,safe,locked,towers,lair,clean}
+})();
+
+// Optional local network host: run node script.js; no packages or account required.
+if(typeof module!=='undefined'&&module.exports){
+ module.exports=Frontier;
+ if(require.main===module){
+  const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+  const port=Number(process.env.PORT||8787),rooms=new Map();
+  setInterval(()=>{for(const [id,g] of rooms)if(Date.now()-g.active>4*3600000)rooms.delete(id)},60000).unref();
+  http.createServer((req,res)=>{
+   const file=req.url.split('?')[0];
+   res.setHeader('Cache-Control','no-store');
+   if(req.method==='GET'&&['/','/index.html','/script.js','/style.css'].includes(file)){
+    const f=file==='/'?'/index.html':file;
+    const type=f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':'text/html';
+    res.setHeader('Content-Type',type+'; charset=utf-8');
+    let body=fs.readFileSync(path.join(__dirname,f),'utf8');
+    if(type==='text/html')body=body.replace('<html ','<html data-front-lan="1" ');
+    res.end(body);return
+   }
+   if(file!=='/frontier'||req.method!=='POST'||req.headers['content-type']!=='application/json'||(req.headers.origin&&req.headers.origin!=='http://'+req.headers.host)){res.writeHead(404).end();return}
+   let data='';req.on('data',b=>{data+=b;if(data.length>4096)req.destroy()});
+   req.on('end',()=>{
+    res.setHeader('Content-Type','application/json');
+    try{
+     const {id,token,c}=JSON.parse(data);
+     if(!/^[A-Z0-9]{6}$/.test(id)||!/^[a-f0-9]{32}$/.test(token))throw Error('房号无效');
+     let g=rooms.get(id);
+     if(c.type==='create'){
+      if(g||rooms.size>200)throw Error('请重新创建');
+      g=Frontier.create(c.mode,c.name,token);g.bless=c.bless!==false
+     }else if(c.type!=='poll')g=Frontier.apply(g,token,c);
+     else if(!g)throw Error('房间不存在或已解散');
+     if(g){g.active=Date.now();rooms.set(id,g)}else rooms.delete(id);
+     res.end(JSON.stringify(g&&c.type!=='leave'?Frontier.view(g,token):null))
+    }catch(err){res.end(JSON.stringify({error:err.message}))}
+   })
+  }).listen(port,'0.0.0.0',()=>{
+   console.log('焦土战线 · 同一局域网内用浏览器打开');
+   try{    for(const i of Object.values(os.networkInterfaces()).flat())if(i.family==='IPv4')console.log('http://'+i.address+':'+port) }catch{console.log('http://localhost:'+port)}
+  })
+ }
+}
+
+if(typeof document!=='undefined')(()=>{
+ 'use strict';
+ const F=Frontier,$=id=>document.getElementById(id),root=$('front'),field=$('field'),pop=$('fpop');
+ const lan=document.documentElement.dataset.frontLan==='1';
+ const modes={free:'自由混战',team:'分队对抗',coop:'三人讨伐'};
+ const explanation={free:'61 / 91 格 · 2 到 6 人。战线逐渐收缩，最后生还者获胜。',team:'61 / 91 格 · 房主分配青红两队，消灭对方全队获胜。',coop:'127 格大地图 · 三名队员点亮任意两座封印塔，再合力击败深渊领主。限时 50 回合。'};
+ const marks={
+  settings:'M3 7h18M3 17h18M8 4v6m8 4v6',
+  crest:'M1 4 10 9 12 1 14 9 23 4 19 14 15 13 12 23 9 13 5 14Z',
+  back:'M14 5 7 12l7 7',plus:'M12 4v16M4 12h16',minus:'M4 12h16',cross:'M5 5l14 14M19 5 5 19',
+  map:'M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17M15 5v17',
+  book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14',
+  focus:'M12 1v6m0 10v6M1 12h6m10 0h6M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0',
+  reload:'M20 8a9 9 0 1 0 0 8M20 2v6h-6M9 12h6m-3-3v6',
+  guard:'M12 2 3 6v6q0 6 9 10 9-4 9-10V6ZM12 6v12',
+  shoot:'M2 12h5l4-9 3 18 4-9h4',duck:'M3 7l9 6 9-6M3 13l9 6 9-6',
+  spike:'M2 20 6 9l3 7 3-14 3 14 3-7 4 11Z',stone:'M2 18l2-9 7-6 8 3 3 12-10 3zm2-9 8 3 7-6m-7 6v9',
+  heal:'M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z',dash:'M4 4l8 8-8 8m9-16 8 8-8 8',
+  heart:'M12 21 3 12C-3 3 8 0 12 7 16 0 27 3 21 12Z',
+  users:'M9 12a4 4 0 1 0 0-8 4 4 0 1 0 0 8ZM2 21a7 7 0 1 1 14 0m0-17q7 4 0 8m2 3q4 1 4 6',
+  sound:'M3 9h4l5-5v16l-5-5H3ZM15 8q4 4 0 8m3-11q7 7 0 14',
+  mute:'M3 9h4l5-5v16l-5-5H3ZM16 9l6 6m0-6-6 6',
+  copy:'M8 8h13v13H8zM4 16H2V2h14v2',log:'M5 5h14M5 12h14M5 19h10',
+  full:'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6'
+ };
+ const icon=name=>'<svg viewBox="0 0 24 24" class="fico" aria-hidden="true"><path d="'+marks[name]+'"/></svg>';
+ const b=(id,label,cls='',disabled=false)=>'<button data-f="'+id+'" class="'+cls+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
+ const tool=(id,name,title)=>'<button data-f="'+id+'" class="ftool" aria-label="'+title+'" title="'+title+'">'+icon(name)+'</button>';
+ function load(k,f=null){try{return JSON.parse(localStorage.getItem((['resume','solo'].includes(k)?'ps.front5.':'ps.front2.')+k))??f}catch{return f}}
+ function save(k,v){try{localStorage.setItem((['resume','solo'].includes(k)?'ps.front5.':'ps.front2.')+k,JSON.stringify(v))}catch{}}
+ const random=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('');
+ let state,solo,token='',code='',mode='free',multiplayer=false,busy=false,serial=0,timer,sfx=load('sound',true),audio,notice;
+ let action='reload',dest='',focus='',target=0,count=1,zoom=1,pan=[0,0],frame='',drag,skip=false,menu='home';
+ function tone(freq=560){
+  if(!sfx||!window.AudioContext)return;
+  try{audio||=new AudioContext();const o=audio.createOscillator(),v=audio.createGain(),t=audio.currentTime;
+  o.frequency.value=freq;o.frequency.exponentialRampToValueAtTime(freq*.65,t+.2);
+  v.gain.setValueAtTime(.04,t);v.gain.exponentialRampToValueAtTime(.0001,t+.28);o.connect(v).connect(audio.destination);o.start();o.stop(t+.3)}catch{}
+ }
+ function toast(t){$('fnotice').textContent=t;clearTimeout(notice);notice=setTimeout(()=>$('fnotice').textContent='',3800)}
+ function dialog(title,html){pop.innerHTML='<div class="frow"><h2>'+title+'</h2>'+tool('close','cross','关闭')+'</div>'+html;if(!pop.open)pop.showModal();pop.scrollTop=0}
+ const brand='<div class="fbrand">'+icon('crest')+'<span>圣魔机缘<small>PULSE STRIKE</small></span></div>';
+ const tools=()=>'<div class="fgroup">'+tool('guide','book','玩法说明')+tool('sound',sfx?'sound':'mute','切换音效')+(document.fullscreenEnabled?tool('full','full','全屏'):'')+'</div>';
+ // Isometric hex tiles, SVG artwork shared between the board and the tactical inset.
+ const center=k=>{const [q,r]=F.xy(k);return [87*(q+r/2),59*r]};
+ const hex='0,-39.5 43.5,-19.7 43.5,19.7 0,39.5 -43.5,19.7 -43.5,-19.7';
+ const use=(id,x=0,y=0,s=1)=>'<use href="#ft-'+id+'" transform="translate('+x+' '+y+') scale('+s+')"/>';
+ const defs='<defs>'+
+ '<linearGradient id="ft-shade" x2=".25" y2="1"><stop stop-color="#fff" stop-opacity=".21"/><stop offset="1" stop-color="#122e45" stop-opacity=".16"/></linearGradient>'+
+ '<g id="ft-tree"><ellipse rx="14" ry="5" cx="4" fill="#0d3348" opacity=".35"/><path fill="#543d34" d="M-2 1v-12h4V1Z"/><path fill="#123f44" d="M0-44 -14-5 0-1 14-5Z"/><path fill="#1d6454" d="M0-40 -14-5 0-1Z"/><path fill="#2e8b64" d="M0-44 -12-14 0-10 12-14Z"/><path fill="#186056" d="M0-44 0-10 12-14Z"/><path fill="#81c687" d="M0-44 -9-23 0-20Z"/></g>'+
+ '<g id="ft-hill"><path fill="#425363" d="M-28 0 -7-36 8-25 26 2 0 10Z"/><path fill="#94a4a4" d="M-28 0 -7-36 0 10Z"/><path fill="#677780" d="M-7-36 8-25 13 4 0 10Z"/><path fill="#e2f1e8" d="M-7-36 8-25 12-17 2-22 -1-15 -6-22 -17-18Z"/></g>'+
+ '<g id="ft-block"><path d="M-10-6 0-11 10-6V9L0 14-10 9Z" fill="#877e72"/><path d="M-10-6 0-1V14L-10 9Z" fill="#c9b998"/><path fill="#fbe9bd" d="M-10-6 0-11 10-6 0-1Z"/></g>'+
+ '<g id="ft-spire"><path d="M-8 0v-25H8V0L0 4Z" fill="#adb4b3"/><path fill="#fff0c8" d="M-8 0v-25l8 3V4Z"/><path fill="#244457" d="M-3-16h3v8h-3zM3-18h2v9H3z"/><path fill="currentColor" d="M0-48 -12-23 0-19 12-23Z"/><path fill="#102339" opacity=".46" d="M0-48v29l12-4Z"/></g>'+
+ '<g id="ft-castle"><ellipse rx="36" ry="12" fill="#0b202c66"/>'+use('block',0,-6,1.9)+use('spire',0,-13,1.38)+use('spire',-20,0,.84)+use('spire',19,1,.85)+use('block',0,5,1.2)+'<path fill="#24364a" d="M-5 19V9a5 5 0 0 1 10 0v10L0 22Z"/><path d="M0-76v-24" stroke="#ffd699" stroke-width="2"/><path fill="currentColor" d="M1-99 31-94 24-89 32-84 1-85Z"/></g>'+
+ '<g id="ft-crystal"><ellipse rx="20" ry="7" fill="#09243466"/><path fill="currentColor" d="M0-50 13-24 0 2-13-24Z"/><path fill="white" opacity=".65" d="M0-50v27l-13-1Z"/><path fill="#172c4e" opacity=".45" d="M0-23 13-24 0 2Z"/></g></defs>';
+ function decor(tile,n){
+  if(F.stations.includes(tile))return '<g color="#ffc066">'+use('castle',0,6,.53)+'<circle cy="-28" r="14" fill="#09182b" stroke="#ffe3a5" stroke-width="2"/><text text-anchor="middle" y="-22" fill="#fff3c8" font-size="17">'+({well:'泉',inn:'驿',star:'星',echo:'响',altar:'祭'})[tile]+'</text></g>';
+  if(tile==='wood')return use('tree',-14,-3,.82)+use('tree',8,0,1.12)+use('tree',-5,16,.65)+use('tree',24,12,.6);
+  if(tile==='peak')return use('hill',4,0,1.2)+use('hill',-17,10,.69);
+  if(tile==='rock')return use('block',-10,-2,.9)+use('block',-10,-15,.9)+use('block',9,-8,.64)+use('block',9,9,.74);
+  if(tile==='sun'||tile==='center'||tile==='abyss')return '<g color="'+(tile==='abyss'?'#f04c39':tile==='sun'?'#ed982f':'#388ee2')+'">'+use('castle',0,5,tile==='sun'?.43:.7)+'</g>';
+  if(tile==='tower'||tile==='void')return '<g color="'+(tile==='tower'?'#a1fff1':'#d4a4ff')+'">'+use('crystal',0,9)+use('crystal',15,12,.54)+use('crystal',-16,12,.4)+'</g>';
+  if(tile==='mirror')return '<g class="ftide"><path d="M-38 0 Q-25-17 0-7 T37-10 Q19 6 0 1 T-38 0" fill="#7fedff88"/><ellipse rx="12" ry="5" cx="12" cy="13" fill="none" stroke="#caf9ff"/></g><path stroke="#b7edff" stroke-width="3" d="M-26-5h24m-11 8h37m-18 8h12"/>';
+  if(tile==='fire')return '<g class="fflame"><path d="M10 12Q-4 7 10-21Q12-10 17-10L21-30Q39-2 23 11Z" fill="#ff8635"/><path d="M13 11Q10 5 18-7L19 2L25-9Q29 14 13 11Z" fill="#fff7a7"/></g><path stroke="#ffce5d" stroke-width="4" fill="none" d="M-43-18 -17-4 -3-8 13 5 9 13 21 29"/>'+use('hill',-9,10,.54);
+  return (n%4===0?use('tree',14,0,.65):'')+'<path stroke="#def7a0" opacity=".55" stroke-width="2.8" d="M-19 6l-3-6m7 6 2-8M6 19l-2-4M10 19l2-5"/><path stroke="#204a42" opacity=".32" stroke-width="2" d="M-9-12l9-3M20 7l6-3"/>';
+ }
+ function art(){
+  return '<div class="fembers" aria-hidden="true">'+Array.from({length:35},(_,i)=>'<i style="left:'+i*37%100+'%;top:'+i*73%101+'%;animation-duration:'+(4+i%8)+'s;animation-delay:-'+(i*1.7%8)+'s"></i>').join('')+'</div>'
+ }
+ const clans=['天使','恶魔','异教徒'],sigils=['guard','shoot','crest'];
+ let speed=load('speed',matchMedia('(prefers-reduced-motion:reduce)').matches?0:1),cast=false,training=false,playing=false,queued=null,sequence=0;
+ const giftName=p=>F.gifts[p.core]?.[0]||'无机缘';
+ const lore={
+  reload:'补充 1 弹，上限 5。焦土中心和熔毁边境再补 1 弹。可移动一格。',
+  guard:'先补 1 盾，再用现有护盾拦截本回合射击，溢出部分扣血。可移动一格。',
+  shoot:'点目标或在下方选择，调整弹量，每发 1 伤害。按移动后的距离结算，超过两格会落空。',
+  duck:'原地避开射击并多回 1 AP。怕地刺，一旦被刺中会损失 2 血。',
+  spike:'原地闪避射击。只伤害相距不超过一格且趴下的对手，遇石头则受到反伤。',
+  stone:'原地反弹地刺，多回 1 AP。在废墟加 1 盾、熔毁边境散热、镜海免疫潮汐。无法躲射击。',
+  heal:'受伤后在原地消耗 2 盾回复 1 血，冷却 2 回合。',
+  dash:'放弃其他行动，至多走 4 格。全图可规划迷雾路线，发现新敌人即停，按实走扣 AP。脱离两格射程后，下一轮更难被发现，冷却 3 轮。'
+ };
+ function talentText(p){
+  if(p.core==null)return '<p>本局没有核心机缘。</p>';
+  const g=F.gifts[p.core];
+  return '<p>'+g[1]+'</p>'+g.slice(2).map(([title,text],i)=>'<p class="fpath '+(p.branches.includes(i)?'picked':'')+'"><b>'+(p.branches.includes(i)?'已觉醒 · ':'')+title+'</b>'+text+'</p>').join('')
+ }
+ function prayer(p){
+  const opts=(list,v,def)=>[def,...list].map((n,i)=>'<option value="'+(i-1)+'" '+(v===i-1?'selected':'')+'>'+n+'</option>').join('');
+  dialog('命运祈祷','<p>祈祷阵营的抽取权重为普通机缘的三倍。本命机缘先有一半机会直接入选，未入选时仍参与随机抽取。</p><label>祈祷阵营<select id="fclan">'+opts(clans,p.prayer??-1,'随缘')+'</select></label><label>本命机缘<select id="ffav">'+opts(F.gifts.map((g,i)=>clans[Math.floor(i/3)]+' · '+g[0]),p.favorite??-1,'不指定')+'</select></label><div id="favtext"></div>'+b('setpref','确认祈祷','fprimary'));
+  favText()
+ }
+ function favText(){
+  const i=+$('ffav').value;
+  $('favtext').innerHTML=i<0?'<p>不指定时，从全池随机抽取三项。</p>':talentText({core:i,branches:[]})
+ }
+ function showChoice(relearn=false){
+  const p=F.at(state,state.me),first=p.core==null,items=relearn?[0,1,2].filter(n=>!p.branches.includes(n)):p.offer;
+  if(!items)return;
+  const label=first?'选择核心机缘':relearn?'重选最后一次觉醒':'机缘觉醒 · '+giftName(p);
+  dialog(label,'<p>'+(first?(state.mode==='coop'?'每点亮一座封印塔，全队觉醒一次，最多两次。':'第 6 回合可从三个方向中选择一个觉醒。'):relearn?'新能力替换最近的觉醒，已有数值变化不回退。':F.gifts[p.core][1])+'</p>'+items.map(i=>{
+   const c=Math.floor((first?i:p.core)/3),[name,desc]=first?F.gifts[i]:F.gifts[p.core][i+2];
+   return b((relearn?'relearn:':'pick:')+i,'<span>'+icon(sigils[c])+' '+(first?clans[c]+' · ':'')+name+(first&&i===p.favorite?'　★ 本命':'')+'</span><small>'+desc+'</small>','fgift clan'+c)
+  }).join('')+'<small>点击即确认。可先关闭，查看战场后再选。</small>');
+  pop.classList.add('choosing')
+ }
+ function profile(p){
+  dialog(giftName(p),talentText(p)+(p.respec&&p.branches?.length&&!state.choosing&&!p.order&&p.hp?b('reroll','重选一次觉醒','fsecondary'):''));
+ }
+ function speedLabel(){return ['关闭','标准','快速'][speed]}
+ function config(){
+  dialog('战场设置','<h3>结算动画</h3><div class="fmodes">'+['关闭','标准','快速'].map((v,i)=>b('speed:'+i,v,i===speed?'sel':'')).join('')+'<p>标准约 1.8 秒，快速约 0.9 秒。关闭后直接展示战报，同时停止环境动画。</p>'+b('sound',sfx?'关闭音效':'开启音效','fsecondary')+b('guide','战术手册','fsecondary')+b('roster','参战者与机缘','fsecondary'))
+ }
+ // Use real orders for both sides. The advanced entry replays the first four turns.
+ const course=[
+  ['reload','0,-2','移动与装弹','你是 P1。装弹已选好，点金圈前进一格，再锁定。移动后回 1 AP。','stone'],
+  ['shoot','0,-2','观察与射程','能看见 3 格，射程只有 2 格。现在选射击，保留 1 发，原地锁定。','reload'],
+  ['guard','0,-2','防御','教官会边走边射。选防御，留在原地挡下这一发，原地行动回 2 AP。','shoot','0,-1'],
+  ['stone','0,-2','反弹地刺','教官要用地刺。选石头反弹，回 3 AP。趴下能躲射击，却怕地刺。','spike'],
+  ['dash','-4,0','全图撤离','点小地图或金色地图按钮，选最左侧金圈，点「规划疾行」。','shoot'],
+  ['guard','-4,0','听声与建筑','东侧有射击声，你已脱离接触。原地防御激活观星塔，接下来两轮多看一格。','guard'],
+  ['reload','-3,0','进入森林','视野已扩大。长按或悬停金圈看地形。选装弹，走进松林，进入耗 2 AP。','reload'],
+  ['guard','-2,0','林内转移','选防御，再点金圈。连续穿过同一片松林只耗 1 AP。留意 P2 进入的森林。','reload','0,0'],
+  ['stone','-2,0','隐蔽','记住右侧 P2 的位置。选石头原地停留。双方都将在林中隐蔽，相邻仍会被发现。','reload'],
+  ['shoot','-2,0','残影与预判','灰色 P2? 是上轮目击。教官准备原地开火。选射击，点预判，点残影格，把弹量调为 2。','shoot']
+ ];
+ function lesson(advanced=false){
+  home();training=true;token='student';
+  const g=F.create('free','学员',token);Object.assign(g.rules,{fog:false,sky:false,core:'off',woods:false,burn:false,scan:false,tracks:false});
+  F.apply(g,'coach',{type:'join',name:'教官'});F.apply(g,'coach',{type:'ready',value:true});
+  F.apply(g,token,{type:'start'});
+  const [p,t]=g.units;
+  for(const k in g.map)g.map[k]='plain';
+  Object.assign(g.map,{'-4,0':'star','-3,0':'wood','-2,0':'wood','0,0':'wood','2,-2':'mirror','2,-3':'mirror','1,2':'rock','2,1':'rock'});
+  g.base={...g.map};g.bless=true;p.pos='0,-3';p.core=0;t.foe=true;t.pos='1,-1';t.hp=t.max=4;t.ammo=3;
+  p.seen=F.visible(g,p);t.seen=F.visible(g,t);for(const u of [p,t])u.knownMap=Object.fromEntries(u.seen.map(k=>[k,g.map[k]]));
+  solo=g;
+  if(advanced)for(const [a,to] of course.slice(0,4)){
+   const c={type:'order',round:g.round,session:g.session,order:{a,to,n:1,id:a==='shoot'?2:0}};
+   teach(c);F.apply(g,token,c)
+  }
+  refresh(F.view(g,token))
+ }
+ function lessonHelp(round,o,pos){
+  const [skill,to,,tip]=course[round-1];
+  if(round===5&&(o.a!==skill||o.to!==to))return tip;
+  if(o.a!==skill)return '请先选「'+F.skills[skill][0]+'」。'+tip;
+  if(o.to!==to)return to===pos?'这一步要原地行动，点自己的 P1 地格取消移动。':'点金圈地格选择目的地。'+tip;
+  if(round===2&&(o.n!==1||o.aim||o.id!==2))return '关闭预判，选 P2 教官，把弹量调为 1。';
+  if(round===10){
+   if(o.aim!=='0,0')return '点「预判」，再点灰色 P2? 所在的金圈。';
+   if(o.n!==2)return '已经瞄准残影。把弹量调为 2，锁定射击。'
+  }
+  return ''
+ }
+ function teach(c){
+  if(c.type!=='order')return;
+  const [p,t]=solo.units,round=solo.round,o=c.order;
+  const help=lessonHelp(round,o,p.pos);if(help)throw Error(help);
+  F.check(solo,p,o);
+  const [,,,,a,move]=course[round-1];
+  F.apply(solo,'coach',{...c,order:{a,to:move||t.pos,n:1,id:round===10?0:1,aim:round===10?p.pos:null}})
+ }
+ function lessonTip(g,p){
+  if(training==='tide')return '<div class="ftip"><b>'+ (g.round-8)+' / 4</b><span>'+(g.state==='end'?'完成训练，试试自由混战。':g.round===9&&p.scan?'已探测到 P2。点左侧空星，锁定装弹。':tideSteps[g.round-9][3])+'</span></div>';
+  if(g.state==='end')return '<div class="ftip">训练完成。正式对局中残影可能已过时，预判落空也会消耗弹药。</div>';
+  const [skill,to,,tip]=course[g.round-1],o=order(g,p);
+  let message=tip;
+  if(g.choosing)message='对抗局第 6 回合觉醒。三项任选其一，再原地防御激活观星塔。';
+  else if(g.round===5&&o.a===skill&&o.to===to)message='锁定疾行，甩开两格内的追兵。途中发现新敌会停下，按实走扣 AP。';
+  else if(g.round===10&&action==='shoot')message=!cellAim?'点「预判」，切换到地格瞄准。':!blindCell?'点右侧灰色 P2? 的金圈，弹量选 2。':lessonHelp(g.round,o,p.pos)||'锁定射击。教官本轮会开火，失去森林减伤。';
+  else if(o.a!==skill&&o.a!=='reload')message=lessonHelp(g.round,o,p.pos);
+  else if(o.a===skill&&o.to!==to&&to===p.pos)message=lessonHelp(g.round,o,p.pos);
+  else if(g.round===2&&o.a===skill&&lessonHelp(g.round,o,p.pos))message=lessonHelp(g.round,o,p.pos);
+  return '<div class="ftip"><b>'+g.round+' / '+course.length+'</b><span>'+message+'</span></div>'
+ }
+ function lessonCue(g,p){
+  if(!training||g.state!=='fight'||g.choosing)return;
+  if(training==='tide'){
+   const [a,k]=tideSteps[g.round-9],id=g.round===9&&!p.scan?'scan':action!==a?'act:'+a:dest===k?'lock':'';
+   if(id)field.querySelector('[data-f="'+id+'"]')?.classList.add('fCue');return
+  }
+  const [skill,to]=course[g.round-1];
+  let selector='[data-f="lock"]';
+  if(g.round===5&&dest!==to)selector='[data-f="atlas"]';
+  else if(action!==skill)selector='[data-f="act:'+skill+'"]';
+  else if(dest!==to)selector=null;
+  else if(g.round===10&&!cellAim||g.round===2&&cellAim)selector='[data-f="aimMode"]';
+  else if(g.round===10&&blindCell!=='0,0')selector=null;
+  else if(g.round===10&&count!==2||g.round===2&&count!==1)selector='#fshots';
+  if(selector)field.querySelector(selector)?.classList.add('fCue')
+ }
+ function enhancement(p){
+  if(!p||p.order||p.dead||state.choosing)return '';
+  let tag=F.has(p,6)?(p.skillCD?'隐匿冷却 '+p.skillCD:'隐匿'):F.up(p,0,2)&&action==='shoot'?'耗盾增伤':'';
+  return tag?b('cast',(cast?'✓ ':'')+tag,cast?'sel':'',F.has(p,6)?p.skillCD||['shoot','spike'].includes(action):!p.shield):''
+ }
+ function biome(t,n,k,g){
+  if(!speed)return '';
+  const urgent=(t==='sun'&&g.round%4===0)||(t==='mirror'&&g.round%5===0);
+  const group='<g class="fambient '+(urgent?'urgent':'')+'" style="animation-delay:-'+(Math.abs(n)%9)/4+'s">';
+  if(t==='mirror')return group+'<ellipse rx="24" ry="11" stroke="#d5fbff" fill="none" stroke-width="2"/></g>';
+  if(t==='tower')return group+'<path d="M-7 4 -11 -73 11 -73 7 4Z" fill="'+(g.lit.includes(k)?'#fff4a5':'#c8feff')+'" opacity="'+(g.lit.includes(k)?.9:.26)+'"/></g>';
+  if(t==='void'||t==='abyss')return group+'<ellipse rx="32" ry="15" stroke="'+(t==='void'?'#f7caff':'#ff4335')+'" stroke-width="3" stroke-dasharray="7 4" fill="none" class="frune"/></g>';
+  if(t==='plain'||F.stations.includes(t))return '';
+  let tint=({fire:'#ffbe4b',sun:'#fff8c4',rock:'#ffe7b6',wood:'#d7ed89',center:'#fff4cd',peak:'#f7ffff'})[t];
+  return group+(t==='sun'?'<path fill="#fff4a5" opacity=".32" d="M-19 8 -6 -65 20 -65 9 8Z"/>':'')+
+   [0,1,2,3].map((i)=>'<circle class="fmote" style="animation-delay:-'+i*.61+'s" cx="'+(-24+i*15)+'" cy="'+(9-i*3)+'" r="'+(i%2+1.4)+'" fill="'+tint+'"/>').join('')+'</g>'
+ }
+ function play(prev,data){
+  const run=++sequence,ms=(speed===2?850:1700)*(data.state==='end'?1.24:1),start=performance.now();
+  playing=true;root.classList.add('fbusiness');
+  const stage={...data,readyAt:prev.readyAt,round:prev.round,lit:prev.lit,units:data.units.map(u=>{
+   const old=F.at(prev,u.id);
+   return {...u,hp:old?.hp??u.hp,dead:old?.dead??u.dead}
+  })};
+  const me=F.at(stage,data.me);
+  const startBox=camera(prev);pan=[0,0];zoom=1;
+  const endBox=camera(data);
+  const decisive=data.state==='end'&&data.units.find(x=>x.dead&&x.pos&&!F.at(prev,x.id)?.dead);
+  const focusAt=decisive&&center(decisive.pos);
+  stage.vis=Array.from(new Set([...data.vis,...prev.vis]));
+  $('fbig').outerHTML=tileMap(stage,me,false,{});
+  const svg=$('fbig');
+  const canvas=svg.parentElement;
+  const bursts=[];
+  function burst(x,y,color,when,power){
+   const g=document.createElementNS(svg.namespaceURI,'g');
+   let rays='';
+   for(let i=0;i<12;i++){
+    const angle=i*30+10,reach=33+(i*11)%25;
+    rays+='<path transform="rotate('+angle+')" d="M-2 '+reach+' L0 '+(reach+12+i%3*6)+' 2 '+reach+'Z" fill="'+(i%3?color:'#fff7cd')+'"/>'
+   }
+   g.innerHTML='<circle r="36" fill="'+color+'" fill-opacity=".17" stroke="'+color+'" stroke-width="2"/><circle r="28" fill="none" stroke="#fffde4" stroke-width="2" stroke-dasharray="18 8"/>'+rays;
+   layer.append(g);bursts.push({g,x,y,when,power})
+  }
+  const ns=svg.namespaceURI,layer=document.createElementNS(ns,'g');
+  layer.setAttribute('pointer-events','none');svg.append(layer);
+  const point=(u)=>center(u.pos);
+  let moves=[],shapes=[],arcs=[],labels=[];
+  const old=F.at(prev,prev.me);
+  for(const u of data.units){
+   if(!u.pos||!u.recent||F.at(prev,u.id)?.dead)continue;
+   const node=$('piece'+u.id),[x,y]=point(u),prior=F.at(prev,u.id);
+   const path=u.trace&&prior?.pos===u.trace[0]?u.trace.map(center):[[x,y]];
+   if(node)moves.push({node,path,x,y,newly:!prior?.pos});
+   let color=alignColor(u);
+   if(u.injury)burst(x,y,'#ff6937',.66,1.28);
+   else if(u.restore)burst(x,y,'#7cffbf',.52,.85);
+   if(u.recent==='guard'||u.recent==='stone'||u.recent==='reload')burst(x,y,({guard:'#6fcbff',stone:'#ffbc6e',reload:'#ffdf89'})[u.recent],.32,.74);
+   if(u.attack)burst(x,y,'#fff095',.45,.6);
+   const terrain=data.map[u.pos];
+   if((terrain==='mirror'&&prev.round%5===0)||(terrain==='sun'&&prev.round%4===0)||(!prev.lit.includes(u.pos)&&data.lit.includes(u.pos)))burst(x,y,'#93fbff',.7,1.2);
+   if(path.length>1)layer.insertAdjacentHTML('beforeend','<polyline class="ftrail" points="'+path.map(x=>x.join(',')).join(' ')+'" fill="none" stroke="'+color+'" stroke-width="4" stroke-dasharray="4 5"/>');
+   const symbol={
+    guard:'<path d="M0-32 30-20V0Q30 20 0 34Q-30 20-30 0V-20Z" stroke="#a5dcff" fill="#589eff66" stroke-width="4"/>',
+    stone:'<path d="M-36 15 -29-15 -8-26 20-23 34 14 8 29Z" fill="#a39c8377" stroke="#f7d28f" stroke-width="4"/>',
+    heal:'<path d="M-26 0H26M0-26V26" stroke="#95ffad" stroke-width="11"/>',
+    reload:'<path d="M-15-9v20M0-9v20M15-9v20" stroke="#ffe595" stroke-width="8"/>',
+    duck:'<path d="M-21-12 0 6 21-12M-21 4 0 22 21 4" stroke="#9bc6ff" stroke-width="4" fill="none"/>',
+    dash:'<path d="M-18-18 0 0-18 18M0-18 18 0 0 18" stroke="#93ffe3" stroke-width="4" fill="none"/>'
+   }[u.recent];
+   if(symbol){
+    const art=document.createElementNS(ns,'g');art.innerHTML=symbol;layer.append(art);shapes.push({art,x,y})
+   }
+   const other=u.aim?{pos:u.aim}:data.units.find(v=>v.id===u.attack&&v.pos);
+   if(other){
+    const [tx,ty]=point(other);
+    burst(tx,ty,other.recent==='guard'?'#8cebff':'#ffe295',.64,.93);
+    if(u.recent==='spike'&&other.recent==='stone')burst(x,y,'#ffc385',.73,1.05);
+    if(u.recent==='spike'){
+     const art=document.createElementNS(ns,'g');art.innerHTML='<path d="M-30 18 -21-25 -11 5 0-37 11 5 21-25 30 18Z" fill="#ffaa69bb" stroke="#ffdfa2" stroke-width="2"/>';layer.append(art);shapes.push({art,x:tx,y:ty,late:true})
+    }else{
+     let line=document.createElementNS(ns,'path'),dot=document.createElementNS(ns,'path');
+     line.setAttribute('d','M'+x+' '+y+' Q'+((x+tx)/2+18)+' '+((y+ty)/2-46)+' '+tx+' '+ty);
+     line.setAttribute('fill','none');line.setAttribute('stroke',color);line.setAttribute('stroke-width','4');line.setAttribute('pathLength','1');
+     dot.setAttribute('d','M10 0 -9-7 -6 0 -9 7Z');dot.setAttribute('fill','#ffebba');
+     line.style.filter='drop-shadow(0 0 5px '+color+')';dot.style.filter='drop-shadow(0 0 4px #ffb03e)';layer.append(line,dot);arcs.push({line,dot,length:line.getTotalLength()})
+    }
+   }
+   let label=document.createElementNS(ns,'text');label.setAttribute('class','fhit');
+   label.setAttribute('fill',u.injury?'#ff9e83':u.restore?'#adffa5':'#fff');
+   label.textContent=u.injury?'−'+u.injury:u.restore?'+'+u.restore:'';
+   if(!label.textContent)continue;
+   layer.append(label);labels.push({x,y:y-27-(u.id%2)*12,label});
+  }
+  const fog=Array.from(svg.querySelectorAll('[data-fresh]')).filter(z=>!prev.vis.includes(z.dataset.fresh));
+  const clamp=v=>Math.min(1,Math.max(0,v));
+  let launched=false,impacted=false;
+  const hurt=data.units.some(u=>u.pos&&u.injury);
+  function tick(now){
+   if(run!==sequence)return;
+   const t=clamp((now-start)/ms),v=clamp(t/.36),m=v*v*(3-2*v),strike=clamp((t-.46)/.19),end=clamp((t-.67)/.24);
+   const box=startBox.map((z,i)=>z+(endBox[i]-z)*m);
+   if(focusAt){const f=.32*clamp((t-.52)/.4);for(let j=0;j<2;j++){box[j]+=(focusAt[j]-box[j])*f;box[j+2]*=1-f}}
+   svg.setAttribute('viewBox',box.join(' '));
+   if(!launched&&t>.43){launched=true;tone(arcs.length?305:575)}
+   if(!impacted&&t>.65){impacted=true;
+    if(hurt){tone(125);canvas.animate([{transform:'translate(0)'},{transform:'translate(-3px,2px)'},{transform:'translate(2px,-1px)'},{transform:'translate(0)'}],170)}
+    else if(arcs.length)tone(815)
+   }
+   bursts.forEach(({g,x,y,when,power})=>{
+    const f=clamp((t-when)/.26);
+    g.style.opacity=f===0?0:Math.pow(1-f,1.7);
+    g.setAttribute('transform','translate('+x+' '+y+') scale('+((.2+Math.sqrt(f))*power)+') rotate('+(28*f)+')')
+   });
+   moves.forEach(({node,path,x,y,newly})=>{
+    const idx=m*(path.length-1),i=Math.floor(idx),a=path[i],b=path[i+1]||a,f=idx-i;
+    node.setAttribute('transform','translate('+(a[0]+(b[0]-a[0])*f-x)+' '+(a[1]+(b[1]-a[1])*f-y)+')');
+    node.style.opacity=newly?clamp((m-.72)*4):1
+   });
+   fog.forEach(z=>z.style.opacity=clamp((t-.2)*5));
+   shapes.forEach(({art,x,y,late})=>{
+    let f=clamp((t-(late?.54:.32))/.32);art.style.opacity=Math.sin(f*Math.PI);
+    art.setAttribute('transform','translate('+x+' '+y+') scale('+(.7+f*.6)+')')
+   });
+   arcs.forEach(({line,dot,length})=>{
+    line.setAttribute('stroke-dasharray',strike+' 1');line.style.opacity=dot.style.opacity=strike?1-end:0;
+    const a=line.getPointAtLength(strike*length),b=line.getPointAtLength(strike*length-1);
+    dot.setAttribute('transform','translate('+a.x+' '+a.y+') rotate('+Math.atan2(a.y-b.y,a.x-b.x)*180/Math.PI+')')
+   });
+   labels.forEach(({x,y,label})=>{label.setAttribute('x',x);label.setAttribute('y',y-end*24);label.style.opacity=clamp((t-.73)*13)});
+   if(t<1){requestAnimationFrame(tick);return}
+   layer.remove();root.classList.remove('fbusiness');playing=false;
+   const q=queued;queued=null;
+   refresh(q&&q.version>data.version?q:data,true);
+   if(hurt)field.querySelector('.fstats')?.animate([{filter:'brightness(2)'},{filter:'brightness(1)'}],350)
+  }
+  tick(start)
+ }
+ function home(){
+  hideTip();opening=false;clearTimeout(introTimer);pin=blindCell='';cellAim=false;training=false;cast=false;queued=null;sequence++;playing=false;root.classList.remove('fbusiness');root.classList.toggle('fxoff',!speed);
+  clearTimeout(timer);serial++;pop.close();menu='home';state=null;code='';frame='';solo=null;
+  const back=load('resume'),local=load('solo');
+  field.innerHTML='<div class="fhome">'+art()+'<header>'+brand+tools()+'</header><div class="fhero"><section><div class="fkicker">PULSE STRIKE　 /　 V5.0</div><h1>焦土战线</h1><p>穿过雾潮，追逐流转的圣域。与好友交锋，<br>或三人并肩，讨伐深渊领主。</p><div class="fstack">'+
+   b('academy',icon('book')+'新手训练 · 战场潮汐','flesson')+b('solo',icon('map')+'单机演练','fprimary')+b('online',icon('users')+'联机大厅','fsecondary')+
+   (back?b('resume','重连房间 '+back.id,'fresume'):'')+(local?b('continue','继续单机 · '+modes[local.g.mode],'fresume'):'')+
+   '<div class="frow">'+b('classic','经典模式')+b('config','设置与手册')+'</div></div></section></div><footer>圣魔机缘　 /　 战术测试版 <span>'+(lan?'局域网主机':'V5.0　·　暗流涌动')+'</span></footer></div>'
+ }
+ function setup(){
+  menu='setup';
+  const nickname=F.clean($('fname')?.value||load('name','旅者'));
+  field.innerHTML='<div class="fsetup"><header>'+brand+tools()+'</header><section class="fbox"><div class="frow"><h2>'+(multiplayer?'联机大厅':'单机演练')+'</h2>'+b('home','返回')+'</div><label>你的代号<input id="fname" maxlength="10" value="'+nickname+'"></label>'+
+   (multiplayer?'<div class="fjoin"><input aria-label="房间号" id="fcode" maxlength="6" placeholder="六位房间号">'+b('join','加入房间','fsecondary')+'</div>':'')+
+   '<h3>选择战场</h3><div class="fmodes">'+Object.keys(modes).map((k,i)=>b('mode:'+k,icon(['focus','users','crest'][i])+modes[k],mode===k?'sel':'')).join('')+'</div><p>'+explanation[mode]+'</p>'+b('create',multiplayer?'创建房间':'进入战前大厅','fprimary')+
+   (multiplayer?'<small>'+(lan?'本机局域网房间。所有人打开房主电脑显示的同一网址。':'好友测试房使用原项目 Firebase，进房后共享房间数据。请使用游戏代号，仅邀请可信好友。')+'</small>'+b('lan','如何用同一 Wi-Fi 联机？','fresume'):'')+'</section></div>'
+ }
+ // Firebase REST uses compare-and-swap so simultaneous joins/orders cannot overwrite one another.
+ async function exchange(id,secret,c){
+  if(lan){
+   const r=await fetch('/frontier',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,token:secret,c}),signal:AbortSignal.timeout(7000)});
+   const x=await r.json();if(x?.error)throw Error(x.error);return x
+  }
+  const url=firebaseConfig.databaseURL.replace(/\/$/,'')+'/frontier_v5/'+id+'.json';
+  for(let i=0;i<7;i++){
+   let r=await fetch(url,{headers:{'X-Firebase-ETag':'true'},cache:'no-store',signal:AbortSignal.timeout(8000)});
+   if(!r.ok)throw Error('云端房间读取失败，请使用局域网模式');
+   let raw=await r.json(),g=raw?JSON.parse(raw,(k,v)=>{
+    if(typeof v==='string'&&/[<>&"'`]/.test(v))throw Error('房间数据异常');
+    return v
+   }):null;
+   if(c.type==='poll')return F.view(g,secret);
+   if(c.type==='create'){
+    if(g&&Date.now()-g.active<86400000)throw Error('房号冲突，请重试');
+    g=F.create(c.mode,c.name,secret);g.bless=true
+   }else g=F.apply(g,secret,c);
+   if(g)g.active=Date.now();
+   const etag=r.headers.get('etag');if(!etag)throw Error('无法保护同步，请使用局域网模式');
+   const send=await fetch(url,{method:'PUT',headers:{'if-match':etag,'Content-Type':'application/json'},body:JSON.stringify(g?JSON.stringify(g):null),signal:AbortSignal.timeout(8000)});
+   if(send.status===412)continue;
+   if(!send.ok)throw Error('云端拒绝写入，请使用局域网模式');
+   return g&&c.type!=='leave'?F.view(g,secret):null
+  }
+  throw Error('房间变化频繁，请重试')
+ }
+ const readable=e=>/fetch|network|timeout|aborted|failed/i.test(e.message)?'连接失败，可重试或改用局域网房间。':e.message;
+ function poll(){
+  clearTimeout(timer);if(!code||!state)return;
+  const stamp=serial;
+  timer=setTimeout(async()=>{
+   if(stamp!==serial||busy)return;
+   try{
+    const data=await exchange(code,token,{type:'poll'});
+    if(stamp!==serial||busy)return;
+    if($('flink'))$('flink').textContent='已连接';
+    if(data.version>state.version)refresh(data)
+   }catch(e){
+    if(stamp!==serial)return;
+    if(/不存在|离开/.test(e.message)){save('resume',null);home();toast(e.message);return}
+    if($('flink'))$('flink').textContent='重连中'
+   }
+   if(stamp===serial)poll()
+  },1350)
+ }
+ function pending(v){busy=v;root.classList.toggle('fpending',v)}
+ async function enter(type){
+  if(busy)return;
+  const name=F.clean($('fname')?.value||load('name'));save('name',name);
+  const old=load('resume');
+  const id=type==='resume'?old.id:type==='join'?$('fcode').value.trim().toUpperCase():random(3).toUpperCase();
+  if(!/^[A-Z0-9]{6}$/.test(id))return toast('请输入六位房间号');
+  const secret=old?.id===id?old.token:random(16);
+  pending(true);
+  try{
+   token=secret;
+   if(type==='continue'||!multiplayer&&type==='create'){
+    const saved=load('solo');
+    if(type==='continue'){solo=saved.g;token=saved.token}
+    else{
+     solo=F.create(mode,name,token);solo.bless=true;Object.assign(solo.units[0],load('pref',{}));
+     for(let i=0;i<(mode==='team'?3:2);i++)F.apply(solo,token,{type:'bot'})
+    }
+    code='';save('solo',{g:solo,token});refresh(F.view(solo,token))
+   }else{
+    let data=await exchange(id,secret,{type:type==='resume'?'poll':type,mode,name});
+    code=id;save('resume',{id,token});refresh(data);if(type!=='resume'&&data.state==='lobby'&&load('pref')){data=await exchange(id,secret,{type:'preference',...load('pref')});refresh(data)}
+   }
+  }catch(e){
+   if(type==='resume'&&/不存在|离开/.test(e.message)){save('resume',null);home()}
+   toast(readable(e))
+  }finally{pending(false);poll()}
+ }
+ async function send(c){
+  if(busy)return;pending(true);clearTimeout(timer);serial++;
+  try{
+   c.session=state.session;c.round=state.round;
+   let data;
+   if(code)data=await exchange(code,token,c);
+   else{if(training==='tide')tideTeach(c);else if(training)teach(c);solo=F.apply(solo,token,c);if(training==='tide'&&solo.round===13){solo.state='end';solo.result='潮汐训练完成';solo.round=12}if(!training)save('solo',solo?{g:solo,token}:null);data=solo?F.view(solo,token):null}
+   if(c.type==='leave'){if(code)save('resume',null);home()}
+   else refresh(data)
+  }catch(e){toast(readable(e))}
+  finally{pending(false);poll()}
+ }
+ function refresh(data,finished=false){
+  if(playing){queued=data;return}
+  hideTip();const prev=state;
+  // Keep the previous HUD, log and selector until the impact has faded.
+  if(!finished&&speed&&prev?.state==='fight'&&data.state!=='lobby'&&data.session===prev.session&&(prev.round!==data.round||data.state==='end')&&$('fbig')){
+   pop.close();play(prev,data);return
+  }
+  state=data;if(prev?.state!==data.state)pop.close();
+  if(data.state==='lobby'){menu='lobby';frame='';lobby();return}
+  const next=data.session+'/'+data.round;
+  if(next!==frame||data.state==='end'){
+   const p=F.at(data,data.me);frame=next;blood=false;cellAim=false;blindCell='';cast=false;action=p.last==='reload'&&data.map[p.pos]==='void'?'guard':'reload';
+   dest=focus=p.pos;target=0;count=1;
+   if(menu==='game'&&prev&&F.at(prev,prev.me).pos!==p.pos)recenter(p.pos);
+   if(menu!=='game'||prev?.session!==data.session){zoom=1;pin='';pan=[0,0];recenter(p.pos)}
+   if(prev?.state==='fight')tone(p.hp<F.at(prev,prev.me).hp?135:380)
+  }
+  menu='game';board();
+  if(data.state==='fight'&&prev?.state==='fight'&&prev.session===data.session&&!data.choosing){
+   const viewer=F.at(data,data.me),fresh=data.units.filter(x=>x.pos&&!x.dead&&x.side!==viewer.side&&(!F.at(prev,x.id)?.pos||F.dist(x.pos,viewer.pos)<=1&&F.dist(F.at(prev,x.id).pos,F.at(prev,prev.me).pos)>1));
+   if(fresh.length){
+    const warn=document.createElement('div');warn.className='tAlert';warn.textContent=fresh.map(x=>(F.dist(x.pos,viewer.pos)<=1?'近身　':viewer.scan?'侦察发现　':'目击　')+'P'+x.id+' '+F.clean(x.name)).join(' · ');
+    for(const x of fresh)if(speed)$('piece'+x.id)?.animate([{filter:'drop-shadow(0 0 12px #ff9b64)'},{filter:'none'}],{duration:500,iterations:3});
+    field.querySelector('.fviewport')?.append(warn);setTimeout(()=>warn.remove(),2700);tone(760)
+   }else if(prev.round!==data.round&&F.at(data,data.me).signals?.length)tone(285)
+  }
+  const self=F.at(data,data.me);
+  if(speed&&prev?.state==='fight'&&data.state==='fight'&&prev.round===data.round&&F.sight(self)!==F.sight(F.at(prev,prev.me))){
+   const start=camera(prev),end=camera(data),svg=$('fbig'),now=performance.now();
+   requestAnimationFrame(function glide(time){
+    if(playing||!svg?.isConnected)return;const v=Math.min(1,(time-now)/430);
+    svg.setAttribute('viewBox',start.map((n,i)=>n+(end[i]-n)*v*(2-v)).join(' '));
+    if(v<1)requestAnimationFrame(glide)
+   })
+  }
+  if(!training&&speed&&data.round===1&&data.state==='fight'&&prev?.state==='lobby')intro(data,self);
+  else if(self.offer&&!pop.open&&!opening)showChoice();
+  if(data.state==='end'&&prev?.state!=='end')results(data,self);
+  if(prev?.state==='fight'&&self.core!=null&&(F.at(prev,prev.me)?.branches?.length!==self.branches.length||F.at(prev,prev.me)?.core!==self.core)){
+   if(speed)field.querySelector('.fmap')?.animate([{boxShadow:'inset 0 0 55px #ffd681'}, {boxShadow:'none'}],750);
+   tone(920)
+  }
+  if(data.state==='end'&&prev?.state!=='end')tone(940)
+ }
+ const roomInfo=()=>code?b('copy',icon('copy')+' '+code,'fcode')+'<small id="flink">已连接</small>':'<small>离线演练</small>';
+ function lobby(){
+  const g=state,host=g.me===1,p=F.at(g,g.me),size=g.mode==='coop'?3:6;
+  field.innerHTML='<div class="fsetup"><header>'+brand+tools()+'</header><section class="fbox"><div class="frow"><h2>'+modes[g.mode]+'</h2><div class="fgroup">'+roomInfo()+'</div></div><p>'+explanation[g.mode]+'</p>'+(g.mode==='coop'?'':'<div class="fAtlas"><label>战场<select id="fLayout" '+(host?'':'disabled')+'>'+F.fields.map(([title],i)=>'<option value="'+i+'" '+(g.layout===i?'selected':'')+'>'+title+'</option>').join('')+'</select></label><small>'+F.fields[g.layout][1]+' 每局重绘四片连续地形，中央据点补弹，特殊建筑可在防御时激活。</small></div>')+'<div class="fseats">'+
+   g.units.map(u=>'<div><i class="fnum">P'+u.id+'</i><strong>'+F.clean(u.name)+'</strong><small>'+(u.id===1?'房主':u.ai?'AI':u.ready?'已就绪':'未准备')+'</small>'+
+   (g.mode==='team'?b('side:'+u.id,u.side===1?'青队':'红队',u.side===1?'aqua':'coral',!host):'')+(host&&u.id!==1?tool('rm:'+u.id,'cross','移除 '+F.clean(u.name)):'')+'</div>').join('')+'</div>'+
+   (host&&g.units.length<size?b('bot',icon('plus')+'添加 AI','fsecondary'):'')+
+   (g.mode==='team'&&host?'<small>点击队名换队，换队后真人队员需要重新准备。</small>':'')+
+   '<div class="fbless">'+(host?b('bless','机缘 '+(g.bless?'开':'关'),g.bless?'sel':''):'<small>机缘'+(g.bless?'已开启':'已关闭')+'</small>')+(g.bless?b('prayer','命运祈祷 · '+(F.gifts[p.favorite]?.[0]||clans[p.prayer]||'随缘')):'')+'</div>'+
+   b('rules','实验规则 · '+(g.mode==='coop'?'讨伐':zones[g.rules.zone]),'fsecondary')+(host?b('start','开始战斗','fprimary'):b('ready',p.ready?'取消准备':'准备就绪','fprimary'))+
+   b('exit',host&&code?'解散房间':'离开大厅','fresume')+'</section></div>'
+ }
+ let blood=false,replayIndex=0,replaySeat=0;
+ const zones={roam:'七格巡游',arc:'环形巡游',slow:'缓慢横移',fast:'快速横移',offset:'偏移停驻',fixed:'固定中心'};
+ const ruleNames={zone:'安全区',size:'地图',core:'巡游核心',fog:'穿行雾潮',sky:'圣辉与长夜',woods:'松林蔓延',burn:'林中射击清障',renew:'建筑复苏',scan:'主动侦察',tracks:'疾行足迹',blood:'嗜血命中返还'};
+ const options={zone:zones,size:{auto:'按人数',small:'61 格',large:'91 格'},core:{random:'随机属性',off:'关闭',...F.prizes}};
+ function ruleDialog(){
+  const host=state.me===1&&state.state==='lobby',coop=state.mode==='coop';
+  dialog('实验规则', '<p>'+(coop?'讨伐保留 127 格地图、封印塔及 50 轮时限。':'自动地图在 5 人起扩大至 91 格。命运核心需要机缘，关机缘时改成魔能。')+'</p>'+
+   Object.keys(ruleNames).filter(k=>!coop||['scan','tracks','blood'].includes(k)).map(k=>'<label>'+ruleNames[k]+(options[k]?'<select id="rule-'+k+'" '+(host?'':'disabled')+'>'+Object.entries(options[k]).map(([v,title])=>'<option value="'+v+'" '+(v===state.rules[k]?'selected':'')+'>'+title+'</option>').join('')+'</select>':'<input type="checkbox" id="rule-'+k+'" '+(state.rules[k]?'checked ':'')+(host?'':'disabled')+'>')+'</label>').join('')+(host?b('applyRules','保存规则 · 队友需重新准备','fprimary'):'<small>由房主在战前大厅设置</small>'))
+ }
+ const reward={mana:'恢复 2 AP 和 1 弹',holy:'恢复 2 血和 1 盾',eye:'接下来 3 轮视野 +1',fate:'可重选最近一次觉醒'};
+ function eventName(g){
+  if(g.mode==='coop')return '';
+  const a=[];
+  if(g.fog.length)a.push('雾潮');else if(g.warn.length)a.push('下轮起雾');
+  if(g.sky||g.forecast)a.push((g.sky?'':'下轮')+((g.sky||g.forecast)>0?'圣辉':'长夜'));
+  if(g.taken?.r===g.round-1)a.push('P'+g.taken.id+' 取得核心');
+  if(g.prize||g.future)a.push((g.prize?'':'下轮')+F.prizes[g.kind]+'核心');
+  if(g.rules.woods&&g.round>=10&&g.round<=12)a.push('林盛');
+  if(g.rules.renew&&g.round===14)a.push('建筑复苏');
+  if(g.round>=27)a.push('全员 −1');
+  return a.join(' · ')
+ }
+ function tidePanel(){
+  const g=state,p=F.at(g,g.me),ring=[g.z,g.next,g.next2];
+  dialog('战场预报', '<div class="fAtlasMap">'+tileMap(g,p,true,{}).replace('id="fmini"','id="forecastMap"').replace('id="fcam"','')+'</div>'+
+   (g.mode==='coop'?'<p>本局没有缩圈。点亮两塔，击败领主。</p>':'<h3>'+zones[g.rules.zone]+'　'+eventName(g)+'</h3><div class="tForecast">'+ring.map((z,i)=>'<span>R'+(g.round+i)+' · '+(1+3*z.rad*(z.rad+1))+' 格<b>'+z.c+'</b></span>').join('')+'</div><p>上方是圆心坐标。红色为圈外，回合末扣 2 血。金色虚线为下轮安全范围，蓝色十字标记两轮后的圆心。第 27 轮起全员再扣 1 血。</p>'+
+   (g.prize||g.future?'<p>✦ '+F.prizes[g.kind]+'核心 · '+reward[g.kind]+'。紫星为当前位置，空星为下轮位置。独占并原地防御一轮即可领取。</p>':g.taken?'<p>P'+g.taken.id+' 于第 '+g.taken.r+' 轮领取核心。</p>':'')+
+   (g.fog.length||g.warn.length?'<p>白雾阻挡穿过它的远距视线，青色虚线为下一轮雾带。</p>':''))+
+   '<p>你的位置　'+p.pos+'</p>'+b('rules','查看本局规则','fsecondary')+b('atlas','全图规划疾行','fprimary'))
+ }
+ function overlays(g,p,k,mini,unsafe){
+  let s='';
+  const shape=(fill,stroke,extra='')=>'<polygon points="'+hex+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+(mini?5:2)+'" '+extra+'/>';
+  if(g.mode!=='coop'){
+   if(mini&&unsafe)s+=shape('#e54c4245','#bf6e68');
+   if(g.round>=10&&F.dist(k,g.next.c)<=g.next.rad)s+=shape('none','#ffd476','transform="scale(.85)" stroke-dasharray="7 5"');
+   if(g.round>=10&&k===g.next2.c)s+='<path d="M-13 -23H13M0 -36V-10" stroke="#80dfff" stroke-width="5"/>';
+   if(g.fog.includes(k))s+=shape('#bcdafa66','#bbdef9')+'<path class="tMist" d="M-32 -9Q-15 -17 0 -9T32 -9M-29 3Q-14 -5 0 3T29 3M-24 15H24" stroke="#edfaff" fill="none" stroke-width="4"/>';
+   if(g.warn.includes(k))s+=shape('none','#87e6ff','stroke-dasharray="4 6"');
+   if(k===g.future||k===g.prize)s+='<text class="tStar" x="-22" y="-6" fill="#f9bdff" stroke="#59106f" stroke-width="5" paint-order="stroke" text-anchor="middle" font-size="31">'+(k===g.prize?'★':'☆')+'</text>'
+  }
+  if(p.track?.includes(k))s+='<path d="M19 7l4 9m6-19 3 8" stroke="#ffb371" stroke-width="6" stroke-linecap="round"/>';
+  return s
+ }
+ function replay(i=0,seat=0){
+  const g=state,log=g.history;if(!log?.length)return;
+  replayIndex=Math.min(log.length-1,Math.max(0,i));replaySeat=seat;
+  const t=log[replayIndex],me=t.units.find(x=>x.id===seat),units=t.units.filter(x=>!seat||me?.see.includes(x.id));
+  const w=g.radius*87+55,h=g.radius*59+50;
+  let cells='';
+  for(const k in t.map){
+   const [x,y]=center(k),known=!seat||me?.vis.includes(k),ids=units.filter(u=>u.pos===k).map(u=>u.id);
+   cells+='<g transform="translate('+x+' '+y+')"><polygon points="'+hex+'" fill="'+(known?F.terrains[t.map[k]][1]:'#132536')+'" opacity="'+(F.dist(k,t.z.c)<=t.z.rad?1:.25)+'" stroke="'+(t.fog.includes(k)?'#def4ff':'#102439')+'" stroke-width="5"/>'+
+   (t.prize===k?'<text x="-26" y="-10" fill="#fff" font-size="29">★</text>':'')+
+   ids.map((id,j)=>'<text x="'+((j%3-(Math.min(3,ids.length)-1)/2)*23)+'" y="'+(ids.length<=3?10:j<3?-2:22)+'" fill="'+colors[id-1]+'" text-anchor="middle" stroke="#0e1d31" stroke-width="7" paint-order="stroke" font-size="28" font-weight="bold">'+id+'</text>').join('')+'</g>'
+  }
+  dialog('复盘 · 第 '+t.r+' 轮','<label>决策视角<select id="replaySeat">'+[0,...g.units.map(x=>x.id)].map(id=>'<option value="'+id+'" '+(id===seat?'selected':'')+'>'+(id?'P'+id:'全局')+'</option>').join('')+'</select></label><svg viewBox="'+[-w,-h,2*w,2*h].join(' ')+'">'+cells+'</svg><div class="frow">'+b('rewind','上一轮','',!replayIndex)+'<input id="replayRange" type="range" min="0" max="'+(log.length-1)+'" value="'+replayIndex+'">'+b('forward','下一轮','',replayIndex===log.length-1)+'</div><small>行动前位置 · 暗区在圈外，白边为雾带'+(t.sky>0?' · 圣辉':t.sky<0?' · 长夜':'')+'</small>'+(seat&&!me?'<p>该玩家已退场</p>':units.filter(u=>!seat||seat===u.id).map(u=>'<p>P'+u.id+'　'+F.skills[u.a][0]+'　'+u.pos+' → '+u.end+'　♥ '+u.hp+' → '+u.after+'</p>').join('')))
+ }
+ const tideSteps=[
+  ['reload','-2,0','主动侦察','点「侦察」花 2 AP，发现东侧 P2。再选装弹，走到左侧空星，抢先等核心。'],
+  ['guard','-2,0','独占核心','紫星已到脚下。选防御，原地锁定，领取魔能核心。移动防御不能领取。'],
+  ['dash','0,0','看圈转移','点上方预报看下轮金色范围，关闭后选疾行，前往右侧两格的金圈。'],
+  ['stone','0,0','恢复行动点','进入首轮安全区。选石头原地锁定，回复 3 AP。正式局第 20 轮进入决战。']
+ ];
+ function academy(){
+  dialog('新手训练 · 三章','<p>第一次玩建议按顺序学。训练不覆盖单机存档，可随时退出。</p>'+b('lesson','01　移动与攻防 · 4 轮起步','fprimary')+b('advanced','02　迷雾与回响 · 6 轮','fsecondary')+b('tideLesson','03　战场潮汐 · 4 轮','fsecondary')+'<p>第三章从第 9 轮开始，练习侦察、占领移动核心与看圈转移。</p>'+b('guide','打开完整战术手册','fsecondary'))
+ }
+ function tideLesson(){
+  home();training='tide';token='student';const g=solo=F.create('free','学员',token);
+  Object.assign(g.rules,{core:'mana',fog:false,woods:false});
+  F.apply(g,'coach',{type:'join',name:'教官'});F.apply(g,'coach',{type:'ready',value:true});F.apply(g,token,{type:'start'});
+  g.round=9;g.phase=(g.orbit.indexOf('-2,0')+2)%12;g.axis='1,0';
+  for(const k in g.base)g.base[k]='plain';
+  g.base['0,0']='center';
+  g.units.forEach((p,i)=>Object.assign(p,{pos:i?'3,0':'-1,0',seen:[],knownMap:{}}));F.prepare(g);refresh(F.view(g,token))
+ }
+ function tideTeach(c){
+  if(c.type!=='order')return;
+  const [p,t]=solo.units,[skill,to,,tip]=tideSteps[solo.round-9];
+  if(c.order.a!==skill||c.order.to!==to||solo.round===9&&!p.scan)throw Error(tip);
+  F.check(solo,p,c.order);F.apply(solo,'coach',{...c,order:{a:'guard',to:t.pos,n:1}})
+ }
+ function guide(){
+  const chapters=[
+   ['01　第一次上场','单机演练里选自由混战，默认两名 AI。联机由一人建房，好友用同版本网页输入六位房号。房主能增减 AI、换图、选实验规则。换规则后队友需重新准备。建议先用新手训练，第三章专练 V5。','自由混战要成为最后的生还者，分队对抗要让敌队全员退场。真人全部退场后停止演练。三人讨伐见末章。'],
+   ['02　一轮怎么操作','你是头顶有金箭头的棋子。先选底部指令，点亮边格规划路线，点自己取消移动。射击、地刺另选目标。点锁定后等大家出手，人齐前可撤回。所有人先移动，再同时判定，允许同格，目标跑出射程也会消耗弹药。','手机长按地形、电脑悬停查效果，长按指令看详情。点小地图或地图图标放大全图、标记地格、规划疾行。双指缩放，定位键复位。右上方可看战报、玩家与设置。'],
+   ['03　行动点与八个指令','初始 4 AP，上限 6。移动后回 1，原地回 2，趴下或石头回 3。默认走一格耗 1，进松林、废墟耗 2，同类区内耗 1。装弹、防御、射击可走一格，疾行至多四格，其他指令原地。','装弹加 1 弹。射击射程 2，每发伤害 1。防御加 1 盾，只有本轮防御才消耗盾挡弹。包扎用 2 盾回 1 血，冷却 2 轮。弹、盾各上限 5。','趴下与地刺都能避弹。地刺打 1 格内趴下者造成 2 伤，遇到石头会反伤 1。对方连着射击？试试趴下。对方猜你会趴下？试试石头。'],
+   ['04　辨认敌情与撤离','基础视野 3 格，废墟和断崖挡视线。相邻才看清敌方资源。亮色是眼前，暗色只记地形，空白尚未探索。橙色警示标出新目击者编号。声音只报方向与种类，多条声音不一定代表多人。橙色足迹是相邻位置上一轮的疾行起点。','点侦察立即扣 2 AP，本轮视野 +1，仍可下令。第 N 轮使用，N+3 再用。情报一旦揭开，撤回指令也不返还 AP。','松林静止可隐蔽，林内慢行可维持。射击、地刺、疾行或离开会暴露。灰影是最近两轮目击。选射击或地刺，点预判再点地格，猜敌人移动后的位置，同格多敌随机命中一人。','疾行可以探进未知地块，遇新敌、断崖或 AP 不足会提前停步。甩开射程内所有可见追兵，下一轮远距探测降低一格，冷却 3 轮。'],
+   ['05　天气、地形与建筑','以下为默认对抗规则，房主可在大厅调整。第 6–9 轮雾潮横穿战场，白雾挡穿越视线，相邻仍可见。青虚线预告下轮雾带。第 14–15 轮随机圣辉或长夜，视野加一或减一，射程不变。','第 10–12 轮有合适空地时松林向外扩张。林中开火会让脚下两轮变草地。建筑上防御可激活，使用后冷却 3 轮。第 14 轮提前刷新冷却，不重置个人限次。'],
+   ['06　如何抢移动核心','第 9 轮起看预报。第 10–14 轮紫色实星是核心，空星是下一站。提前走到空星，下一轮原地防御。结算后你必须是该格唯一生还者，队友同格也不行。全局只能领取一次。','神圣加 2 血和 1 盾，魔能加 2 AP 和 1 弹。洞察额外看一格，持续 3 轮。命运允许重选最近的觉醒，点自己的机缘名操作。关机缘时指定命运会改为魔能。'],
+   ['07　看懂流转圣域','点回合旁的预报，查本轮及后两轮圆心。红色圈外每轮扣 2 血，金虚线是下轮范围，蓝十字是两轮后圆心。第 12、16、20 轮分别缩至 37、19、7 格。默认七格巡游，每两轮走一格，到边折返。实验规则还可选环形巡游，圆心沿第二圈每两轮走一格，两种巡游都保留七格。','固定中心不偏移，偏移停驻在两次缩圈后停下。快移和慢移从第 20 轮开始每一或两轮走一格，走四格停下。这四种备选在第 27 轮缩为一格。全部对抗局第 27 轮起每轮全员再扣 1 血，第 38 轮结束仍有多方生存就平局。'],
+   ['08　机缘与嗜血','大厅选本命和祈祷，开局三选一。对抗第 6 轮觉醒，讨伐每点亮一塔觉醒一次，最多两次。祭坛上防御或合作进入教廷可获得一次重选机会。','嗜血狂热需要装弹时主动勾选，通常扣 1 血换最多 2 额外弹，冷却 2 轮。濒死狂欢在 3 血以下含 3 血免扣，冷却 3 轮。弹仓满或普通装弹就能装满时不会扣血。开启返血实验后，付血得到的强化弹优先使用，首次造成有效射击伤害回 1 血，每次最多返 1，耗尽或再次强化会清除旧标记。'],
+   ['09　三人讨伐与复盘','凑齐三名队员，可用 AI 补位。127 格地图从西向东探索，停在任意两座青色封印塔上点亮它们，再到东部王座击败领主。破封前领主无敌，限时 50 轮。讨伐没有天气、收圈或巡游核心。','结束后点战局复盘，切换全局与个人视角，拖动回合条看行动前的位置和行动后的血量。返回大厅重开会清空上一局回放。']
+  ];
+  dialog('战术手册 · V5',(!state?b('academy','进入实操训练','fprimary'):'')+chapters.map(([name,...items],i)=>'<details class="tBook" '+(!i?'open':'')+'><summary>'+name+'</summary>'+items.map(s=>'<p>'+s+'</p>').join('')+'</details>').join('')+'<details class="tBook"><summary>10　全部地形图鉴</summary>'+Object.values(F.terrains).map(([name,color,cost,text])=>'<p><strong style="color:'+color+'">◆ '+name+'</strong>　'+text+'</p>').join('')+'</details>')
+ }
+ const colors=['#72f2e0','#ff9a81','#f5cd74','#bc9bff','#92d7ff','#fa7799'];
+ function alignColor(u){return u.id===state.me?'#73f7dd':u.side===F.at(state,state.me).side?'#95cfff':['#ffb958','#ff8b74','#edcf85','#bc9bff','#92d7ff','#fa7799'][u.id-1]}
+ let blindCell='',cellAim=false,pin='',introTimer,opening=false;
+ const tip=document.createElement('div');tip.className='fBubble';root.append(tip);
+ function inspect(k){
+  const t=state.map[k],p=F.at(state,state.me),s=F.terrains[t];
+  const ghosts=Object.values(p.memory||{}).filter(m=>m.age&&m.pos===k).map(m=>'P'+m.id+' · '+m.age+' 回合前'+(m.hp!=null?' · 当时 '+m.hp+' 血':'')).join(' / ');
+  if(!s)return '<b>未探索</b><br>疾行可向迷雾试探。';
+  if(!state.vis.includes(k))return '<b>'+s[0]+' · 记忆</b><br>'+(ghosts||'重新进入视野后可查看详情');
+  const special=F.stations.includes(t),cd=(state.readyAt?.[k]||0)-state.round;
+  return '<b style="color:'+s[1]+'">'+s[0]+'</b>　'+(t==='peak'?'不可通行':F.entry(state,p,p.pos,k)+' AP')+'<br>'+s[3]+(state.prize===k?'<br>★ '+F.prizes[state.kind]+'核心 · 独占并原地防御':state.future===k?'<br>☆ 核心下一站':'')+(state.fog.includes(k)?'<br>雾潮 · 阻隔穿越视线':'')+(F.dist(k,state.z.c)>state.z.rad?'<br>圈外 · 回合末扣 2 血':'')+(special?'<br>防御激活 · '+(cd>0?'还需 '+cd+' 回合':'可用 · 使用后冷却 3 回合'):'')+(ghosts?'<br>'+ghosts:'')
+ }
+ function previewTile(k,x,y){
+  if(playing||!state||!state.map||pop.open)return;
+  tip.innerHTML=inspect(k);tip.style.display='block';
+  tip.style.left=Math.max(6,Math.min(innerWidth-tip.offsetWidth-7,x-105))+'px';
+  tip.style.top=(y>tip.offsetHeight+25?y-tip.offsetHeight-18:y+20)+'px'
+ }
+ const hideTip=()=>tip.style.display='none';
+ root.addEventListener('pointerover',e=>{const el=e.target.closest('#fbig [data-cell]');if(el&&e.pointerType==='mouse'&&!drag)previewTile(el.dataset.cell,e.clientX,e.clientY)});
+ root.addEventListener('pointerout',e=>{if(e.pointerType==='mouse'&&e.target.closest('[data-cell]'))hideTip()});
+ function recenter(k){pan=[0,0]}
+ function camera(g=state){
+  const p=F.at(g,g.me),keys=g.vis.length?g.vis:[p.pos],pts=keys.map(center),xs=pts.map(a=>a[0]),ys=pts.map(a=>a[1]);
+  const x=Math.min(...xs)-53,y=Math.min(...ys)-60,w=Math.max(...xs)+53-x,h=Math.max(...ys)+51-y;
+  const width=w/zoom,height=h/zoom;
+  pan=pan.map((a,i)=>{const b=(i?h-height:w-width)/2;return Math.max(-b,Math.min(a,b))});
+  return [x+(w-width)/2+pan[0],y+(h-height)/2+pan[1],width,height]
+ }
+ function setCam(){
+  const c=camera(),map=$('fbig'),rect=$('fcam');
+  if(map)map.setAttribute('viewBox',c.join(' '));
+  if(rect)['x','y','width','height'].forEach((a,i)=>rect.setAttribute(a,c[i]))
+ }
+ function atlas(){
+  hideTip();const p=F.at(state,state.me),can=!p.dead&&!state.choosing&&!p.order&&state.state==='fight';
+  const practice=training&&state.round===5;
+  dialog(practice?'撤离 · 选择最左侧金圈':'战场全图', '<div class="fAtlasMap">'+tileMap(state,p,true,can?F.routes(state,p,'dash'):{}).replace('id="fmini"','id="fAtlasFull"').replace('id="fcam"','')+'</div><p>'+(practice?'金圈在视野外。点最左边的金圈，再点「规划疾行」。':'亮色为视野，暗色为记忆，虚线为残影。点地格查看情报或标记目的地。')+'</p><div id="fPin">'+(pin?inspect(pin):'已探索 '+p.seen.length+' 格')+'</div>'+(pin?b('unpin','清除标记','fsecondary'):''))
+ }
+ function intro(g,p){
+  const [x,y]=center(p.pos),r=g.radius,box=[-r*87-60,-r*59-65,r*174+120,r*118+130];
+  let cells='';
+  for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++)if(F.dist(F.key(i,j))<=r)cells+='<polygon points="'+hex+'" transform="translate('+center(F.key(i,j)).join(' ')+')" fill="#203c50" stroke="#507286" stroke-width="2"/>';
+  opening=true;
+  dialog(g.field?F.fields[g.field][0]:'深渊讨伐','<div class="fDrop"><svg viewBox="'+box.join(' ')+'">'+cells+'<g transform="translate('+x+' '+y+')"><polygon points="'+hex+'" fill="#f4bc66"/><circle class="fPulse" r="36" fill="none" stroke="#ffd687" stroke-width="6"/><path class="fBeam" d="M-13 0L-28-860H28L13 0Z" fill="#fff2b0"/></g></svg><b>你的位置 · P'+p.id+'　('+p.pos+')</b></div>'+b('skipIntro','跳过','fprimary'));
+  introTimer=setTimeout(()=>{if(opening)pop.close()},speed===2?1450:3050)
+ }
+ pop.addEventListener('close',()=>{
+  if(!opening)return;opening=false;clearTimeout(introTimer);
+  if(state?.state==='fight'&&F.at(state,state.me)?.offer&&!pop.open)showChoice()
+ });
+ function results(g,p){
+  const win=g.mode==='coop'?g.result==='讨伐成功':!g.units.some(u=>!u.dead&&u.side!==p.side)&&g.units.some(u=>!u.dead&&u.side===p.side);
+  const title=training==='tide'?'训练完成 · 流转圣域':training&&win?'训练完成 · 预判命中':win?(g.mode==='free'?'最后的生还者':g.mode==='team'?(p.side===1?'青队 · 战旗高扬':'红队 · 战旗高扬'):'深渊已净化'):g.result;
+  const stats=[['造成伤害',Math.round(p.dealt*10)/10],['移动',p.steps+' 格'],['探索',Math.round(100*p.seen.length/(1+3*g.radius*(g.radius+1)))+'%'],['击败',p.kills]];
+  dialog(title,'<div class="fFinal '+(win?'won':'')+'">'+(win?Array.from({length:20},(_,i)=>'<i style="left:'+i*5+'%;animation-delay:-'+(i%7)*.33+'s"></i>').join(''):'')+'<strong>'+(win?g.mode==='team'?'<span style="color:'+(p.side===1?'#76fff3':'#ff8070')+'">⚑</span>':g.mode==='coop'?'✧':'♛':'◇')+'</strong><p>'+g.result+'　·　第 '+g.round+' 回合</p><div>'+stats.map(([k,v])=>'<span>'+k+'<b>'+v+'</b></span>').join('')+'</div><p>'+giftName(p)+' '+(p.branches||[]).map(i=>F.gifts[p.core][i+2][0]).join(' · ')+'</p></div>'+(training?(training==='tide'?b('home','完成训练','fprimary'):b('tideLesson','下一章 · 战场潮汐','fprimary')):b('replay','战局复盘','fsecondary'))+(!training&&g.me===1?b('reset','返回战前大厅','fprimary'):b('close','查看战场','fprimary')));
+  if(win&&speed){tone(520);setTimeout(()=>tone(660),185);setTimeout(()=>tone(790),390)}
+ }
+ function tileMap(g,p,mini,paths){
+  let land='',over='',actors='',hits='',r=g.radius,view=mini?[-r*87-60,-r*59-65,r*174+120,r*118+130]:camera();
+  const vis=new Set(g.vis),known=new Set(p.seen),road=paths[dest]?.path||[];
+  for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){
+   const k=F.key(i,j);if(F.dist(k)>r)continue;
+   const seen=known.has(k),light=vis.has(k),t=g.map[k],col=seen?F.terrains[t][1]:((i+j*3)%3===0?'#1a3145':'#162a3d');
+   const [x,y]=center(k),at='<g transform="translate('+x+' '+y+')">';
+   if(!mini&&!light&&k!==p.pos)continue;
+   let outline='';
+   if(light&&!mini&&['wood','fire','rock','mirror','void'].includes(t)){
+    const verts=hex.split(' '),ink={wood:'#a4fbc1',rock:'#ffddae',fire:'#ff9958',mirror:'#72eeff',void:'#edbbff'}[t];
+    F.around(k).forEach((near,d)=>{
+     if(!vis.has(near)||g.map[near]!==t)outline+='<path d="M'+verts[(d+1)%6]+' L'+verts[(d+2)%6]+'" stroke="'+ink+'" stroke-width="3.4" opacity=".8" transform="scale(.955)"/>'
+    })
+   }
+   const active=!playing&&k===dest,reachable=!!paths[k],mark=!playing&&focus===k,unsafe=g.mode!=='coop'&&F.dist(k,g.z.c)>F.safe(g);
+   land+=(!mini&&light?'<g data-fresh="'+k+'" transform="translate('+x+' '+y+')">':at)+(!mini?'<polygon points="'+hex+'" fill="#0c1b27" transform="translate(0 7)"/>':'')+
+    '<polygon points="'+hex+'" fill="'+col+'" opacity="'+(light||!seen?1:.39)+'" stroke="'+(light?'#152d39':'#2e4353')+'" stroke-width="'+(mini?3:1.6)+'"/>'+
+    (!mini&&light?'<polygon points="'+hex+'" fill="url(#ft-shade)"/>':'')+'</g>';
+   if(!mini){
+    const border=active?'#ffdc82':mark?'#fff':road.includes(k)?'#f8d285':reachable?'#a4fff1':'';
+    over+=at+outline+(light?'<g data-fresh="'+k+'">'+decor(t,i+j*3)+biome(t,i+j*3,k,g)+'</g>':seen?'<polygon points="'+hex+'" transform="scale(.8)" fill="'+col+'" opacity=".22" filter="url(#ffog)"/>':'')+
+    (unsafe?'<polygon points="'+hex+'" fill="#ee60443d" stroke="#ff7b69" stroke-width="2"/>':'')+
+    (border?'<polygon points="'+hex+'" transform="scale(.92)" fill="'+(active?'#ffee8033':'none')+'" stroke="'+border+'" stroke-width="'+(active?4:2.5)+'"/>':'')+
+    (light&&g.lit.includes(k)?'<text y="-20" text-anchor="middle" fill="#fff" font-size="25">✓</text>':'')+'</g>';
+   }
+   if(!playing&&training==='tide'&&g.state==='fight'&&!mini&&k===tideSteps[g.round-9][1])over+=at+'<polygon points="'+hex+'" fill="#ffe47a30" stroke="#ffdb68" stroke-width="5" stroke-dasharray="11 4" class="fAimCue"/></g>';
+   if(!playing&&training===true&&g.state==='fight'&&(g.round===5?mini&&k==='-4,0':!mini&&(g.round===10?k==='0,0':g.round===2?k==='1,-1':[1,7,8].includes(g.round)&&course[g.round-1][1]===k)))over+=at+'<polygon points="'+hex+'" fill="#ffe47a40" stroke="#ffdb68" stroke-width="'+(mini?10:5)+'" stroke-dasharray="11 4" class="fAimCue"/></g>';
+   over+=at+overlays(g,p,k,mini,unsafe)+'</g>';
+   if(pin===k)over+=at+'<path d="M-13 24V-30L20-19 -13-6" fill="#ffbe4f" stroke="#fff5be" stroke-width="4"/></g>';
+   if(mini&&seen&&(F.stations.includes(t)||t==='tower'||t==='center'||t==='abyss'))over+=at+'<path d="M0-20 19 0 0 20-19 0Z" fill="#ffdd88" stroke="#37282a" stroke-width="4"/></g>';
+   if(mini&&paths[k]&&Object.keys(paths).length>8)over+=at+'<circle r="6" fill="#c1fff7"/></g>';
+   if(!mini&&cellAim&&!playing&&F.dist(dest,k)<=(action==='shoot'?2:1))over+=at+'<circle r="29" stroke="#ffb990" stroke-width="3" stroke-dasharray="6 5" fill="'+(blindCell===k?'#ea573880':'none')+'"/></g>';
+   if(light&&g.readyAt?.[k]>g.round&&!mini)over+=at+'<text y="24" fill="#ffe49e" stroke="#161e2a" stroke-width="4" paint-order="stroke" text-anchor="middle" font-size="18">'+(g.readyAt[k]-g.round)+'</text></g>';
+   const occupants=g.units.filter(u=>u.pos===k&&!u.dead);
+   for(const m of Object.values(p.memory||{}))if(m.pos===k&&m.age&&!occupants.length)actors+=at+'<g opacity="'+(m.age===1?.85:.5)+'"><circle r="23" stroke="#eee" stroke-width="3" stroke-dasharray="5 4" fill="#3e465b"/><text y="6" text-anchor="middle" font-size="17" fill="#fff">P'+m.id+'?</text></g></g>';
+   occupants.forEach((u,idx)=>{
+    let color=alignColor(u),n=occupants.length;
+    let sx=x+(idx%3-(Math.min(3,n-3*Math.floor(idx/3))-1)/2)*(n===2?35:25),sy=y+(n>3?Math.floor(idx/3)*29-13:0);
+    actors+='<g '+(mini?'':'id="piece'+u.id+'"')+'><g transform="translate('+sx+' '+sy+') scale('+(mini?1:n>2?.59:n===2?.77:1)+')"><circle r="'+(mini?23:22)+'" fill="'+(mini?color:'#081a2c')+'" stroke="'+color+'" stroke-width="4"/>'+(mini?'':'<circle r="26" stroke="'+color+'" stroke-width="2.2" stroke-dasharray="17 10.23" fill="none" class="fhalo"/>')+
+     (mini?'':'<text text-anchor="middle" y="6" font-size="17" font-weight="bold" fill="'+color+'">P'+u.id+'</text><rect x="-21" width="42" y="26" height="5" rx="2" fill="#182432"/><rect x="-21" width="'+(u.max?42*u.hp/u.max:0)+'" y="26" height="5" rx="2" fill="'+color+'"/>'+(p.id===u.id?'<path class="fpin" d="M-9-41H9L0-29Z" fill="#ffe2a0"/>':'')+(!playing&&u.id===target&&['shoot','spike'].includes(action)?'<circle r="30" fill="none" stroke="#ff8964" stroke-width="3" stroke-dasharray="9 4"/>':''))+'</g></g>'
+   });
+   hits+=at+'<polygon data-cell="'+k+'" data-mini="'+Number(mini)+'" points="'+hex+'" fill="transparent"></polygon></g>'
+  }
+  const path=road.length&&!mini?'<polyline points="'+[p.pos,...road].map(k=>center(k).join(',')).join(' ')+'" stroke="#ffe8a4" fill="none" stroke-dasharray="7 5" stroke-width="4"/>':'';
+  return '<svg class="'+(mini?'fmini':'fbig')+'" id="'+(mini?'fmini':'fbig')+'" viewBox="'+view.join(' ')+'" aria-label="'+(mini?'个人小地图':'六角战场')+'">'+(mini?'':defs+'<defs><filter id="ffog"><feGaussianBlur stdDeviation="4"/></filter></defs>')+land+over+path+actors+(mini?'<rect id="fcam" fill="none" stroke="#fff" stroke-width="6" opacity=".7"/>':'')+hits+'</svg>'
+ }
+ function order(g,p){return {blood:action==='reload'&&blood,a:action,to:dest,id:cellAim?0:target,aim:cellAim?blindCell:null,n:count,cast}}
+ function board(){
+  const g=state,p=F.at(g,g.me),big=g.mode==='coop',active=g.state==='fight'&&!g.choosing&&!p.dead&&!p.order;
+  if(p.order){blood=!!p.order.blood;blindCell=p.order.aim||'';cellAim=!!blindCell;action=p.order.a;dest=p.order.to;target=p.order.id;count=p.order.n||1}
+  const paths=active||p.order?F.routes(g,p,action):{};
+  if(!paths[dest])dest=p.pos;
+  const aimed=['shoot','spike'].includes(action),foes=aimed?F.targets(g,p,action,dest):[];
+  if(cellAim)target=0;else if(!foes.find(u=>u.id===target))target=foes[0]?.id||0;
+  count=Math.max(1,Math.min(count,F.maxShot(p)));
+  let reason='';
+  if(active)try{F.check(g,p,order(g,p))}catch(e){reason=e.message}
+  let tile=g.map[focus],visible=g.vis.includes(focus),detail=!tile?'未探索':!visible?'地形记忆 · '+F.terrains[tile][0]:F.terrains[tile][0]+'　'+(tile==='peak'?'不可达':F.entry(g,p,p.pos,focus)+' AP');
+  let live=g.units.filter(u=>!u.ai&&!u.dead),locked=live.filter(u=>u.done).length;
+  let goal=big?(g.litCount>=2?'封印解除 · 击败东部领主':'点亮封印塔　'+g.litCount+' / 2'):(g.round>=27?'全域衰竭 · 每回合扣血':g.round<12?'第 12 回合开始缩圈':'安全半径 '+F.safe(g)+' 格 · 圈外 −2');
+  const stat=(ico,label,v)=>'<div>'+icon(ico)+'<span>'+label+'</span><b>'+v+'</b></div>';
+  const roster=g.units.map(u=>'<div class="funit '+(u.dead?'fdead':'')+'"><i style="color:'+alignColor(u)+'">P'+u.id+'</i><span>'+(g.mode==='team'?(u.side===1?'青 · ':'红 · '):'')+F.clean(u.name)+(u.id===p.id?' · 你':u.ai?' · '+F.styles[u.style]:'')+'</span><small>'+(u.dead?'退场':u.pos&&u.hp==null?'已目击':u.pos?'♥ '+u.hp+'　弹 '+u.ammo+'　盾 '+u.shield:'视野外')+'</small></div>').join('');
+  const cards=Object.entries(F.skills).map(([id,[name,max,txt]])=>{
+   const off=!active||F.locked(g,p,id)||id==='heal'&&(p.shield<F.healCost(p)||p.hp===p.max||p.cd)||id==='shoot'&&!p.ammo;
+   return b('act:'+id,icon(id)+'<span>'+name+'<small>'+(F.locked(g,p,id)?'教廷禁令':id==='heal'&&p.cd?'冷却 '+p.cd:txt)+'</small></span>',action===id?'sel':'',!!off)
+  }).join('');
+  const aim=aimed?'<div class="faim">'+(action==='shoot'?'<label>弹量 <select id="fshots">'+Array.from({length:F.maxShot(p)},(_,i)=>'<option '+(count===i+1?'selected':'')+'>'+(i+1)+'</option>').join('')+'</select></label>':'')+b('aimMode',cellAim?'预判 ✓':'预判',cellAim?'sel':'')+(cellAim?'<small>'+(blindCell?'已指定':'点格')+'</small>':foes.length?'<label>目标 <select id="ftarget">'+foes.map(x=>'<option value="'+x.id+'" '+(target===x.id?'selected':'')+'>P'+x.id+' '+F.clean(x.name)+'</option>').join('')+'</select></label>':'<small>可预判</small>')+'</div>':'';
+  let status=g.state==='end'&&training?b('home','完成训练','fprimary'):g.choosing?(p.offer?b('choice',p.core==null?'选择机缘':'选择觉醒','fprimary'):b('roster','等待选择 · '+g.units.filter(x=>x.pending).length+' 人','fsecondary')):g.state==='end'?b('replay','复盘')+(g.me===1?b('reset','返回战前大厅','fprimary'):'等待房主重开'):p.dead?'你已退场，等待战局结束':p.order?b('undo','已锁定 · 撤回','fsecondary'):b('lock',(reason?'选择目标':'锁定 · '+F.skills[action][0]+'　/'+(paths[dest]?.cost||0)+' AP'),'fprimary',!!reason);
+  hideTip();const oldScroll=root.scrollTop;
+  const here=g.map[p.pos];
+  const terrainHint=here==='mirror'?'镜海 · '+(g.round%5===0?'本轮弹盾互换':'再过 '+(5-g.round%5)+' 轮弹盾互换'):here==='fire'?'熔毁 · 热量 '+p.heat+' / 4':here==='sun'?'圣堂 · '+(g.round%4?'再过 '+(4-g.round%4)+' 轮洗礼':'本轮洗礼'):here==='void'?'教廷 · 指令不可连用':'';
+  if(training)goal=g.state==='end'?'训练完成':training==='tide'?tideSteps[g.round-9][2]+' · 预报':(g.round<5?'基础 · ':'进阶 · ')+course[g.round-1][2];
+  if(terrainHint&&!training&&!big&&g.round<27&&F.dist(p.pos,g.z.c)<=F.safe(g))goal=terrainHint;
+  field.innerHTML='<div class="fgame '+(g.sky>0?'tDay':g.sky<0?'tNight':'')+'"><header><div class="fgroup">'+tool('exit','back','退出战局')+'<strong>'+(training?'新手训练':g.field?F.fields[g.field][0]:modes[g.mode])+'</strong>'+(training?(g.round<5?b('advanced','跳到进阶','fAdvance'):b('home','退出')):roomInfo())+'</div><div class="fgroup">'+tool('roster','users','参战者')+tool('log','log','战报')+tool('guide','book','战术手册')+tool('config','settings','战场设置')+'</div></header>'+
+    '<div class="fplay"><section class="fmap"><div class="frow fbrief"><b>第 '+g.round+' 回合</b>'+b('tides',(!training&&eventName(g)||goal)+' 〉','tBrief')+(g.rules.scan&&active?b('scan',p.scan?'侦察中':p.scanAt>g.round?'冷却 '+(p.scanAt-g.round):'侦察 2AP','tScan',p.ap<2||p.scanAt>g.round):'')+'</div>'+
+    '<div class="fviewport">'+tileMap(g,p,false,paths)+'<div class="fSense">'+(p.hidden&&!p.reveal?'林中隐蔽 ':p.veil?'隐匿 ':p.evade?'脱离接触 ':'')+(p.signals||[]).slice(0,3).map(x=>'<i>'+['→','↘','↙','←','↖','↗'][x.dir]+' '+F.dirs[x.dir]+' · '+x.type+'</i>').join('')+'</div><div class="fzoom">'+tool('atlas','map','战场全图')+tool('zin','plus','放大')+tool('zout','minus','缩小')+tool('center','focus','定位自己')+'</div></div>'+
+    (training?lessonTip(g,p):'<div class="finspect"><strong>'+detail+'</strong><small>'+(visible?F.terrains[tile][3]:'进入视野后可查看详情')+'</small></div>')+'</section>'+
+    '<aside><div class="frow"><strong>战场概览</strong><small>已探索 '+p.seen.length+' / '+(1+3*g.radius*(g.radius+1))+'</small></div>'+tileMap(g,p,true,paths)+'<div class="frow"><b>参战者</b>'+ (g.me===1&&code?b('manage','管理'): '<small>锁定 '+locked+'/'+live.length+'</small>')+'</div>'+roster+'<div class="frecent">'+(p.news[0]||'点击亮边格规划路线')+'</div></aside></div>'+
+    '<section class="fdock"><div class="fintel">'+b('log',p.news[0]||'长按地格看效果 · 点小地图规划疾行')+(p.core!=null?b('profile:'+p.id,'◆ '+giftName(p)+(p.branches.length?' +'+p.branches.length:''),'fcore'):'')+'</div><div class="fstats">'+stat('heart','生命',p.hp+'/'+p.max)+stat('reload','弹药',p.ammo)+stat('guard','护盾',p.shield)+stat('dash','AP',p.ap+'/6')+(p.charged?'<small>强化 '+p.charged+'</small>':p.heat?'<small>热 '+p.heat+'</small>':'')+enhancement(p)+'</div>'+
+    '<div class="fcmds">'+cards+'</div><div class="forder"><div>'+(active&&!aimed?'<span>'+F.skills[action][0]+' · '+(dest===p.pos?F.moveLimit(p,action)?'可点亮边格移动':'原地行动':'移动 '+paths[dest].path.length+' 格')+'</span>':p.order?'等待其他玩家　'+locked+'/'+live.length:g.choosing?'命运抉择':g.state==='end'?'本局结束':'')+(active&&action==='reload'&&F.has(p,3)?b('blood',p.skillCD?'嗜血 '+p.skillCD:blood?'嗜血 ✓':'嗜血',blood?'sel':'',!!p.skillCD||p.hp<=1&&!F.up(p,3,2)||p.ammo>=4):'')+(active?aim:'')+'</div><div>'+status+'</div></div></section></div>';
+  setCam();lessonCue(g,p);root.scrollTop=oldScroll
+ }
+ function cell(k,mini){
+  const p=F.at(state,state.me);focus=k;
+  if(mini){
+   if(!pop.open||!$('fPin')){atlas();return}
+   if(training&&state.round===5&&k!=='-4,0'){$('fPin').textContent='还差一点，目标在最左端的金色虚线圈里。';return}
+   pin=k;const path=F.routes(state,p,'dash')[k];
+   $('fPin').innerHTML=inspect(k)+(path&&!p.order&&!p.dead&&!state.choosing&&state.state==='fight'&&k!==p.pos?b('goPin','规划疾行 · '+(path.unknown?'预计 ':'')+path.cost+' AP','fprimary'):'');
+   if(training&&state.round===5){
+    const go=$('fPin').querySelector('button');
+    if(go){go.classList.add('fCue');go.scrollIntoView({block:'nearest'})}
+   }
+   board();return
+  }
+  if(!state.choosing&&!p.order&&!p.dead&&state.state==='fight'){
+   if(training&&state.round===5){atlas();return}
+   const t=F.targets(state,p,action,dest).find(u=>u.pos===k);
+   if(training===true&&state.round===10&&action==='shoot'&&!cellAim){toast('先点预判，再点灰色残影。');return}
+   if(cellAim){if(F.dist(dest,k)<=(action==='shoot'?2:1))blindCell=k;else toast('超出预判范围')}
+   else if(t&&['shoot','spike'].includes(action))target=t.id;
+   else if(F.routes(state,p,action)[k])dest=k;
+   else if(!state.map[k])toast('尚未探索这片区域');
+   else if(k!==p.pos)toast('当前指令无法抵达，试试疾行或积攒 AP')
+  }
+  board()
+ }
+ function changeZoom(f){zoom=Math.max(1,Math.min(3.5,zoom*f));setCam()}
+ root.addEventListener('wheel',e=>{if(!playing&&!pop.open&&e.target.closest('#fbig')){e.preventDefault();changeZoom(e.deltaY<0?1.15:1/1.15)}},{passive:false});
+ let holdTimer,held=false,startPress,touches=new Map(),pinch=0;
+ function span(){const [a,b]=Array.from(touches.values());return Math.hypot(a.x-b.x,a.y-b.y)}
+ root.addEventListener('pointerdown',e=>{
+  if(playing)return;
+  hideTip();clearTimeout(holdTimer);held=false;startPress=[e.clientX,e.clientY];
+  const land=e.target.closest('#fbig [data-cell]');
+  if(land&&e.pointerType!=='mouse')holdTimer=setTimeout(()=>{held=true;previewTile(land.dataset.cell,e.clientX,e.clientY)},410);
+  const act=e.target.closest('[data-f^="act:"]');
+  if(act){const k=act.dataset.f.slice(4);holdTimer=setTimeout(()=>{held=true;dialog(F.skills[k][0],'<p>'+lore[k]+'</p>')},480)}
+  if(e.target.closest('#fbig')){
+   touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+   if(touches.size>=2){clearTimeout(holdTimer);hideTip();pinch=span();drag=null;skip=true;return}
+  }
+  skip=false;
+  const svg=e.target.closest('#fbig');if(!svg)return;
+  drag={x:e.clientX,y:e.clientY,pan:[...pan],scale:svg.getScreenCTM().a,id:e.pointerId}
+ });
+ root.addEventListener('pointermove',e=>{
+  if(startPress&&Math.hypot(e.clientX-startPress[0],e.clientY-startPress[1])>6)clearTimeout(holdTimer);
+  if(touches.has(e.pointerId))touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(touches.size===2){let now=span();if(pinch>0)changeZoom(now/pinch);pinch=now;return}
+  if(!drag||drag.id!==e.pointerId)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(Math.hypot(dx,dy)>5){skip=true;pan=[drag.pan[0]-dx/drag.scale,drag.pan[1]-dy/drag.scale];setCam()}
+ });
+ for(const e of ['pointerup','pointercancel'])window.addEventListener(e,ev=>{clearTimeout(holdTimer);touches.delete(ev.pointerId);drag=null;if(held)setTimeout(()=>{held=false;hideTip()},650)});
+ root.addEventListener('change',e=>{
+  if(playing)return;
+  if(e.target.id==='replaySeat')replay(replayIndex,+e.target.value);
+  if(e.target.id==='replayRange')replay(+e.target.value,replaySeat);
+  if(e.target.id==='fLayout')send({type:'layout',value:+e.target.value});
+  if(e.target.id==='ffav')favText();
+  if(e.target.id==='fshots'){count=+e.target.value;board()}
+  if(e.target.id==='ftarget'){target=+e.target.value;board()}
+ });
+ function command(cmd){
+  const [id,arg]=cmd.split(':'),u=state&&F.at(state,state.me);
+  if(id==='academy')academy();
+  if(id==='tideLesson')tideLesson();
+  if(id==='rules')ruleDialog();
+  if(id==='applyRules'){
+   const rules={...state.rules};for(const k of Object.keys(rules)){const el=$('rule-'+k);if(el)rules[k]=options[k]?el.value:el.checked}
+   pop.close();send({type:'rules',rules})
+  }
+  if(id==='blood'){blood=!blood;board();if(blood)toast(F.up(u,3,2)&&u.hp<=3?'濒死狂欢 · 免扣生命':'将消耗 1 血，最多多装 2 弹')}
+  if(id==='scan'){if(training==='tide'&&state.round!==9)return toast('本课只在第 9 轮侦察');send({type:'scan'})}
+  if(id==='tides')tidePanel();
+  if(id==='replay')replay();
+  if(id==='forward'||id==='rewind')replay(replayIndex+(id==='forward'?1:-1),replaySeat);
+  if(id==='skipIntro')pop.close();
+  if(id==='aimMode'){cellAim=!cellAim;blindCell='';board()}
+  if(id==='atlas')atlas();
+  if(id==='unpin'){pin='';pop.close();board()}
+  if(id==='goPin'){if(training&&state.round!==5){pop.close();toast('按训练提示行动，第 5 回合学习疾行。');return}action='dash';cast=cellAim=false;blindCell='';dest=focus=pin;if(training)pin='';pop.close();board()}
+  if(id==='lesson')lesson();
+  if(id==='advanced')lesson(true);
+  if(id==='config')config();
+  if(id==='speed'){speed=+arg;save('speed',speed);root.classList.toggle('fxoff',!speed);config()}
+  if(id==='prayer')prayer(u);
+  if(id==='setpref'){const favorite=+$('ffav').value,prayer=+$('fclan').value;save('pref',{prayer,favorite});pop.close();send({type:'preference',favorite,prayer})}
+  if(id==='bless')send({type:'bless',value:!state.bless});
+  if(id==='choice')showChoice();
+  if(id==='profile')profile(F.at(state,+arg));
+  if(id==='cast'){cast=!cast;board()}
+  if(id==='reroll')showChoice(true);
+  if(id==='pick'||id==='relearn'){pop.close();send({type:id,pick:+arg,level:u.core==null?-1:u.branches.length})}
+  if(id==='close')pop.close();
+  if(id==='home')home();
+  if(id==='guide')guide();
+  if(id==='full')document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+  if(id==='sound'){sfx=!sfx;save('sound',sfx);root.querySelectorAll('[data-f=sound]').forEach(x=>x.innerHTML=icon(sfx?'sound':'mute'));if(pop.open)config();else toast(sfx?'音效已开启':'音效已关闭')}
+  if(id==='solo'||id==='online'){multiplayer=id==='online';setup()}
+  if(id==='mode'){const tmp=$('fcode')?.value;mode=arg;setup();if(tmp)$('fcode').value=tmp}
+  if(id==='classic')dialog('经典模式','<p>原版单机、机缘图鉴与联机大厅。</p>'+b('guest','游客进入','fprimary')+b('account','账号登录','fsecondary'));
+  if(id==='guest'||id==='account'){pop.close();window.classicStart(id==='guest')}
+  if(id==='lan')dialog('局域网联机','<p>房主将压缩包内的三个文件放到同一文件夹，用安装了 Node.js 的电脑在该目录运行 <code>node script.js</code>。保持窗口开启。</p><p>所有人连入同一可信 Wi-Fi，在浏览器打开终端显示的局域网地址。房主创建房间，队友输入房间号。仅限内网，不要向公网开放端口。</p>');
+  if(['join','create','continue','resume'].includes(id)){
+   if(id==='create'&&!multiplayer&&load('solo')){dialog('覆盖旧演练？','<p>开始新演练后会覆盖已保存的单机战局。</p>'+b('overwrite','开始新演练','fprimary'));return}
+   enter(id)
+  }
+  if(id==='overwrite'){pop.close();enter('create')}
+  if(['bot','start','reset','undo'].includes(id)){pop.close();send({type:id})}
+  if(id==='ready')send({type:'ready',value:!u.ready});
+  if(id==='rm'||id==='side')send({type:id==='rm'?'remove':'side',id:+arg});
+  if(id==='copy')navigator.clipboard?.writeText(code).then(()=>toast('已复制房间号')).catch(()=>toast(code));
+  if(id==='act'){if(arg!=='reload')blood=false;if(training===true&&state.round===10)dest=u.pos;blindCell='';cellAim=false;cast=false;action=arg;target=0;if(!F.routes(state,u,action)[dest])dest=u.pos;board()}
+  if(id==='lock')send({type:'order',order:order(state,u)});
+  if(id==='zin'||id==='zout')changeZoom(id==='zin'?1.25:.8);
+  if(id==='center'){zoom=1;recenter(u.pos);setCam()}
+  if(id==='roster'&&!state){toast('进入战场后可查看参战者');return}
+  if(id==='roster')dialog('参战者',state.units.map(x=>b('profile:'+x.id,'P'+x.id+' '+F.clean(x.name)+(x.ai?' · '+F.styles[x.style]:'')+' · '+(x.dead?'退场':x.pending?'选择中':x.pos&&x.hp==null?'已目击':x.pos?giftName(x)+' · '+x.hp+' 血': '视野外')+(x.done?' ✓':''),'fsecondary',x.core==null)).join('')+(state.me===1&&code?b('manage','房间管理','fresume'):''));
+  if(id==='log')dialog('个人战报','<p>'+u.news.join('</p><p>')+'</p>'+(u.news.length?'':'还没有结算记录。'));
+  if(id==='manage')dialog('房间管理','<p>掉线玩家可刷新重连。替换为 AI 后，该玩家无法在本局重新加入。</p>'+state.units.filter(x=>!x.ai&&x.id!==1).map(x=>b('replace:'+x.id,'P'+x.id+' '+F.clean(x.name)+' · 交给 AI','fsecondary')).join(''));
+  if(id==='replace'){pop.close();send({type:'replace',id:+arg})}
+  if(id==='exit'&&training){home();return}
+  if(id==='exit')dialog('离开战场',b('home','保存并返回标题','fprimary')+b('leave',code?(state.me===1?'解散房间':'退出并交给 AI'):'清除本次演练','fsecondary'));
+  if(id==='leave'){pop.close();send({type:'leave'})}
+ }
+ root.addEventListener('click',e=>{
+  const tile=e.target.closest('[data-cell]'),key=e.target.closest('[data-f]')?.dataset.f;
+  if(busy||playing||held)return;
+  if(tile){if(!skip)cell(tile.dataset.cell,+tile.dataset.mini);return}
+  if(key){command(key);tone()}
+ });
+ home()
+})();
