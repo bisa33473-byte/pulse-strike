@@ -1430,10 +1430,10 @@ body.briefing-open{overflow:hidden}
 }
 @media(orientation:landscape) and (max-height:374px){#front .fcmds button small{display:none}.fgame .fdock{gap:2px}.fgame .fintel{display:none}}
 
-#front{--world:url("./assets/world-bg.webp")}
+#front{--world:var(--ps-cover)}
 #front{isolation:isolate;--mint:#78f6e3;--line:#43596b;--sun:#ffda91;background:#061321}
 #front:before{content:"";position:fixed;inset:0;background:linear-gradient(115deg,#041120ed,#06172db8),var(--world) center / cover;z-index:-1;pointer-events:none}
-#front:has(.fhome):before{background:linear-gradient(90deg,#02111fc9,transparent 72%),linear-gradient(0deg,#051322bb,transparent 35%),var(--world) center/cover}
+#front.isHome:before{background:linear-gradient(90deg,#02111fc9,transparent 72%),linear-gradient(0deg,#051322bb,transparent 35%),var(--world) center/cover}
 .fhome header,.fhome footer{position:relative;z-index:1}
 .fhome .fhero h1{color:#fff1c3;text-shadow:0 3px #926038,0 6px 17px #0c142a;letter-spacing:.067em}
 #front .fhome .fhero p,.fhome footer{color:#deebf7;text-shadow:0 1px 6px #031627}
@@ -1481,7 +1481,7 @@ body.briefing-open{overflow:hidden}
 #front.fbusiness .fhalo{opacity:0}
 #front.fxoff *{animation:none!important}
 @media(max-width:980px) and (orientation:portrait){
- #front:has(.fhome):before{background:linear-gradient(0deg,#041020 0%,#031122ef 33%,#04132572 62%,#04132310 82%,#05152290),var(--world) 86% 0 / auto 69dvh no-repeat}
+ #front.isHome:before{background:linear-gradient(0deg,#041020 0%,#031122ef 33%,#04132572 62%,#04132310 82%,#05152290),var(--world) 86% 0 / auto 69dvh no-repeat}
  #front .fhome .fhero{flex-direction:column;justify-content:flex-end;padding-top:clamp(65px,18vh,260px)}
  #front .fhome .fhero section{margin-bottom:3vh;text-align:center}
  #front .fhome .fhero h1{font-size:clamp(45px,14vw,78px)}
@@ -1873,3 +1873,44 @@ dialog.ps-pwa-modal::backdrop {
   .ps-update-bar { flex-direction: column; align-items: stretch; }
   .ps-update-actions { justify-content: flex-end; }
 }
+
+/* V5.1 · Resource forecast */
+#front .fstats{display:flex;gap:7px;margin:5px 0 8px;align-items:center;flex-wrap:nowrap}
+#front .fstats .vMeter{min-width:0;flex:1;display:block;line-height:1.15;font-size:13px;font-weight:500}
+#front .fstats .life{flex:1.35;color:#87edbb}
+#front .fstats .life.critical{color:#ff7568}
+#front .fstats .ammo{color:#ffda86}
+#front .fstats .armor{color:#91ccff}
+#front .fstats .energy{color:#68f2dd}
+.vMeter>div{display:flex;align-items:center;justify-content:space-between}
+.vMeter b{font-weight:700;color:#fff}
+.vMeter em{color:#ffdd92;font-style:normal}
+.vMeter .vTicks{gap:2px;height:11px;margin-top:4px}
+.vTicks i{flex:1;border:1px solid #53708280;border-radius:2px;height:100%;background:#05121f}
+.vTicks .on,.vTicks .red{background:currentColor;box-shadow:inset 0 -3px #15273d40}
+.vTicks .red{color:#ff705d}
+.vTicks .gain{border:1px dashed currentColor;background:#ffffff20}
+.vTicks .spend{background:repeating-linear-gradient(120deg,currentColor 0 2px,#273449 2px 4px)}
+.ammo i{border-radius:55% 55% 1px 1px}
+.armor i{clip-path:polygon(0 0,100% 0,96% 70%,50% 100%,4% 70%)}
+.energy i{transform:skew(-13deg)}
+#front .ftip{cursor:pointer;min-height:54px}
+#front .ftip b{border-radius:6px;padding:5px;background:#704b2370;font-size:12px}
+#front .fstats small{font-size:10px;max-width:34px}
+#front .fstats [data-f=cast]{max-width:56px}
+#front .faim button{padding:5px 6px;min-height:36px;font-size:13px}
+@media(max-width:540px),(max-height:490px){
+ #front .fstats .vMeter{font-size:12px}
+ #front .fstats{gap:5px}
+ #front .faim{gap:3px;flex-wrap:wrap}
+ #front .forder>div:last-child button{min-width:97px;font-size:13px}
+ #front .faim select{max-width:20vw}
+ #front .vTicks{height:9px}
+ #front .fstats:has(button) .vMeter,#front .fstats:has(small) .vMeter{font-size:11px}
+}
+@media(max-height:490px){#front .ftip{min-height:0;font-size:11px;padding:3px}#front .fstats{margin:2px 0 4px}#front .vTicks{height:6px}}
+#front #fnotice:not(:empty){top:18vh;bottom:auto;font-size:14px;padding:9px 14px}
+#front .vMeter>div:first-child{padding-bottom:1px}
+#front .fstats .life{flex:1.2}
+#front .fgame .fstats{column-gap:10px}
+@media(max-width:375px){#front .fgame .fstats{column-gap:5px}#front .fstats .vMeter{font-size:11px}}
