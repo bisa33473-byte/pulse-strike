@@ -4074,7 +4074,7 @@ if(typeof window!=="undefined"){window.classicStart=async guest=>{
  document.getElementById("auth-overlay").style.display="flex";
  try{
   for(const file of ["app","database"])await new Promise((ok,no)=>{
-   const tag=document.createElement("script");tag.src="https://www.gstatic.com/firebasejs/9.1.0/firebase-"+file+"-compat.js";tag.onload=ok;tag.onerror=no;document.head.append(tag)
+   const tag=document.createElement("script");tag.src="./vendor/firebase/firebase-"+file+"-compat.js";tag.onload=ok;tag.onerror=no;document.head.append(tag)
   });
   bootOriginal()
  }catch{}
@@ -4803,13 +4803,21 @@ if(typeof module!=='undefined'&&module.exports){
   http.createServer((req,res)=>{
    const file=req.url.split('?')[0];
    res.setHeader('Cache-Control','no-store');
-   if(req.method==='GET'&&['/','/index.html','/script.js','/style.css'].includes(file)){
-    const f=file==='/'?'/index.html':file;
-    const type=f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':'text/html';
-    res.setHeader('Content-Type',type+'; charset=utf-8');
-    let body=fs.readFileSync(path.join(__dirname,f),'utf8');
-    if(type==='text/html')body=body.replace('<html ','<html data-front-lan="1" ');
-    res.end(body);return
+   if(req.method==='GET'){
+    const rel=(file==='/'?'/index.html':file).replace(/^\/+/, '');
+    const full=path.resolve(__dirname,rel);
+    if(full.startsWith(__dirname+path.sep)&&fs.existsSync(full)&&fs.statSync(full).isFile()){
+     const ext=path.extname(full).toLowerCase();
+     const mimes={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.webmanifest':'application/manifest+json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.ico':'image/x-icon'};
+     if(mimes[ext]){
+      res.setHeader('Content-Type',mimes[ext]);
+      if(ext==='.html'){
+       let body=fs.readFileSync(full,'utf8').replace('<html ','<html data-front-lan="1" ');
+       res.end(body);return
+      }
+      res.end(fs.readFileSync(full));return
+     }
+    }
    }
    if(file!=='/frontier'||req.method!=='POST'||req.headers['content-type']!=='application/json'||(req.headers.origin&&req.headers.origin!=='http://'+req.headers.host)){res.writeHead(404).end();return}
    let data='';req.on('data',b=>{data+=b;if(data.length>4096)req.destroy()});
@@ -4858,7 +4866,8 @@ if(typeof document!=='undefined')(()=>{
   sound:'M3 9h4l5-5v16l-5-5H3ZM15 8q4 4 0 8m3-11q7 7 0 14',
   mute:'M3 9h4l5-5v16l-5-5H3ZM16 9l6 6m0-6-6 6',
   copy:'M8 8h13v13H8zM4 16H2V2h14v2',log:'M5 5h14M5 12h14M5 19h10',
-  full:'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6'
+  full:'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6',
+  pwa:'M12 3v11m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2'
  };
  const icon=name=>'<svg viewBox="0 0 24 24" class="fico" aria-hidden="true"><path d="'+marks[name]+'"/></svg>';
  const b=(id,label,cls='',disabled=false)=>'<button data-f="'+id+'" class="'+cls+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
@@ -4877,7 +4886,7 @@ if(typeof document!=='undefined')(()=>{
  function toast(t){$('fnotice').textContent=t;clearTimeout(notice);notice=setTimeout(()=>$('fnotice').textContent='',3800)}
  function dialog(title,html){pop.innerHTML='<div class="frow"><h2>'+title+'</h2>'+tool('close','cross','关闭')+'</div>'+html;if(!pop.open)pop.showModal();pop.scrollTop=0}
  const brand='<div class="fbrand">'+icon('crest')+'<span>圣魔机缘<small>PULSE STRIKE</small></span></div>';
- const tools=()=>'<div class="fgroup">'+tool('guide','book','玩法说明')+tool('sound',sfx?'sound':'mute','切换音效')+(document.fullscreenEnabled?tool('full','full','全屏'):'')+'</div>';
+ const tools=()=>'<div class="fgroup">'+tool('pwa','pwa','离线、安装与存档管理')+tool('guide','book','玩法说明')+tool('sound',sfx?'sound':'mute','切换音效')+(document.fullscreenEnabled?tool('full','full','全屏'):'')+'</div>';
  // Isometric hex tiles, SVG artwork shared between the board and the tactical inset.
  const center=k=>{const [q,r]=F.xy(k);return [87*(q+r/2),59*r]};
  const hex='0,-39.5 43.5,-19.7 43.5,19.7 0,39.5 -43.5,19.7 -43.5,-19.7';
@@ -4946,7 +4955,7 @@ if(typeof document!=='undefined')(()=>{
  }
  function speedLabel(){return ['关闭','标准','快速'][speed]}
  function config(){
-  dialog('战场设置','<h3>结算动画</h3><div class="fmodes">'+['关闭','标准','快速'].map((v,i)=>b('speed:'+i,v,i===speed?'sel':'')).join('')+'<p>标准约 1.8 秒，快速约 0.9 秒。关闭后直接展示战报，同时停止环境动画。</p>'+b('sound',sfx?'关闭音效':'开启音效','fsecondary')+b('guide','战术手册','fsecondary')+b('roster','参战者与机缘','fsecondary'))
+  dialog('战场设置','<h3>结算动画</h3><div class="fmodes">'+['关闭','标准','快速'].map((v,i)=>b('speed:'+i,v,i===speed?'sel':'')).join('')+'<p>标准约 1.8 秒，快速约 0.9 秒。关闭后直接展示战报，同时停止环境动画。</p>'+b('sound',sfx?'关闭音效':'开启音效','fsecondary')+b('pwa','离线、安装与存档迁移','fsecondary')+b('guide','战术手册','fsecondary')+b('roster','参战者与机缘','fsecondary'))
  }
  // Use real orders for both sides. The advanced entry replays the first four turns.
  const course=[
@@ -5172,7 +5181,8 @@ if(typeof document!=='undefined')(()=>{
   field.innerHTML='<div class="fhome">'+art()+'<header>'+brand+tools()+'</header><div class="fhero"><section><div class="fkicker">PULSE STRIKE　 /　 V5.0</div><h1>焦土战线</h1><p>穿过雾潮，追逐流转的圣域。与好友交锋，<br>或三人并肩，讨伐深渊领主。</p><div class="fstack">'+
    b('academy',icon('book')+'新手训练 · 战场潮汐','flesson')+b('solo',icon('map')+'单机演练','fprimary')+b('online',icon('users')+'联机大厅','fsecondary')+
    (back?b('resume','重连房间 '+back.id,'fresume'):'')+(local?b('continue','继续单机 · '+modes[local.g.mode],'fresume'):'')+
-   '<div class="frow">'+b('classic','经典模式')+b('config','设置与手册')+'</div></div></section></div><footer>圣魔机缘　 /　 战术测试版 <span>'+(lan?'局域网主机':'V5.0　·　暗流涌动')+'</span></footer></div>'
+   '<div class="frow">'+b('classic','经典模式')+b('config','设置与手册')+'</div></div></section></div><footer>圣魔机缘　 /　 战术测试版 <span>'+(lan?'局域网主机':'V5.0　·　暗流涌动')+'</span></footer></div>';
+  window.dispatchEvent(new CustomEvent('ps:screen-change',{detail:{menu:'home'}}))
  }
  function setup(){
   menu='setup';
@@ -5185,7 +5195,7 @@ if(typeof document!=='undefined')(()=>{
  // Firebase REST uses compare-and-swap so simultaneous joins/orders cannot overwrite one another.
  async function exchange(id,secret,c){
   if(lan){
-   const r=await fetch('/frontier',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,token:secret,c}),signal:AbortSignal.timeout(7000)});
+   const r=await fetch('./frontier',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,token:secret,c}),signal:AbortSignal.timeout(7000)});
    const x=await r.json();if(x?.error)throw Error(x.error);return x
   }
   const url=firebaseConfig.databaseURL.replace(/\/$/,'')+'/frontier_v5/'+id+'.json';
@@ -5646,6 +5656,7 @@ if(typeof document!=='undefined')(()=>{
   if(id==='lesson')lesson();
   if(id==='advanced')lesson(true);
   if(id==='config')config();
+  if(id==='pwa'){pop.close();window.PulsePWA?.openManager();}
   if(id==='speed'){speed=+arg;save('speed',speed);root.classList.toggle('fxoff',!speed);config()}
   if(id==='prayer')prayer(u);
   if(id==='setpref'){const favorite=+$('ffav').value,prayer=+$('fclan').value;save('pref',{prayer,favorite});pop.close();send({type:'preference',favorite,prayer})}
@@ -5693,5 +5704,6 @@ if(typeof document!=='undefined')(()=>{
   if(tile){if(!skip)cell(tile.dataset.cell,+tile.dataset.mini);return}
   if(key){command(key);tone()}
  });
+ window.__psGetFrontierState=()=>({menu,inBattle:!!(state&&(state.state==='fight'||state.choosing||state.state==='lobby'))||!!training||!!playing,training:!!training,playing:!!playing,hasRoom:!!code});
  home()
 })();

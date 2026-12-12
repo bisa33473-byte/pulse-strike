@@ -7,9 +7,36 @@
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
     <title>圣魔机缘 · 焦土战线 V5 暗流涌动</title>
-    <link href="style.css?v=frontier50" rel="stylesheet" type="text/css" />
+    <meta name="theme-color" content="#061321" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="焦土战线" />
+    <meta name="description" content="圣魔机缘 · 焦土战线：六角战棋与战术心理博弈游戏，支持离线运行与跨端安装。" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./assets/icons/icon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png" />
+    <link rel="preload" as="image" href="./assets/world-bg.webp" type="image/webp" />
+    <link href="./style.css?v=5.0.1" rel="stylesheet" type="text/css" />
+    <style>
+      #ps-boot-loader{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(ellipse at 50% 42%,#122b40,#061321 70%);color:#ffefc9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;transition:opacity .28s ease}
+      #ps-boot-loader.ps-boot-hide{opacity:0;pointer-events:none}
+      .ps-boot-crest{width:56px;height:56px;border-radius:14px;box-shadow:0 10px 28px #0008}
+      .ps-boot-title{font-size:22px;font-weight:800;letter-spacing:.18em;color:#fff1c3;text-shadow:0 2px 10px #000a}
+      .ps-boot-track{width:min(240px,68vw);height:5px;border-radius:99px;background:#162d42;border:1px solid #89795866;overflow:hidden}
+      #ps-boot-bar{width:34%;height:100%;border-radius:99px;background:linear-gradient(90deg,#e4ae61,#ffe7aa,#78f6e3);transition:width .24s ease}
+      #ps-boot-text{font-size:12px;letter-spacing:.12em;color:#a9bece}
+    </style>
+    <script>window.__PS_APP_VERSION__="5.0.1";</script>
   </head>
   <body>
+    <div id="ps-boot-loader" aria-label="正在加载焦土战线">
+      <img class="ps-boot-crest" src="./assets/icons/icon.svg" alt="" width="56" height="56" />
+      <div class="ps-boot-title">焦土战线</div>
+      <div class="ps-boot-track"><div id="ps-boot-bar"></div></div>
+      <div id="ps-boot-text">正在装载战线资源…</div>
+    </div>
     <main id="front"><div id="field"></div><dialog id="fpop"></dialog><div id="fnotice" role="status"></div></main>
     <div id="global-invite-alert" style="display: none">
       <span id="invite-alert-text">特工 XXX 邀请你加入房间</span>
@@ -1588,4 +1615,7 @@
   </div>
 
   <!-- Firebase 延迟到页面主体加载完成后再加载，降低移动端首屏阻塞风险 -->
-  <script src="script.js?v=frontier50"></script></body></html>
+  <div id="ps-pwa-root"></div>
+  <script src="./script.js?v=5.0.1" defer></script>
+  <script src="./pwa.js?v=5.0.1" defer></script>
+</body></html>
