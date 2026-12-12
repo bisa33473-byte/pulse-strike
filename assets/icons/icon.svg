@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#15324a"/>
+      <stop offset="55%" stop-color="#091a2c"/>
+      <stop offset="100%" stop-color="#040d18"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff2c6"/>
+      <stop offset="48%" stop-color="#f2c46d"/>
+      <stop offset="100%" stop-color="#b87e34"/>
+    </linearGradient>
+    <radialGradient id="mint" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#c9fff6"/>
+      <stop offset="55%" stop-color="#78f6e3"/>
+      <stop offset="100%" stop-color="#2c8f99"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <polygon points="256,54 431,155 431,357 256,458 81,357 81,155" fill="none" stroke="url(#gold)" stroke-width="14" stroke-linejoin="round" opacity="0.92"/>
+  <polygon points="256,88 402,172 402,340 256,424 110,340 110,172" fill="#0b2033" fill-opacity="0.72" stroke="#78f6e3" stroke-width="4" stroke-opacity="0.45"/>
+  <path d="M256 120 L294 218 L392 256 L294 294 L256 392 L218 294 L120 256 L218 218 Z" fill="url(#gold)"/>
+  <polygon points="256,184 318,220 318,292 256,328 194,292 194,220" fill="#071626" stroke="#ffda91" stroke-width="6"/>
+  <circle cx="256" cy="256" r="34" fill="url(#mint)"/>
+  <circle cx="256" cy="256" r="14" fill="#061321"/>
+</svg>
