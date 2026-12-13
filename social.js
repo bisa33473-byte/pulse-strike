@@ -1,4 +1,4 @@
-/* Pulse Strike (焦土战线) 6.8.1 — 好友 / 在线状态 / 邀请 / 观战入口
+/* Pulse Strike (焦土战线) 6.8.2 — 好友 / 在线状态 / 邀请 / 观战入口
  * 与经典模式（圣魔机缘）共用 users/{uid}/friends、friend_requests 等数据，
  * 好友关系和在线状态两边互通；新游戏的房间邀请与观战走 frontier_invites 和 frontier_v5。
  * 依赖：account.js（PSAccount）先加载；观战/加入房间通过 script.js 暴露的 __ps* 钩子完成。
@@ -6,8 +6,8 @@
 (function () {
   'use strict';
   var DB = 'https://pulsestrikeonline-default-rtdb.firebaseio.com';
-  var HEARTBEAT_MS = 45000;
-  var ONLINE_WINDOW = 180000;
+  var HEARTBEAT_MS = 30000;
+  var ONLINE_WINDOW = 100000;
   var INVITE_POLL_MS = 5000;
   var REQUEST_POLL_MS = 7000;
 
@@ -23,7 +23,7 @@
   var profiles = {};
   var lastBadge = 0;
   var inviteKey = '';
-  var refreshing = false;
+  var refreshing = null, generation = 0, profileSeq = 0;
   var overlayOpen = false;
 
   function $(id) { return document.getElementById(id); }
@@ -69,9 +69,11 @@
     var t = Number(p.updatedAt) || 0;
     return !t || Date.now() - t < ONLINE_WINDOW;
   }
-  function roomIsFrontier(p) { return p && p.roomStatus === 'playing' && p.roomGame === 'frontier'; }
+  function roomIsFrontier(p) { return p && ['playing','watching'].includes(p.roomStatus) && p.currentRoomId && p.roomGame === 'frontier'; }
   function statusText(p) {
     if (!isOnline(p)) return '离线';
+    if (p.roomStatus === 'ended') return '战后结算';
+    if (p.roomStatus === 'watching') return '退场观战 · 房间 '+p.currentRoomId+' · 第 '+Number(p.roomRound)+' 回合';
     if (p.roomStatus === 'playing') {
       var where = p.roomGame === 'frontier' ? '焦土战线' : '经典模式';
       return '激战中 · ' + where + (p.currentRoomId ? ' · 房间 ' + p.currentRoomId : '') + ' · 第 ' + (Number(p.roomRound) || 1) + ' 回合';
@@ -140,6 +142,7 @@
   function start() {
     var p = myProfile();
     if (!p) { stop(); return; }
+    if(me&&me.uid!==p.uid)stop();
     me = p;
     if (timers.heartbeat) return;
     heartbeat();
@@ -152,11 +155,13 @@
     pollRequests();
   }
   function stop() {
+    generation++;profileSeq++;refreshing=null;overlayOpen=false;
     Object.keys(timers).forEach(function (k) { clearInterval(timers[k]); });
     timers = {};
     if (me) api('users/' + me.uid, 'PATCH', { online: false, updatedAt: Date.now() }).catch(function () {});
     heartbeatOk = null; me = null; room = null; roomSent = ''; requests = {}; friendsList = []; profiles = {};
     hideInvite();
+    if (profileOverlay)profileOverlay.hidden=true;
     if (friendsOverlay) friendsOverlay.setAttribute('hidden', '');
     if (profileOverlay) profileOverlay.setAttribute('hidden', '');
     updateBadge();
@@ -235,18 +240,23 @@
 
   /* ------------------------------ 好友数据 ------------------------------ */
   function loadFriends() {
-    if (!me || refreshing) return Promise.resolve();
-    refreshing = true;
+    if(!me)return Promise.resolve();
+    if(refreshing)return refreshing;
+    var epoch=generation,btn=document.getElementById('ps-sync-btn'),time=document.getElementById('ps-sync-time'),partial=false;
+    if(btn){btn.disabled=true;btn.textContent='刷新中'}
+    if(time)time.textContent='';
     var friendMap = me.friends || {};
     // 每次拉取自己的最新资料，保证在经典模式/其他设备添加的好友能及时出现
-    return api('users/' + me.uid).then(function (fresh) {
+    refreshing=api('users/' + me.uid).then(function (fresh) {
+      if(epoch!==generation)return;
       if (fresh) me = Object.assign({}, me, fresh);
-      friendMap = (fresh && fresh.friends) || me.friends || {};
+      friendMap = fresh ? fresh.friends || {} : me.friends || {};me.friends=friendMap;
       var uids = Object.keys(friendMap);
       Object.keys(requests || {}).forEach(function (uid) { if (uids.indexOf(uid) < 0) uids.push(uid); });
       return Promise.all(uids.map(function (uid) {
-        return api('users/' + uid).then(function (p) { profiles[uid] = p; }).catch(function () { profiles[uid] = null; });
+        return api('users/' + uid).then(function (p) { if(epoch===generation)profiles[uid] = p; }).catch(function () { if(epoch===generation){profiles[uid] = null;partial=true;} });
       })).then(function () {
+        if(epoch!==generation)return;
         friendsList = Object.keys(friendMap).map(function (uid) {
           return { uid: uid, name: friendMap[uid], profile: profiles[uid] };
         }).sort(function (a, b) {
@@ -254,11 +264,18 @@
           if (oa !== ob) return oa - ob;
           return String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN');
         });
-        refreshing = false;
         renderFriends();
+        if(time)time.textContent=partial?'部分失败':new Date().toTimeString().slice(0,8);
+        if(profileOverlay&&!profileOverlay.hidden&&profiles[profileOverlay.dataset.uid])renderProfile(profiles[profileOverlay.dataset.uid],profileOverlay.dataset.uid);
         return friendsList;
       });
-    }, function (e) { refreshing = false; throw e; });
+    }).catch(function(e){
+      if(epoch===generation&&time)time.textContent='更新失败';
+      throw e
+    }).finally(function(){
+      if(epoch===generation){refreshing=null;if(btn){btn.disabled=false;btn.textContent='刷新'}}
+    });
+    return refreshing;
   }
   function canJoinFriend(p) {
     return !window.__psGetFrontierState?.().inBattle && isOnline(p) && p.roomGame === 'frontier' && p.roomStatus === 'waiting' &&
@@ -274,9 +291,9 @@
     var online = isOnline(p);
     var name = p ? nickname(p) : (f.name || '特工');
     var title = p && p.title ? '[' + p.title + '] ' : '';
-    var canSpectate = online && roomIsFrontier(p);
+    var canSpectate = online && roomIsFrontier(p) && !currentRoomInfo();
     var myRoom = currentRoomInfo();
-    var canInvite = myRoom && myRoom.status === 'waiting' && p && myRoom.code !== p.currentRoomId && p.roomStatus !== 'playing';
+    var canInvite = myRoom && myRoom.status === 'waiting' && p && myRoom.code !== p.currentRoomId && !['playing','watching'].includes(p.roomStatus);
     return '<div class="ps-friend ' + (!p ? 'is-unknown' : online ? 'is-online' : 'is-offline') + '">' +
       '<img class="ps-soc-avatar" alt="" src="' + esc(avatarOf(p)) + '">' +
       '<div class="ps-friend-main"><b>' + esc(title) + esc(name) + '</b>' + presenceBadge(p) + '<small class="ps-uid">UID ' + esc(f.uid) + '</small></div>' +
@@ -309,7 +326,8 @@
     var online = friendsList.filter(function (f) { return isOnline(f.profile); }).length;
     var summary = '在线 ' + online + ' / ' + friendsList.length;
     if (count.textContent !== summary) count.textContent = summary;
-    listEl.innerHTML = friendsList.length ? friendsList.map(friendRow).join('') : '<p class="ps-soc-empty">还没有好友。输入 6 位 UID，或在世界频道点对方头像添加。</p>';
+    var html = friendsList.length ? friendsList.map(friendRow).join('') : '<p class="ps-soc-empty">还没有好友。输入 6 位 UID，或在世界频道点对方头像添加。</p>';
+    if(listEl._last!==html){var y=listEl.scrollTop;listEl.innerHTML=html;listEl._last=html;listEl.scrollTop=y}
     if (reqEl) {
       var keys = Object.keys(requests || {});
       reqEl.innerHTML = keys.length ? '<h3>好友申请 · ' + keys.length + '</h3>' + keys.map(function (uid) { return requestRow(uid, requests[uid]); }).join('') : '';
@@ -333,7 +351,7 @@
       '<div id="ps-me-card"></div><div id="ps-social-feedback" role="status"></div>' +
       '<div class="ps-add-row"><input id="ps-add-uid" maxlength="6" inputmode="numeric" placeholder="输入 6 位 UID 添加好友"><button type="button" id="ps-add-btn">添加</button></div>' +
       '<div id="ps-friend-requests" hidden></div>' +
-      '<h3 class="ps-soc-sub">好友列表 <span id="ps-online-count" aria-live="polite"></span></h3><div id="ps-friends-list" class="ps-friend-list"><p class="ps-soc-empty">正在读取…</p></div>' +
+      '<h3 class="ps-soc-sub">好友列表 <span id="ps-online-count" aria-live="polite"></span><span id="ps-sync-time"></span><button type="button" id="ps-sync-btn" data-soc="sync">刷新</button></h3><div id="ps-friends-list" class="ps-friend-list"><p class="ps-soc-empty">正在读取…</p></div>' +
       '<p class="ps-soc-note">好友与「经典模式 · 圣魔机缘」共用。在线状态由当前浏览器维持；邀请只发送给好友，观战只读取公开房间快照。</p>' +
       '</div>';
     document.body.appendChild(friendsOverlay);
@@ -343,6 +361,7 @@
       if (!act) return;
       var parts = String(act.getAttribute('data-soc')).split(':');
       var op = parts[0], uid = parts[1];
+      if(op==='sync'){pollRequests();loadFriends().catch(function(){toast('刷新失败，请检查网络')});return}
       if (op === 'close') closeFriends();
       else if (op === 'accept') acceptRequest(uid);
       else if (op === 'reject') rejectRequest(uid);
@@ -372,7 +391,7 @@
     requests = requests || {};
     loadFriends().catch(function (e) { toast(e.message || '好友读取失败'); });
     pollRequests();
-    if (!timers.refresh) timers.refresh = setInterval(function () { if (!friendsOverlay.hasAttribute('hidden')) { me = myProfile(); loadFriends().catch(function () {}); } }, 8000);
+    if (!timers.refresh) timers.refresh = setInterval(function () { if (!document.hidden&&overlayOpen)loadFriends().catch(function () {}); }, 5000);
   }
   function closeFriends() {
     overlayOpen = false;
@@ -438,9 +457,9 @@
   }
   function spectateFriend(uid) {
     var p = profiles[uid];
-    if (!p || !roomIsFrontier(p)) { toast('对方当前不在焦土战线对局中'); return; }
+    if (!isOnline(p) || !roomIsFrontier(p)) { toast('对方当前不在焦土战线对局中'); return; }
     closeFriends();
-    if (window.__psSpectate) window.__psSpectate(p.currentRoomId);
+    if (window.__psSpectate) window.__psSpectate(p.currentRoomId,uid);
     else toast('当前页面无法观战，请刷新后重试');
   }
 
@@ -474,9 +493,9 @@
     if (!body) return;
     var self = !!(me && String(me.uid) === String(uid));
     var friend = isFriend(uid);
-    var canSpectate = !self && isOnline(p) && roomIsFrontier(p);
+    var canSpectate = !self && isOnline(p) && roomIsFrontier(p) && !currentRoomInfo();
     var myRoom = currentRoomInfo();
-    var canInvite = !self && friend && myRoom && myRoom.status === 'waiting' && p && myRoom.code !== p.currentRoomId && p.roomStatus !== 'playing';
+    var canInvite = !self && friend && myRoom && myRoom.status === 'waiting' && p && myRoom.code !== p.currentRoomId && !['playing','watching'].includes(p.roomStatus);
     var requestSent = !!(requests && requests[uid]);
     body.innerHTML = '<div class="ps-profile-head"><img class="ps-soc-avatar xl" alt="" src="' + esc(avatarOf(p)) + '"><div><b>' + esc(nickname(p)) + '</b><small>' + esc(p && p.title ? '[' + p.title + ']' : '') + '</small><small>UID ' + esc(uid || (p && p.uid) || '------') + '</small></div></div>' +
       '<p class="ps-profile-status">' + (p ? presenceBadge(p) : '资料读取中…') + '</p>' +
@@ -496,17 +515,21 @@
     ensureProfileOverlay();
     profileOverlay.removeAttribute('hidden');
     profileOverlay.dataset.uid = uid;
+    var seq=++profileSeq;
     var known = profiles[uid] || snapshot || null;
-    if (known) renderProfile(known, uid);
+    if (known) renderProfile(known, uid);else profileOverlay.querySelector('#ps-profile-body').textContent='读取中…';
     api('users/' + uid).then(function (p) {
+      if(seq!==profileSeq)return;
       if (p) {
         profiles[uid] = p;
         if (profileOverlay.dataset.uid === uid) renderProfile(p, uid);
+        if(overlayOpen){friendsList.forEach(function(f){if(f.uid===uid)f.profile=p});renderFriends()}
       } else {
         var body = profileOverlay.querySelector('#ps-profile-body');
         if (body) body.innerHTML = '<p class="ps-soc-empty">找不到这位特工。</p>';
       }
     }).catch(function () {
+      if(seq!==profileSeq)return;
       var body = profileOverlay.querySelector('#ps-profile-body');
       if (body && !known) body.innerHTML = '<p class="ps-soc-empty">资料读取失败，请检查网络。</p>';
     });
@@ -518,7 +541,13 @@
       if (myProfile()) { start(); } else { stop(); }
     });
     window.addEventListener('offline', function () { updateConnection(null); });
-    window.addEventListener('online', function () { if (me) heartbeat(); });
+    function resumeSocial(){
+      if(document.hidden||!me)return;
+      heartbeat();
+      if(overlayOpen)loadFriends().catch(function(){});
+      if(profileOverlay&&!profileOverlay.hidden)openProfile(profileOverlay.dataset.uid)
+    }
+    window.addEventListener('online',resumeSocial);
     window.addEventListener('pagehide', function () {
       if (!me) return;
       try {
@@ -537,7 +566,7 @@
       if (myProfile()) { if (timers.heartbeat) heartbeat(); else start(); }
     });
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden && myProfile() && timers.heartbeat) heartbeat();
+      if (!document.hidden && myProfile() && timers.heartbeat) resumeSocial();
     });
     window.PSSocial = {
       start: start,

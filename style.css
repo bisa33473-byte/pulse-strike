@@ -2543,3 +2543,33 @@ dialog.ps-pwa-modal::backdrop {
  #game-container #rematch-panel:has(.meritSheet){padding:10px!important}
 }
 @media(max-height:500px){.meritSeal{width:76px}.meritSeal strong{font-size:35px}.meritHero>div:last-child>strong{font-size:20px}}
+
+/* 6.8.2 · read-only broadcast */
+#front .cast68{box-sizing:border-box;height:100dvh;padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));max-width:1460px;margin:auto;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:9px}
+#front .cast68 header,.castNav{display:flex;align-items:center;gap:8px;padding:0;justify-content:space-between;flex-wrap:wrap}
+#front .cast68 header strong{flex:1;font-size:15px}
+#front .cast68 button{min-height:40px;padding:6px 12px;font-size:14px}
+#front .cast68 .castLink,.castNav strong{color:#85e9d0;font-size:13px}
+.castMap,.castSide,.castEmpty{border-radius:16px;border:1px solid #344e66;background:#0c192bd9;min-width:0;min-height:0}
+.castMap{position:relative;overflow:hidden;background:radial-gradient(ellipse,#17354c,#071322e8)}
+.castMap>b{position:absolute;top:9px;left:10px;border-radius:8px;background:#061727dc;color:#ffe3a1;padding:5px 10px;font-size:14px}
+.castSvg{width:100%;height:100%;display:block;pointer-events:none}
+.castEmpty{display:grid;height:100%;place-content:center;gap:16px;text-align:center;line-height:2}
+.castSide{display:flex;flex-direction:column;gap:9px;padding:10px;max-height:38dvh}
+.castSide>small{text-align:center}
+.castRows{overflow:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(144px,1fr));gap:6px;align-content:start}
+#front .castRows button{display:flex;position:relative;align-items:center;text-align:left;gap:6px;overflow:hidden;padding:8px 5px;min-height:56px;min-width:0}
+.castRows span{min-width:0;flex:1}
+#front .castRows strong,#front .castRows small{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#front .castRows .fav{width:30px;height:30px}
+.castRows i{position:absolute;bottom:0;left:0;height:3px;background:#7be1c2}
+#front .castRows .castPick,#front .castNav .sel{border-color:#74e7cf;background:#154247;color:#acffef}
+#front [data-f=specCode]{width:100%}
+.ps-soc-sub{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.ps-soc-sub button{margin-left:auto;background:#143044;color:#94eedc;border:1px solid #376579;padding:7px 10px;border-radius:9px;cursor:pointer;font-size:13px}
+#ps-sync-time{font-size:11px;color:#abc7d7;font-weight:400;letter-spacing:0}
+@media(min-width:800px),(orientation:landscape) and (max-height:540px){
+ #front .cast68{grid-template-columns:minmax(0,1fr) clamp(240px,33vw,340px);grid-template-rows:auto minmax(0,1fr)}
+ .cast68 header,.cast68>.castEmpty{grid-column:1/-1}
+ .castSide{max-height:none}.castRows{grid-template-columns:1fr}
+}
