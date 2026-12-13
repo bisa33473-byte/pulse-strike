@@ -2192,7 +2192,7 @@ dialog.ps-pwa-modal::backdrop {
 #front .fspectate-dock>button{margin:0;width:auto;min-height:38px;padding:0 18px}
 @media(max-width:720px){
   .ps-social-overlay{padding:8px}
-.ps-social-panel{width:100%;height:94dvh;max-height:94dvh;padding:13px;border-radius:14px}
+  .ps-social-panel{width:100%;height:94dvh;max-height:94dvh;padding:13px;border-radius:14px}
   .ps-social-head h2{font-size:17px}
   .ps-friend-actions button{padding:7px 9px;font-size:12px}
   .ps-friend-main b{font-size:13px}
@@ -2203,4 +2203,108 @@ dialog.ps-pwa-modal::backdrop {
   #front .fspectate .fviewport{height:44svh;min-height:240px}
   #front .fspectate-dock{flex-direction:column;align-items:stretch}
   #front .fspectate-dock>button{width:100%}
+}
+
+/* ===== 6.7.4 终局地貌 · 断脊高地 · 风暴眼裂隙 ===== */
+@keyframes riftPulse{0%,100%{opacity:.28;transform:scale(.92)}50%{opacity:.9;transform:scale(1.08)}}
+@keyframes riftCrack{0%,100%{opacity:.45}50%{opacity:1}}
+@keyframes riftSpark{0%{opacity:.2;transform:translateY(0)}45%{opacity:1}100%{opacity:0;transform:translateY(-38px)}}
+@keyframes ridgeWind{0%,100%{opacity:.28;transform:translateX(-3px)}50%{opacity:.62;transform:translateX(3px)}}
+@keyframes ridgeMote{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:.8;transform:translateY(-7px)}}
+@keyframes ffiIn{from{opacity:0;transform:translate(-50%,14px) scale(.96)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+@keyframes ffiOut{to{opacity:0;transform:translate(-50%,-12px) scale(.98)}}
+@keyframes ffiRing{to{transform:rotate(360deg)}}
+@keyframes ffiSparks{0%{opacity:0;transform:translateY(18px)}25%{opacity:1}100%{opacity:0;transform:translateY(-54px)}}
+@keyframes riftWarnPulse{0%,100%{color:#ffb36a;text-shadow:0 0 0 transparent}50%{color:#ffe0a2;text-shadow:0 0 10px #ff8c46}}
+@keyframes riftRing{to{transform:rotate(360deg)}}
+@keyframes unknownBreathe{0%,100%{opacity:.72}50%{opacity:1}}
+#front .tRift{pointer-events:none;animation:riftCrack 1.6s ease-in-out infinite}
+#front .tRift .riftGlow{transform-origin:center;transform-box:fill-box;animation:riftPulse 1.7s ease-in-out infinite}
+#front .tRift .riftGlow2{transform-origin:center;transform-box:fill-box;animation:riftRing 5.2s linear infinite}
+#front .tRift .riftSpark{animation:riftSpark 1.4s ease-out infinite}
+#front .tRift .riftSpark:nth-child(2){animation-delay:-.7s}
+#front .tRidge .tRidgeWind{animation:ridgeWind 3.4s ease-in-out infinite}
+#front .pxWind{animation:ridgeWind 3.8s ease-in-out infinite}
+#front .fFinaleTag{display:inline-flex;align-items:center;height:20px;margin:0 8px 0 2px;padding:0 8px;border:1px solid #ffce85;border-radius:999px;background:linear-gradient(110deg,#4c2f18,#2b1a0f);color:#ffe4ad;font-size:11px;font-weight:800;letter-spacing:.1em;box-shadow:0 0 14px #ffb35a33}
+#front .fRiftWarn{color:#ffb36a;font-style:normal;animation:riftWarnPulse 1.3s ease-in-out infinite}
+#front .funit.unknown,#front .fcrewItem.unknown{opacity:.72;border-style:dashed}
+#front .funit.unknown b,#front .fcrewItem.unknown em{color:#9fb4c4}
+#front .funit.unknown .fav,#front .fcrewItem.unknown .fav{filter:grayscale(.4) contrast(.9);box-shadow:0 0 0 1px #6f8fa399}
+#front .fFinaleIntro{position:fixed;left:50%;top:15%;z-index:2250;width:min(94vw,720px);padding:22px 26px 18px;transform:translateX(-50%);text-align:center;pointer-events:none;color:#fff1cf;
+  background:radial-gradient(ellipse at 50% 0%,#3b2a1de8,#081422f2 68%);border:1px solid #b9935c88;border-radius:18px;box-shadow:0 22px 80px #000a,inset 0 0 70px #ffc06a12;backdrop-filter:blur(6px);animation:ffiIn .55s cubic-bezier(.2,.8,.2,1) both;overflow:hidden}
+#front .fFinaleIntro:after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,#ffe1a51d 50%,transparent 65%);animation:riftCrack 2.8s linear infinite;pointer-events:none}
+#front .fFinaleIntro.out{animation:ffiOut .7s ease forwards}
+#front .fFinaleIntro small{display:block;color:#e5b77a;font-size:11px;letter-spacing:.42em;font-weight:700}
+#front .fFinaleIntro strong{display:block;margin:8px 0 6px;font-size:clamp(26px,4.2vw,46px);line-height:1.15;letter-spacing:.08em;color:#fff3cf;text-shadow:0 0 26px #ffbe6a55,0 3px 0 #5b371c}
+#front .fFinaleIntro p{margin:0;color:#cdbb9e;font-size:13px;letter-spacing:.05em}
+#front .ffiRing{position:absolute;left:50%;top:-90px;width:210px;height:210px;margin-left:-105px;border:1px dashed #ffd48e55;border-radius:50%;animation:ffiRing 16s linear infinite;pointer-events:none}
+#front .ffiSparks{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#front .ffiSparks span{position:absolute;bottom:8px;width:4px;height:4px;border-radius:50%;background:#ffd48e;box-shadow:0 0 8px #ffbd65;animation:ffiSparks 2.4s ease-out infinite}
+#front .ffiSparks span:nth-child(3n){background:#8ff3dd;box-shadow:0 0 8px #6ff1d8}
+@media(prefers-reduced-motion:reduce){
+  #front .tRift,#front .tRift .riftGlow,#front .tRift .riftGlow2,#front .tRift .riftSpark,#front .tRidge .tRidgeWind,#front .fFinaleIntro,#front .ffiRing,#front .ffiSparks span,#front .fRiftWarn{animation:none!important}
+}
+@media(max-width:720px){
+  #front .fFinaleIntro{top:9%;padding:16px 16px 14px;border-radius:14px}
+  #front .fFinaleIntro small{letter-spacing:.28em;font-size:10px}
+  #front .fFinaleIntro p{font-size:11.5px}
+  #front .fFinaleTag{height:18px;font-size:10px;margin-right:5px}
+}
+
+/* ===== 6.7.5 开发日志（AI 初稿 + 人工编辑） ===== */
+#front .fdevlog{width:min(100%,318px);max-width:318px;margin:14px 0 0;box-sizing:border-box;padding:12px 14px;border:1px solid #4b6170;border-radius:13px;background:linear-gradient(135deg,#10283bd9,#071421e6);box-shadow:inset 0 1px 0 #ffffff0d,0 8px 28px #00000030}
+@media(max-width:1024px){#front .fdevlog{margin-left:auto;margin-right:auto}}
+#front .fdevlogHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+#front .fdevlogHead b{font-size:14px;color:#ffe2ae;letter-spacing:.05em}
+#front .fdevlogHead small{font-size:10px;color:#8faab8;border:1px solid #4b6170;border-radius:999px;padding:2px 7px;white-space:nowrap}
+#front .fdevlogLoading,#front .fdevlogEmpty{margin:6px 0;color:#9fb6c4;font-size:12px}
+#front .fdevlogLatest{display:flex;flex-direction:column;gap:5px;padding:8px 10px;border:1px solid #354e5e;border-radius:10px;background:#071522a8}
+#front .fdevlogMeta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:10px}
+#front .fdevlogMeta span{color:#9fe7d8;font-weight:700;letter-spacing:.04em}
+#front .fdevlogMeta i{font-size:10px;color:#ffd18a;border:1px solid #7a5b34;border-radius:999px;padding:1px 6px;font-style:normal}
+#front .fdevlogMeta em{font-size:10px;font-style:normal;border-radius:999px;padding:1px 7px}
+#front .fdevlogMeta em.ai{color:#ffe1a8;background:#5a442555;border:1px solid #9c7a4a}
+#front .fdevlogMeta em.human{color:#9fdcff;background:#25425566;border:1px solid #4d7b91}
+#front .fdevlogLatest strong{font-size:14px;color:#fff3d5;line-height:1.35}
+#front .fdevlogLatest p{margin:0;font-size:11.5px;line-height:1.55;color:#a9c0cd;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#front .fdevlogLatest small{font-size:10px;color:#7893a2}
+#front .fdevlogActions{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
+#front .fdevlogActions button{margin:0;padding:7px 10px;font-size:12px}
+#front .fdevlogIntro p{margin:0 0 10px;color:#cfe3ec;font-size:13px}
+#front .fdevlogToolbar{display:flex;gap:8px;flex-wrap:wrap}
+#front .fdevlogToolbar button{width:auto;flex:0 0 auto}
+#front .fdevlogList{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+#front .fdevlogEntry{border:1px solid #3f5868;border-radius:12px;padding:12px 14px;background:linear-gradient(140deg,#10263ae0,#071522e8)}
+#front .fdevlogEntryHead{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:11px;color:#8faab8}
+#front .fdevlogVersion{font-weight:800;color:#9fe7d8;letter-spacing:.05em}
+#front .fdevlogKind{color:#ffd18a;border:1px solid #7a5b34;border-radius:999px;padding:1px 7px}
+#front .fdevlogAuthor{font-style:normal;border-radius:999px;padding:1px 8px;border:1px solid #4d7b91;color:#9fdcff;background:#25425555}
+#front .fdevlogAuthor.ai{color:#ffe1a8;border-color:#9c7a4a;background:#5a442555}
+#front .fdevlogAuthor.human{color:#9fdcff}
+#front .fdevlogEntry time{margin-left:auto;font-size:10px;color:#7893a2}
+#front .fdevlogEntry h3{margin:7px 0 5px;font-size:17px;color:#fff1cf;letter-spacing:.02em}
+#front .fdevlogEntry p{margin:0;color:#b9cdd7;font-size:13px;line-height:1.72;word-break:break-word}
+#front .fdevlogEntryActions{display:flex;gap:6px;margin-top:9px}
+#front .fdevlogEntryActions button{margin:0;padding:6px 9px;font-size:11px}
+#front .fdevlogDrafts{border:1px dashed #9c7a4a;border-radius:10px;padding:10px 12px;margin-top:10px;background:#3a2a152e}
+#front .fdevlogDrafts b{display:block;color:#ffe1a8;font-size:13px}
+#front .fdevlogDrafts p{margin:3px 0 8px;color:#a9c0cd;font-size:12px}
+#front .fdevlogDrafts button{margin:0;padding:6px 9px;font-size:11px}
+#front .fdevlogHelp{color:#8faab8;font-size:11px;line-height:1.6;margin:8px 0 0}
+#front .fdevlogOffline{color:#ffd18a;font-size:12px;margin:0 0 8px}
+#front .fdevlogForm{display:flex;flex-direction:column;gap:10px}
+#front .fdevlogForm label{display:flex;flex-direction:column;align-items:flex-start;gap:5px;color:#cfe3ec;font-size:12px;text-align:left}
+#front .fdevlogForm input,#front .fdevlogForm select,#front .fdevlogForm textarea{width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #43596b;border-radius:8px;background:#071522;color:#eef7fb;font:inherit;font-size:13px;outline:none}
+#front .fdevlogForm input:focus,#front .fdevlogForm select:focus,#front .fdevlogForm textarea:focus{border-color:#7ce6d3}
+#front .fdevlogForm textarea{min-height:150px;resize:vertical;line-height:1.6}
+#front .fdevlogForm .frow{display:flex;gap:8px;margin-top:2px}
+#front .fdevlogForm .frow button{margin:0}
+@media(max-width:720px){
+  #front .fdevlog{margin-top:11px;padding:10px 11px}
+  #front .fdevlogHead b{font-size:13px}
+  #front .fdevlogLatest strong{font-size:13px}
+  #front .fdevlogEntry{padding:10px 11px}
+  #front .fdevlogEntry h3{font-size:15px}
+  #front .fdevlogEntry p{font-size:12px}
+  #front .fdevlogEntry time{margin-left:0;width:100%}
 }
