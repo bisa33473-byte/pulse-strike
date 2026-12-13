@@ -2374,3 +2374,100 @@ dialog.ps-pwa-modal::backdrop {
   .ps-chat-panel{padding:6px}
   .ps-chat-status:empty{display:none}
 }
+
+/* V6.7.6.9 · The participant strip scrolls locally, never sizes the battle grid. */
+#front .fgame>:is(header,.fplay,.fdock),#front .fgame :is(.fgroup,.fintel,.fcrew,.fbrief,.fstats,.forder,.faim){min-width:0}
+#front .fcrew{width:100%;max-width:100%;flex:none;overscroll-behavior-x:contain}
+#front .fgame header .fgroup:last-child{flex:none}
+#front .fgame header strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#front .fgame header :is(.fcode,.ftool){flex:none}
+#front .fgame .finspect{min-width:0;max-height:74px;overflow:auto}
+#front .fsetup{padding-bottom:max(20px,env(safe-area-inset-bottom,0px))}
+#front .fsetup .frow{flex-wrap:wrap}
+#front .fseats strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#front .fseats>div>*:not(strong){flex:none}
+#front .fRoomActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+#front .fRoomActions button{min-width:0;min-height:44px;padding:6px;gap:5px;font-size:15px;letter-spacing:0}
+#front .roomChatBtn{position:relative}
+#front .roomChatBtn.unread::after{content:'';position:absolute;right:0;top:0;width:9px;height:9px;border-radius:50%;background:#ffb861;border:2px solid #0d1b2b}
+#ps-social-feedback,#ps-profile-feedback{color:#ffdb94;font-size:14px}
+#ps-social-feedback:empty,#ps-profile-feedback:empty{display:none}
+#front #fWait{position:fixed;inset:0;z-index:40;background:rgba(3,12,23,.88);display:flex;overflow:auto;padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+#front #fWait>div{width:min(100%,380px);margin:auto;padding:clamp(14px,4vw,26px);background:linear-gradient(140deg,#163549,#081626);border:1px solid #66858b;border-radius:18px;text-align:center;box-shadow:0 14px 45px #0008}
+#front #fWait h2{font-size:clamp(20px,6vw,28px);color:#ffe1a0;margin:8px 0}
+#front #fWait p{margin:0;color:#bcfbed}
+#fWait progress{width:100%;height:9px;accent-color:#7ce6d3}
+#frMessages{height:clamp(84px,40dvh,380px);overflow:auto;border-block:1px solid var(--line);padding:8px 0;overscroll-behavior:contain}
+#frMessages>div{display:flex;align-items:flex-start;flex-direction:column;gap:3px;margin:7px 0}
+#frMessages>div.mine{align-items:flex-end}
+#frMessages b{font-size:12px;color:#afc8dc}
+#frMessages span{white-space:pre-wrap;overflow-wrap:anywhere;max-width:90%;padding:6px 10px;border-radius:10px;background:#233c54}
+#frMessages .mine span{background:#165250}
+#frForm{display:flex;gap:6px;margin-top:8px}
+#front #frInput{margin:0;font-size:16px}
+#front #frForm button{width:auto;flex:none;min-height:44px}
+#front #frError{color:#ffbe8c}
+#front #fpop:has(#frForm){top:calc(var(--room-top,0px) + env(safe-area-inset-top,0px) + 8px);bottom:auto;
+  max-height:calc(var(--room-height,100dvh) - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 16px);padding:14px;margin-block:0}
+#front #fpop[open]:has(#frForm){display:flex;flex-direction:column;gap:5px}
+#front #fpop:has(#frForm) #frMessages{min-height:32px}
+#front #fpop:has(#frForm)>button{margin:0;min-height:36px;flex:none}
+#front #fpop:has(#frForm) #frForm{flex:none;margin-top:0}
+@media(min-height:600px){#front #fpop:has(#frForm){top:calc(var(--room-top,0px) + var(--room-height,100dvh) / 2);transform:translateY(-50%)}}
+@media (orientation:portrait),(min-height:671px){
+ #front .fgame{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:980px) and (orientation:portrait),(max-width:730px),(max-height:670px) and (orientation:landscape){
+ #front .fgame{padding-top:env(safe-area-inset-top,0px);padding-left:max(6px,env(safe-area-inset-left));padding-right:max(6px,env(safe-area-inset-right));padding-bottom:max(6px,env(safe-area-inset-bottom))}
+ #front .fgame header{gap:4px}
+ #front .fgame header .fgroup{gap:3px}
+ #front .fgame header .ftool{width:34px;height:34px}
+ #front .fgame header #flink{display:none}
+ #front .fgame .fplay aside{top:80px;max-height:calc(100% - 82px)}
+ #front .fgame .fmap{width:100%}
+ #front .fgame .fstats{column-gap:5px}
+ #front .fgame .fcmds button{min-width:0}
+ #front .fgame .faim{flex-wrap:wrap}
+ #front .fsetup header{flex-wrap:wrap;gap:4px}
+ #front .fsetup .fgroup{flex-wrap:wrap;gap:4px}
+ #front .fsetup .fseats>div{gap:4px}
+ #front .fsetup .fseats>div small{font-size:11px}
+ #front .fsetup .fbox{min-width:0}
+ #front .fsetup .faccount-inline{min-width:0;flex-wrap:wrap}
+}
+@media(max-width:415px){
+ #front .fgame header .fgroup:first-child{justify-content:flex-start}
+ #front .fgame header .fcode{font-size:12px;letter-spacing:0}
+ #front .fgame header .fgroup:has(.fcode) strong{max-width:62px}
+ #front .fgame .fcmds small{font-size:10px;letter-spacing:0}
+ #front .fgame .fintel .fcore{max-width:46%}
+ #front .fgame .fstats:has(button) .vMeter{font-size:10px}
+ #front #fpop h2{font-size:17px}
+}
+@media(max-width:360px){
+ #front .fgame header .ftool{width:31px;height:32px}
+ #front .fgame header strong{display:none}
+ #front .fgame .finspect{max-height:48px}
+ #front .fsetup .fbox{padding:10px}
+ #front .fgame .fzoom{display:flex;bottom:4px}
+}
+@media(orientation:landscape) and (max-height:670px){
+ #front .fgame{grid-template-columns:minmax(0,1fr) minmax(210px,32%)}
+ #front .fgame .fcmds{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #front .fgame .fzoom{display:flex;bottom:4px}
+ #front .fgame .fplay aside{top:75px}
+ #front .fgame .finspect{min-height:24px;max-height:38px}
+ #front .fgame .forder{position:sticky;bottom:0;background:#101e2f;z-index:2}
+ #front .fgame .forder>div:last-child button{min-width:0;width:100%;min-height:36px}
+}
+@media(orientation:portrait) and (max-height:700px){
+ #front .fgame .fcmds small{display:none}
+ #front .fgame .fcmds button{min-height:40px}
+ #front .fgame .fplay aside .fmini{width:60px;height:45px}
+ #front .fgame .fbig{height:calc(100% - 38px)}
+ #front .fgame .finspect{min-height:30px;max-height:38px}
+}
+@media(orientation:landscape) and (max-height:430px){
+ #front .fgame .fbig{height:calc(100% - 36px)}
+ #front .fgame .fplay aside .fmini{height:42px;width:56px}
+}

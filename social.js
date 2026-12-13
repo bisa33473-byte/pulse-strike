@@ -1,4 +1,4 @@
-/* Pulse Strike (焦土战线) 6.7.6.8 — 好友 / 在线状态 / 邀请 / 观战入口
+/* Pulse Strike (焦土战线) 6.7.6.9 — 好友 / 在线状态 / 邀请 / 观战入口
  * 与经典模式（圣魔机缘）共用 users/{uid}/friends、friend_requests 等数据，
  * 好友关系和在线状态两边互通；新游戏的房间邀请与观战走 frontier_invites 和 frontier_v5。
  * 依赖：account.js（PSAccount）先加载；观战/加入房间通过 script.js 暴露的 __ps* 钩子完成。
@@ -52,7 +52,7 @@
     });
   }
   function toast(text) {
-    var el = $('fnotice');
+    var el = profileOverlay && !profileOverlay.hidden ? $('ps-profile-feedback') : overlayOpen ? $('ps-social-feedback') : $('fnotice');
     if (el) {
       el.textContent = text;
       clearTimeout(toast.timer);
@@ -74,11 +74,11 @@
     if (!isOnline(p)) return '离线';
     if (p.roomStatus === 'playing') {
       var where = p.roomGame === 'frontier' ? '焦土战线' : '经典模式';
-      return '激战中 · ' + where + ' · 第 ' + (Number(p.roomRound) || 1) + ' 回合';
+      return '激战中 · ' + where + (p.currentRoomId ? ' · 房间 ' + p.currentRoomId : '') + ' · 第 ' + (Number(p.roomRound) || 1) + ' 回合';
     }
     if (p.roomStatus === 'waiting') {
       var where2 = p.roomGame === 'frontier' ? '焦土战线' : '经典模式';
-      return '房间里等待 · ' + where2 + ' · ' + (p.currentRoomId || '');
+      return '等待中 · ' + where2 + ' · 房间 ' + (p.currentRoomId || '');
     }
     return '在线';
   }
@@ -100,11 +100,13 @@
   }
   function heartbeat() {
     if (!me) return Promise.resolve();
+    if (roomSent === null) setRoom(currentRoomInfo());
     var uid = me.uid;
     return api('users/' + uid, 'PATCH', { online: true, updatedAt: Date.now() }).then(function () {
       if (me && me.uid === uid) updateConnection(true);
     }, function () { if (me && me.uid === uid) updateConnection(null); });
   }
+  var roomWrite = Promise.resolve();
   function setRoom(info) {
     if (!me) return;
     var next = info && info.code ? {
@@ -117,8 +119,16 @@
     if (sig === roomSent) return;
     roomSent = sig;
     room = next;
+    if (next && inviteBanner && inviteBanner.dataset.room === next.code) hideInvite();
     var patch = { online: true, updatedAt: Date.now(), roomStatus: next ? next.status : 'idle', currentRoomId: next ? next.code : '', roomRound: next ? next.round : 0, roomGame: next ? 'frontier' : '' };
-    api('users/' + me.uid, 'PATCH', patch).catch(function () {});
+    // Serialize presence changes so a slow lobby write cannot overwrite the next match.
+    var uid = me.uid;
+    roomWrite = roomWrite.then(function () {
+      if (!me || me.uid !== uid || roomSent !== sig) return;
+      return api('users/' + uid, 'PATCH', patch).catch(function () {
+        if (roomSent === sig) roomSent = null;
+      });
+    });
   }
   function clearRoom() { setRoom(null); }
   function currentRoomInfo() {
@@ -134,7 +144,7 @@
     if (timers.heartbeat) return;
     heartbeat();
     roomSent = '__init__';
-    setRoom(null);
+    setRoom(currentRoomInfo());
     timers.heartbeat = setInterval(heartbeat, HEARTBEAT_MS);
     timers.invites = setInterval(pollInvites, INVITE_POLL_MS);
     timers.requests = setInterval(pollRequests, REQUEST_POLL_MS);
@@ -157,6 +167,7 @@
     if (!me) return Promise.resolve();
     return api('frontier_invites/' + me.uid).then(function (inv) {
       if (!inv || !inv.roomId) { hideInvite(); return; }
+      if (currentRoomInfo()?.code === inv.roomId) { hideInvite(); return; }
       if (Date.now() - (Number(inv.timestamp) || 0) > 180000) {
         api('frontier_invites/' + me.uid, 'DELETE').catch(function () {});
         hideInvite();
@@ -249,6 +260,15 @@
       });
     }, function (e) { refreshing = false; throw e; });
   }
+  function canJoinFriend(p) {
+    return !window.__psGetFrontierState?.().inBattle && isOnline(p) && p.roomGame === 'frontier' && p.roomStatus === 'waiting' &&
+      /^[A-Z0-9]{6}$/.test(p.currentRoomId || '') && !currentRoomInfo();
+  }
+  function joinFriend(uid) {
+    var p = profiles[uid];
+    if (!isFriend(uid) || !canJoinFriend(p)) { toast('好友房间已变化，请刷新'); return; }
+    if (window.__psJoinRoom) window.__psJoinRoom(p.currentRoomId);
+  }
   function friendRow(f) {
     var p = f.profile;
     var online = isOnline(p);
@@ -256,11 +276,12 @@
     var title = p && p.title ? '[' + p.title + '] ' : '';
     var canSpectate = online && roomIsFrontier(p);
     var myRoom = currentRoomInfo();
-    var canInvite = !!(myRoom && myRoom.status !== 'playing');
+    var canInvite = myRoom && myRoom.status === 'waiting' && p && myRoom.code !== p.currentRoomId && p.roomStatus !== 'playing';
     return '<div class="ps-friend ' + (!p ? 'is-unknown' : online ? 'is-online' : 'is-offline') + '">' +
       '<img class="ps-soc-avatar" alt="" src="' + esc(avatarOf(p)) + '">' +
       '<div class="ps-friend-main"><b>' + esc(title) + esc(name) + '</b>' + presenceBadge(p) + '<small class="ps-uid">UID ' + esc(f.uid) + '</small></div>' +
       '<div class="ps-friend-actions">' +
+      (canJoinFriend(p) ? '<button type="button" class="primary" data-soc="join:' + esc(f.uid) + '">加入</button>' : '') +
       (canSpectate ? '<button type="button" data-soc="spectate:' + esc(f.uid) + '">观战</button>' : '') +
       (canInvite && online ? '<button type="button" data-soc="invite:' + esc(f.uid) + '">邀请</button>' : '') +
       '<button type="button" data-soc="profile:' + esc(f.uid) + '">档案</button>' +
@@ -309,7 +330,7 @@
     friendsOverlay.innerHTML =
       '<div class="ps-social-panel" role="dialog" aria-modal="true" aria-labelledby="ps-social-title">' +
       '<div class="ps-social-head"><h2 id="ps-social-title">📡 特工通讯</h2><button type="button" class="ps-social-x" data-soc="close" aria-label="关闭">×</button></div>' +
-      '<div id="ps-me-card"></div>' +
+      '<div id="ps-me-card"></div><div id="ps-social-feedback" role="status"></div>' +
       '<div class="ps-add-row"><input id="ps-add-uid" maxlength="6" inputmode="numeric" placeholder="输入 6 位 UID 添加好友"><button type="button" id="ps-add-btn">添加</button></div>' +
       '<div id="ps-friend-requests" hidden></div>' +
       '<h3 class="ps-soc-sub">好友列表 <span id="ps-online-count" aria-live="polite"></span></h3><div id="ps-friends-list" class="ps-friend-list"><p class="ps-soc-empty">正在读取…</p></div>' +
@@ -325,6 +346,7 @@
       if (op === 'close') closeFriends();
       else if (op === 'accept') acceptRequest(uid);
       else if (op === 'reject') rejectRequest(uid);
+      else if (op === 'join') joinFriend(uid);
       else if (op === 'invite') inviteFriend(uid);
       else if (op === 'spectate') spectateFriend(uid);
       else if (op === 'profile') openProfile(uid);
@@ -354,6 +376,7 @@
   }
   function closeFriends() {
     overlayOpen = false;
+    if (profileOverlay) profileOverlay.setAttribute('hidden', '');
     if (friendsOverlay) friendsOverlay.setAttribute('hidden', '');
     if (timers.refresh) { clearInterval(timers.refresh); timers.refresh = null; }
   }
@@ -403,6 +426,7 @@
     var info = currentRoomInfo();
     if (!info || info.status === 'playing') { toast('只有战前大厅可以邀请好友'); return; }
     var p = profiles[uid];
+    if (!isFriend(uid) || !isOnline(p)) { toast('好友当前不在线'); return; }
     api('frontier_invites/' + uid, 'PUT', {
       roomId: info.code,
       hostName: nickname(me),
@@ -438,6 +462,7 @@
       if (op === 'close') profileOverlay.setAttribute('hidden', '');
       else if (op === 'add') addFriend(uid).catch(function (e) { toast(e.message || '添加失败'); });
       else if (op === 'accept') acceptRequest(uid);
+      else if (op === 'join') joinFriend(uid);
       else if (op === 'invite') inviteFriend(uid);
       else if (op === 'spectate') spectateFriend(uid);
       else if (op === 'refresh') openProfile(uid);
@@ -451,13 +476,14 @@
     var friend = isFriend(uid);
     var canSpectate = !self && isOnline(p) && roomIsFrontier(p);
     var myRoom = currentRoomInfo();
-    var canInvite = !self && friend && !!(myRoom && myRoom.status !== 'playing');
+    var canInvite = !self && friend && myRoom && myRoom.status === 'waiting' && p && myRoom.code !== p.currentRoomId && p.roomStatus !== 'playing';
     var requestSent = !!(requests && requests[uid]);
     body.innerHTML = '<div class="ps-profile-head"><img class="ps-soc-avatar xl" alt="" src="' + esc(avatarOf(p)) + '"><div><b>' + esc(nickname(p)) + '</b><small>' + esc(p && p.title ? '[' + p.title + ']' : '') + '</small><small>UID ' + esc(uid || (p && p.uid) || '------') + '</small></div></div>' +
       '<p class="ps-profile-status">' + (p ? presenceBadge(p) : '资料读取中…') + '</p>' +
       (p && p.signatureTalent ? '<p class="ps-profile-sig">本命机缘：' + esc(p.signatureTalent) + '</p>' : '') +
-      '<div class="ps-profile-actions">' +
+      '<div id="ps-profile-feedback" role="status"></div><div class="ps-profile-actions">' +
       (self ? '<span class="ps-tag">这是你</span>' : (friend ? '<span class="ps-tag">已是好友</span>' : (requestSent ? '<span class="ps-tag">申请已发送</span>' : '<button type="button" class="primary" data-socp="add">加为好友</button>'))) +
+      (friend && !self && canJoinFriend(p) ? '<button type="button" class="primary" data-socp="join">加入房间</button>' : '') +
       (canSpectate ? '<button type="button" data-socp="spectate">观战</button>' : '') +
       (canInvite && isOnline(p) ? '<button type="button" data-socp="invite">邀请到我的房间</button>' : '') +
       '<button type="button" data-socp="refresh">刷新</button>' +
