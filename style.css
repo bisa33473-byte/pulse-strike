@@ -2471,3 +2471,27 @@ dialog.ps-pwa-modal::backdrop {
  #front .fgame .fbig{height:calc(100% - 36px)}
  #front .fgame .fplay aside .fmini{height:42px;width:56px}
 }
+
+/* 6.8 · 讨伐队指挥条与结算 */
+#front .raidHUD{display:flex;flex:none;align-items:stretch;gap:5px;padding:4px 6px;background:#101a30;border-block:1px solid #425271}
+#front .raidHUD button{background:#19344a;border:1px solid #467187;color:#a9f3e6;min-height:38px;padding:4px 9px;font-size:13px;font-weight:600;flex:none}
+#front .raidHUD button:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:8px;color:#ffdab3;background:#302238;border-color:#79556a;text-align:left}
+#front .raidHUD b{flex:none}
+#front .raidHUD span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+#front .raidHUD button.raidDanger{background:#591f32;border-color:#ff776b;color:#ffdbb8}
+#front .raidAlert{background:#572739;border-left:3px solid #ff8d6a;color:#fff0cb;padding:10px}
+#front .raidReport article{margin:8px 0;padding:10px;border:1px solid #426873;border-radius:9px;background:#091c2b;color:#cae4ed;font-size:14px}
+#front .raidReport b{color:#ffda97}
+@media(max-width:540px),(max-height:520px){
+ #front .raidHUD button:first-child{display:grid;grid-template-columns:minmax(0,1fr);gap:1px;line-height:1.25}
+ #front .raidHUD button{padding:3px 7px}
+ #front .fgame:has(.raidHUD) .fcrew{padding-block:2px}
+ #front .fgame:has(.raidHUD) .fplay aside{top:74px}
+}
+@media(max-height:420px) and (orientation:landscape),(max-height:625px) and (orientation:portrait){
+ #front .raidHUD button:first-child{display:flex;font-size:11px;gap:4px}
+ #front .raidHUD button{padding:2px 5px;min-height:31px}
+ #front .raidHUD span{font-size:11px}
+ #front .fgame:has(.raidHUD) .finspect{display:none}
+ #front .fgame:has(.raidHUD) .ftip{font-size:11px;min-height:0;line-height:1.2;padding:3px}
+}

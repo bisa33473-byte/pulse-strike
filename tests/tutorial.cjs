@@ -66,16 +66,23 @@ assert.equal(index,lessonNotes.length);
 for (const [id,lab] of Object.entries(workshops)) {
   workshopStart(id);
   const g=current(), p=g.units[0];
-  for (const [a,to,,tip] of lab.steps) {
+  for (const [a,to,,tip,,,kind] of lab.steps) {
     assert(manual.flat().includes(tip));
     const cmd={type:'order',session:g.session,round:g.round};
     assert.throws(()=>workshopTurn({...cmd,order:{a:'dash',to}}),{message:tip});
     assert(!g.units[1].order);
     const view=F.view(g,'student');
-    F.check(view,view.units[0],{a,to});
-    workshopTurn({...cmd,order:{a,to}});
+    const order=a==='support'?{a,to,id:2,kind}:{a,to};
+    F.check(view,view.units[0],order);
+    workshopTurn({...cmd,order});
     const i=cmd.round-1;
-    if(id==='aid') {
+    if(id==='raid') {
+      assert.equal(g.lit.length,i===0?0:2);
+      if(i===1)assert.equal(g.units[1].down,3);
+      if(i===2)assert.equal(g.units[1].hp,3);
+      if(i===3)assert.equal(p.hp,p.max);
+      if(i===4)assert.equal(p.stats.give,1);
+    }else if(id==='aid') {
       assert.equal(p.shield,[1,2,0,0,1,2,0][i]);
       assert.equal(p.hp,p.max-[2,2,1,1,1,1,0][i]);
       assert.equal(p.cd,[0,0,2,1,0,0,2][i]);

@@ -63,7 +63,9 @@ async function checkLayout(p){
  const browser=await chromium.launch({executablePath:process.env.BROWSER_PATH,headless:true});
  try{
   const a=await client(browser,'100001','100002'),b=await client(browser,'100002','100001');
-  await click(a,'online');await click(a,'create');await wait(a,'.fseats');
+  await click(a,'online');
+  if(process.env.RAID_TEST)await click(a,'mode:coop');
+  await click(a,'create');await wait(a,'.fseats');
   await click(a,'friends');await a.locator('[data-soc="invite:100002"]').click();await wait(a,'#ps-social-feedback:not(:empty)');
   assert(store['/frontier_invites/100002']?.roomId);
   await a.locator('#ps-social-overlay [data-soc="close"]').click();
@@ -84,12 +86,17 @@ async function checkLayout(p){
    await page.locator('#fpop [data-f="close"]').last().click();
   }
   assert(conflicts>0);console.log('concurrent chat and retries OK');
-  for(let i=3;i<=6;i++){await click(a,'bot');await wait(a,`.fseats>div:nth-child(${i})`)}
+  for(let i=3;i<=(process.env.RAID_TEST?3:6);i++){await click(a,'bot');await wait(a,`.fseats>div:nth-child(${i})`)}
   await click(b,'ready');await a.getByText('已就绪',{exact:true}).waitFor();
   await click(a,'bless');await b.getByText('机缘已关闭',{exact:true}).waitFor();
   await b.locator('#front').getByText('准备就绪',{exact:true}).waitFor();
   await click(b,'ready');await a.getByText('已就绪',{exact:true}).waitFor();await click(a,'start');
   await wait(a,'#fbig');await wait(b,'#fbig');
+  if(process.env.RAID_TEST){
+   await click(a,'raidMark');await a.locator('[data-f^="ping:0:"]').click();
+   await b.locator('.raidHUD').filter({hasText:'集合'}).waitFor();
+   assert.equal(await a.locator('.raidHUD').textContent(),await b.locator('.raidHUD').textContent());
+  }
   await checkLayout(a);
   await click(a,'lock');await wait(a,'#fWait');
   await a.locator('#fWait [data-f="undo"]').click();await wait(a,'[data-f="lock"]');
