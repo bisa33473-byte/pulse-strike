@@ -2033,3 +2033,10 @@ dialog.ps-pwa-modal::backdrop {
 #front .awakeningBreak span{font-size:13px;color:#a5f3dd}
 #front .awakeningBreak small,.awakeningStage{font-size:13px;color:#ffdc91;border-top:1px solid #ecd59844;padding-top:6px}
 .awakeningStage{margin-top:9px;font-weight:700}
+
+#front .contact66{pointer-events:none;position:absolute;right:5px;top:16%;z-index:3;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:3px;max-width:62%}
+#front .contact66 span{font-size:12px;font-weight:750;border:1px solid;border-radius:6px;box-shadow:0 2px 6px #00152770;padding:3px 6px}
+#front .contact66 .seen66{background:#083261ed;color:#a7daff;border-color:#5ebaff}
+#front .contact66 .danger66,#front .tAlert{background:#64152aef;color:#fff0ed;border-color:#ff6973}
+#front .tAlert{top:37%;animation:notice66 2.6s both}
+@keyframes notice66{0%,100%{opacity:0}10%,83%{opacity:1}}

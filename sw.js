@@ -5,7 +5,7 @@
  * - Strict version isolation: fetches are served ONLY from this SW's own CACHE_NAME to prevent HTML/CSS/JS version mixing
  */
 
-const APP_VERSION = '6.5.1';
+const APP_VERSION = '6.6.0';
 const CACHE_PREFIX = 'pulse-strike-v';
 const CACHE_NAME = CACHE_PREFIX + APP_VERSION;
 
@@ -19,6 +19,7 @@ const CORE_PATHS = [
 ];
 
 const STATIC_PATHS = [
+  './devhub.html',
   './manifest.webmanifest',
   './assets/world-bg.webp',
   './assets/icons/icon.svg',
@@ -169,11 +170,21 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+  if(url.pathname.endsWith('/api/hub'))return;
   const scopeUrl = new URL(self.registration.scope);
 
   // Never intercept cross-origin requests (e.g., Firebase Realtime Database) or out-of-scope paths
   if (url.origin !== scopeUrl.origin) return;
   if (!url.pathname.startsWith(scopeUrl.pathname)) return;
+  if (['devhub.html','devhub'].includes(url.pathname.slice(scopeUrl.pathname.length))) {
+    event.respondWith((async()=>{
+      const cache=await caches.open(CACHE_NAME);
+      const hit=await cache.match(resolveInScope('./devhub.html'));
+      if(!hit)return fetch(req);
+      return hit.redirected?new Response(hit.body,{headers:hit.headers,status:hit.status}):hit;
+    })());
+    return;
+  }
 
   // Always fetch version.json from network (never serve stale version metadata from cache)
   if (url.pathname.endsWith('/version.json') || url.pathname === scopeUrl.pathname + 'version.json') {
