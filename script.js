@@ -2091,19 +2091,69 @@ function collectActionFx(data, aliveKeys, moveMap) {
 }
 
 // 核心更新：全局引入 roundDmg 变量以支撑共生机制
+// Shared visual report. Only finished matches supply the per-player comparison data.
+function matchReport({mode,round,rows,me,teamGrade,reason,labels,detail='',outcome,raid=false}){
+ const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+ const number=n=>Math.round((Number(n)||0)*10)/10;
+ const best=Math.max(0,...rows.map(x=>number(x.values[0])));
+ const mine=rows.find(x=>x.id===me);
+ const lead=x=>best>0&&number(x.values[0])===best;
+ const grade=x=>x.draw?'B':x.win?(lead(x)?'S':'A'):(lead(x)?'B':'C');
+ const rank=teamGrade||(mine?grade(mine):'');
+ const rules=reason||'胜方获 A，伤害居首升至 S；败方获 C，伤害居首升至 B。平局为 B。伤害须大于零，并列同享。';
+ const mark=rank?`<div class="meritSeal" data-rank="${rank}">
+  <svg viewBox="0 0 120 104" aria-hidden="true"><path d="M4 27 38 38 44 82 12 53 29 57 8 40 28 46ZM116 27 82 38 76 82 108 53 91 57 112 40 92 46Z" fill="currentColor" opacity=".55"/>
+  <path d="M60 3 99 24 94 72 60 99 26 72 21 24Z" stroke="currentColor" fill="#0c1c2c" stroke-width="3"/><path d="M60 11 92 28 87 69 60 90 33 69 28 28Z" stroke="currentColor" fill="currentColor" fill-opacity=".10"/>
+  <path d="m60 14 2 5 5 1-5 2-2 5-2-5-5-2 5-1Z" fill="currentColor"/></svg><strong>${rank}</strong></div>`:'';
+ const metrics=(names,values)=>names.map((label,i)=>`<div><span>${label}</span><b>${number(values[i])}${label==='探索率'?'%':''}</b></div>`).join('');
+ const cards=rows.slice().sort((a,b)=>number(b.values[0])-number(a.values[0])||a.id-b.id).map(x=>{
+  const primary=number(x.values[0]);
+  const honors=raid?x.honors:lead(x)?['伤害最高']:[];
+  return `<article class="${x===mine?'isMine':''}" data-side="${x.side||0}">
+   <div class="meritName"><span>P${x.id}</span><b>${esc(x.name)}</b>${x===mine?'<em>你</em>':''}${x.side?'<span>'+(x.side===1?'青队':'红队')+'</span>':''}
+   ${raid?'':`<i>${x.draw?'平局':x.win?'胜':'负'}</i><strong data-rank="${grade(x)}">${grade(x)}</strong>`}</div>
+   <div class="meritLine"><span>${labels[0]}</span><div><i style="width:${best?primary/best*100:0}%"></i></div><b>${primary}</b></div>
+   <div class="meritMinor">${metrics(labels.slice(1),x.values.slice(1))}</div>
+   ${honors.length?'<div class="meritHonors">'+honors.map(h=>'<span>✦ '+esc(h)+'</span>').join('')+'</div>':''}</article>`
+ }).join('');
+ return `<section class="meritSheet"><div class="meritHero">${mark}<div><span>${esc(mode)}　/　第 ${number(round)} 轮</span>
+  <strong>${esc(outcome)}</strong><div>${rank?(teamGrade?'团队':'个人')+'评级 · '+rank+'　':''}${mine?esc(mine.name):'观战视角'}</div></div></div>
+  ${mine?`<div class="meritFacts">${metrics(mine.personal?['总伤害','击败','移动格数','探索率']:labels,mine.personal||mine.values)}</div>`:''}
+  <details><summary>${detail?'<span class="meritDetail">'+esc(detail)+'</span>':''}评级说明</summary>${esc(rules)}</details>
+  <div class="meritHeading">${raid?'小队贡献':'全场表现'}<span>按${labels[0]}排序</span></div>
+  <section class="meritRows ${raid?'raidReport':''}">${cards}</section></section>`
+}
+function classicReport(data,role){
+ const members=['p1','p2','p3','p4'].filter(key=>data[key]?.joined);
+ const winner=members.find(key=>data[key].hp>0);
+ const rows=members.map(key=>{
+  const p=data[key],totals=data.performance?.[key]||{};
+  return {id:Number(key[1]),name:p.username||key.toUpperCase(),win:key===winner,draw:!winner,
+   values:[totals.dealt||0,totals.taken||0,totals.blocks||0,Math.max(0,p.hp)]}
+ });
+ return matchReport({mode:'经典模式',round:Math.max(1,data.round-1),rows,me:Number(role?.[1]),
+  outcome:!winner?'全军覆没':role==='spectator'?winner.toUpperCase()+' 获胜':winner===role?'胜利':'落败',
+  labels:['造成伤害','受到伤害','完整格挡','剩余生命'],detail:'只计对手伤害和完整格挡'})
+}
+
 function processRound() {
   let data = gameState; let logs = [];
   // Presentation metadata: retain every actual HP hit, including multiple attackers.
   // Synced with the room so each viewer can apply their own feedback perspective.
   data.combatHits = { round: data.round, hits: [], blocks: [] };
+  data.performance??={};
+  function totals(key){return data.performance[key]??={dealt:0,taken:0,blocks:0}}
   function recordHpHit(source, target, amount, hpBefore) {
     const actual = Math.min(Math.max(0, hpBefore), Math.max(0, amount));
     if (actual > 0 && data[source] && data[target] && source !== target) {
+      totals(source).dealt+=actual;totals(target).taken+=actual;
       data.combatHits.hits.push({ source, target, amount: actual });
     }
   }
   function recordFullBlock(source, target, amount) {
-    if (amount > 0 && source !== target) data.combatHits.blocks.push({source, target, amount});
+    if (amount > 0 && source !== target) {
+      totals(target).blocks++;data.combatHits.blocks.push({source, target, amount});
+    }
   }
   const moveMap = { reload:'装弹', shield:'防御', duck:'趴下', ground_spike:'地刺', rock:'石头', shoot:'射击', heal:'包扎', bandage:'绷带', holy_light:'圣光', dual_heal:'渡灵', fatal_shoot:'狂击', heretic_seal:'封行', symbiosis:'共生', stealth_action:'缄默', crimson_illusion:'幻境', necromancy:'招魂', skip:'禁锢(跳过)', surrender:'认输', quit:'强退' };
   const cap = data.config.capacity; const allKeys = ['p1', 'p2', 'p3', 'p4'];
@@ -3157,7 +3207,7 @@ function updateRematchPanel(data) {
 
   if (data.status !== 'finished') { if (panel) panel.style.display = 'none'; return; }
   if (panel) panel.style.display = 'block';
-
+  document.getElementById('classic-report').innerHTML=classicReport(data,myRole);
   if (isPvE) {
     statusText.innerText = "单机模式结束"; actionBtn.innerText = "再来一局"; actionBtn.onclick = handleRematchAction; return;
   }
@@ -5421,6 +5471,8 @@ const Frontier=(()=>{
    for(const k of ['weather','outlook','z','next','next2','fog','warn','sky','forecast','prize','future','kind','taken'])out[k]=g[k];
    if(g.state==='end'){
     const cells=Object.keys(g.base);
+    out.scoreboard=g.units.filter(u=>!u.foe).map(u=>({id:u.id,side:u.side,name:u.name,
+     values:[u.dealt,u.kills,u.steps,Math.round(100*u.seen.length/cells.length)]}));
     out.history=g.history.map(t=>({...t,map:{...g.base,...t.changes},units:t.units.map(u=>({...u,vis:u.vis.map(i=>cells[i])}))}))
    }
    for(const k of p.seen)out.map[k]=vis.includes(k)?g.map[k]:p.knownMap?.[k]||g.map[k];for(const k of vis)if(g.readyAt[k])out.readyAt[k]=g.readyAt[k];out.lit=g.lit.filter(k=>vis.includes(k))}
@@ -5577,6 +5629,11 @@ if(typeof document!=='undefined')(()=>{
   const DEVLOG_DEVELOPER_UID='355383';
   const DEVLOG_KINDS=['更新','修复','说明'];
   const DEVLOG_SEED=[
+   {
+    id:'ai-681-results',version:'6.8.1',kind:'更新',title:'战后结算 · 全场表现与评级',
+    body:'自由混战、分队对抗和经典模式新增个人等第，三人讨伐沿用团队评级。结算页用大号徽章、个人数据和伤害对比条展示战绩，突出自己的位置和讨伐荣誉。\n\n焦土战线结束后可重新打开结算、查看评级规则或进入复盘。评级仅作本局展示，不改变胜负、账号战绩或排行榜。',
+    authorType:'ai',authorName:'AI',createdAt:1797167690630,updatedAt:1797167690630
+   },
    {
     id:'ai-680-raid',version:'6.8.0',kind:'更新',title:'深渊讨伐 · 领主觉醒',
     body:'领主会巡逻、追击和狂暴，新增五类魔物、回援与技能预警。站上塔后原地防御才会点亮，两塔破封，第三塔可选。\n\n新增倒地救援、物资支援、团队标记、六种事件、四档难度与团队评级。新手训练增加五轮讨伐专训，文字教程见第 34、35 节。旧版讨伐房间请用同版本重新创建。\n\n修复 AI 初稿时间：记录实际生成时刻，按设备时区显示；无法核实具体时刻的早期初稿只展示日期。',
@@ -6542,7 +6599,7 @@ if(typeof document!=='undefined')(()=>{
   clearAwakening();
   $('fnotice').textContent='';clearTimeout(notice);  halt();root.classList.add('isHome');clearAim();hideTip();opening=false;clearTimeout(introTimer);pin=blindCell='';cellAim=false;training=false;cast=false;queued=null;sequence++;playing=false;root.classList.remove('fbusiness');root.classList.toggle('fxoff',!speed);
   clearTimeout(timer);serial++;pop.close();menu='home';state=null;code='';frame='';solo=null;
-  const back=load('resume'),local=load('solo'),appVer=window.__PS_APP_VERSION__||'6.8.0';
+  const back=load('resume'),local=load('solo'),appVer=window.__PS_APP_VERSION__||'6.8.1';
   field.innerHTML='<div class="fhome">'+art()+'<header>'+brand+tools()+'</header><div class="fhero"><section><div class="fkicker">PULSE STRIKE　 /　 V'+appVer+'</div><h1>焦土战线</h1><p>循声辨影，穿过雾中的猎场。与好友交锋，<br>或三人并肩，讨伐深渊领主。</p><div class="fstack">'+
    b('academy',icon('book')+'新手训练 · 实操与图鉴','flesson')+b('solo',icon('map')+'单机演练','fprimary')+b('online',icon('users')+'联机大厅','fsecondary')+b('chat',icon('chat')+'世界聊天','fsecondary')+
    (back?b('resume','重连房间 '+back.id,'fresume'):'')+(local?b('continue','继续单机 · '+modes[local.g.mode],'fresume'):'')+
@@ -7019,7 +7076,7 @@ if(typeof document!=='undefined')(()=>{
 
  manual.push(
   ['27　锁定前，怎样检查这一轮？','先看落点。点自己可以取消移动。再看右下角锁定按钮上的 AP 费用：如果只剩 1 AP，就算回合结束会恢复，也不能先走进需要 2 AP 的松林。','再看目标。选人时检查编号和距离；选预判时检查中心、弹量和冷却。最后看落点有没有红色圈外斜纹或橙色裂隙。','点「锁定」后，若还显示「已锁定 · 撤回」，可撤回重选。侦察已经生效，花掉的 AP 不会退回。单机里电脑可能立刻交齐指令，直接进入结算。'],
-  ['28　看战报：为什么弹少了，对手却没掉血？','点资源条上方的战报，先核对自己这轮用了几发，再看是落空、闪避，还是伤害被挡。选人射击要看走完后的距离；预判则要看对手的落点和经过的格子。','例如，你用 2 发普通射击打中松林中防御的对手。没有额外加成时，树林先减 1 伤，防御再用 1 盾挡住剩下的 1 伤。你消耗 2 发，对手没掉血。','自己明明没挨打却掉血？检查过热、圈外、全域衰竭和风暴裂隙。结算后点「复盘」对照双方起点和落点，开新局前先看完。'],
+  ['28　看战报：为什么弹少了，对手却没掉血？','点资源条上方的战报，先核对自己这轮用了几发，再看是落空、闪避，还是伤害被挡。选人射击要看走完后的距离；预判则要看对手的落点和经过的格子。','例如，你用 2 发普通射击打中松林中防御的对手。没有额外加成时，树林先减 1 伤，防御再用 1 盾挡住剩下的 1 伤。你消耗 2 发，对手没掉血。','自己明明没挨打却掉血？检查过热、圈外、全域衰竭和风暴裂隙。结算后点「战局复盘」对照双方起点和落点，开新局前先看完。'],
   ['29　和朋友开局，掉线后怎么办？','首页点「世界聊天」，点对方头像或昵称打开特工档案。关闭聊天时，可以点右上角 × 或输入框左侧「退出」。加好友用的是账号 UID，加入联机房间用的是房号，两者都是六位数。','掉线后先用原来的浏览器打开同一网址，在首页找「重连房间」。其他人想等队友回来，房主就先别把他替换成 AI。替换后本人不能再接管这局。','暂时离开可选「保存并返回标题」。房主点「解散房间」会结束房间，其他玩家点「退出并交给 AI」则放弃自己的位置。'],
   ['30　单机怎样续玩？换网址怎么带走进度？','单机演练中点退出按钮，选「保存并返回标题」，下次点首页「继续单机」。想先复习操作可以进新手训练，不必新开演练。新演练会覆盖旧进度。','换网址或设备前，在原页面打开「设置」→「离线、安装与存档迁移」，导出备份文件或复制迁移文本。在新页面返回标题后，从同一入口选择文件，或粘贴文本并校验。','确认预览内容后再写入，建议先备份目标页面的原有进度。本地备份不是联机房间的副本，不能靠导入备份恢复已解散的房间。']
  );
@@ -7046,7 +7103,7 @@ if(typeof document!=='undefined')(()=>{
   ['cooldown','冷却','用过后要等多久','看按钮上的剩余轮数。单点预判和分配弹药共用两轮冷却，落空也算使用。','第 5 轮预判落空，第 6、7 轮仍可选人射击，第 8 轮可再次预判。','警戒和预判地刺不占这个冷却。侦察、包扎各自计时。','predict spread watch heal scan','回合速查','CD 灰色 按不了'],
   ['heat','过热','热量达到 4 点时结算','在熔毁边境装弹加 2 热量。达到 4 点通常损失 1 血并清空热量。','已有 2 点热量，在原地用石头散热 2 点，就能回到 0。','走到其他地形也能散热。熔火之心免疫过热伤害。','fire stone gift5','回合速查','发热 烫伤 掉血'],
   ['log','战报','查上轮行动和伤害','点资源条上方的战报，核对行动、消耗和受伤记录。','在圈内仍掉血，先找「全域衰竭」「过热」或「风暴裂隙」等记录。','战报只提供你能获得的信息。要对照双方起点和落点，等本局结束后看复盘。','heat zone rift replay','回合速查','记录 扣血 伤害'],
-  ['replay','战局复盘','结束后回看每轮行动','结算后点「复盘」，切换全局和个人视角，拖动回合条。','想知道预判为什么落空？先看当时能看见的格子，再切全局看对方的起点和落点。','回到战前大厅重开前先看完。复盘不能更改结果。','log vision predict','回合速查','回放 历史'],
+  ['replay','战局复盘','结束后回看每轮行动','结算后点「战局复盘」，切换全局和个人视角，拖动回合条。','想知道预判为什么落空？先看当时能看见的格子，再切全局看对方的起点和落点。','回到战前大厅重开前先看完。复盘不能更改结果。','scoreboard log vision predict','回合速查','回放 历史'],
   ['chat','世界聊天','世界频道与特工档案','在首页点「世界聊天」，点发言者头像或昵称可查看特工档案。点右上角 × 或输入框左侧「退出」关闭聊天。','想约下一局，先从档案加好友，再到战前大厅发送房间邀请。','世界频道不是房间私聊，不要发送密码或存档备份。','friends invite','联机与存档','聊天 加好友'],
   ['resume','重连房间','掉线后找回联机位置','用原浏览器打开同一网址，首页有「重连房间」时点它返回。','朋友意外刷新，房主先等他重连，不要立即替换为 AI。','房间已解散或席位已交给 AI 时，不能用重连恢复原位置。','invite online save','联机与存档','掉线 断线 断网 退出'],
   ['save','单机存档与迁移','续玩、备份和导入','选「保存并返回标题」后，首页点「继续单机」。换网址前，在设置里打开「离线、安装与存档迁移」。','旧页面导出备份文件，新页面选择文件导入，核对预览后确认。也可以复制迁移文本。','开始新演练会覆盖旧演练。新手训练不覆盖单机进度。','resume replay','联机与存档','继续游戏 导出 备份 换手机']
@@ -7091,6 +7148,11 @@ if(typeof document!=='undefined')(()=>{
   ['raidLevel','讨伐难度与评级','难度与节奏分别设置','简单、普通、困难、噩梦：领主血量 20/30/40/50，队员生命 14/12/11/10，开局小怪 3/4/5/6，同时上限 4/6/8/10。','全员存活并在快速 32 轮或长局 45 轮内获胜得 S。其余胜局至少两人存活得 A，一人得 B。','失败得 C。荣誉称号只记录本局，不增加属性。','raidMob coop','深渊讨伐','简单 普通 困难 噩梦 结算']
  );
  checks.push(['从旁边走上封印塔并同时防御，会立刻点亮吗？',['会','不会'],1,'要在塔上原地防御一轮。','tower'],['第 5 轮倒地，最晚第几轮可以获救？',['第 7 轮','第 8 轮'],1,'只要还有队友站立，第 6、7、8 轮均可救援。','support']);
+ manual.push(['36　战后结算怎么看？',
+  '焦土战线结束后，徽章旁显示结果、模式和回合。下方是自己的伤害、击败数、移动格数和探索率。关闭后点「结算」可重新查看，点「战局复盘」回看过程。',
+  '自由混战、分队对抗和经典模式看个人评级。胜方为 A，败方为 C；全场最高伤害大于 0 时，伤害最高的胜方升到 S，败方升到 B，并列同享。平局统一为 B。分队按队伍胜负判断，即使自己已退场也能随队获胜。',
+  '三人讨伐看团队评级。个人总伤害包含小怪，队伍对比条只统计领主伤害。点「评级说明」可查看本模式规则。经典模式显示对手间的伤害、完整格挡次数和剩余生命。评级不改变账号战绩。']);
+ archive.push(['scoreboard','战后结算','本局等第 · 伤害与队伍贡献','结算页按伤害排序，自己的数据高亮。点「评级说明」查看依据。','在分队对抗中，即使本队落败，只要你的伤害并列或独占全场最高且大于 0，就能获得 B。','平局为 B，讨伐沿用团队评级。对比条表示相对于本场最高值的比例，不是伤害占比。','replay raidLevel log','回合速查','评分 等第 成绩 S A B C 战绩']);
  const shelves=[...new Set(archive.map(x=>x[7]))],lookup=Object.fromEntries(archive.map(x=>[x[0],x]));
  let shelf=0,needle='',scrollBook=0;
  function art63(id){
@@ -7256,17 +7318,33 @@ if(typeof document!=='undefined')(()=>{
   const color=danger&&w.damage||fallen?'#ff7c65':marker?'#91dbff':event?'#ffde75':'#8bffdb';
   return '<polygon points="'+hex+'" fill="'+color+(danger?'66':'24')+'" stroke="'+color+'" stroke-width="'+(mini?6:3)+'"/><text text-anchor="middle" y="'+(mini?9:35)+'" fill="'+color+'" stroke="#0b1727" paint-order="stroke" stroke-width="5" font-size="'+(mini?26:16)+'" font-weight="bold">'+label+'</text>'
  }
- function raidResults(g){
-  const report=g.raid?.summary;
-  if(!report||training)return '';
-  return '<section class="raidReport"><h3>团队评级 '+report.grade+' · '+F.difficulty[g.rules.difficulty]+' · '+g.round+' 轮</h3>'+report.rows.map(x=>'<article><b>P'+x.id+' '+F.clean(F.at(g,x.id).name)+'</b>　'+x.honors.join(' · ')+'<br>领主伤害 '+x.boss.toFixed(1)+'　小怪 '+x.kills+'　承伤 '+x.taken+'<br>救援 '+x.rescue+'　支援 '+x.give+'　破封 '+x.towers+'</article>').join('')+'</section>'
+ function battleResults(g,p){
+  const raid=g.raid?.summary,team=g.mode==='team',win=wonBy(g,p);
+  const draw=['同归于尽','战线崩塌，平局'].includes(g.result);
+  const rows=(g.scoreboard||[]).map(u=>{
+   const stats=raid?.rows.find(x=>x.id===u.id);
+   if(stats)return {id:u.id,name:u.name,personal:u.values,honors:stats.honors,
+    values:[stats.boss,stats.kills,stats.taken,stats.rescue,stats.give,stats.towers]};
+   return {...u,side:team?u.side:0,win:wonBy(g,u),draw}
+  });
+  const result=raid?g.result:draw?'平局':win?'胜利':'落败';
+  const summary=matchReport({mode:modes[g.mode]+(raid?' · '+F.difficulty[g.rules.difficulty]:''),round:g.round,
+   rows,me:p.id,outcome:result,teamGrade:raid?.grade,raid:!!raid,
+   labels:raid?['领主伤害','小怪','承伤','救援','支援','破封']:['造成伤害','击败','移动格数','探索率'],
+   detail:[!raid&&g.result,p.core!=null&&giftName(p),...(p.branches||[]).map(i=>F.gifts[p.core][i+2][0])].filter(Boolean).join(' · '),
+   reason:raid?'全员存活且在快速 32 轮或长局 45 轮内获胜为 S。其余胜局至少两人存活为 A，一人为 B；失败为 C。':''});
+  dialog('战后结算',summary+'<div class="meritActions">'+b('replay','战局复盘','fsecondary')+(g.me===1?b('reset','返回战前大厅','fprimary'):b('close','查看战场','fprimary'))+'</div>')
  }
-
  function results(g,p){
+  if(!training&&g.scoreboard&&(g.mode!=='coop'||g.raid?.summary)){
+   battleResults(g,p);
+   if(wonBy(g,p)&&speed){tone(520);setTimeout(()=>tone(660),185);setTimeout(()=>tone(790),390)}
+   return
+  }
   const win=!!training||wonBy(g,p);
   const title=workshops[training]?'训练完成 · '+workshops[training].title:training==='hunt'?'训练完成 · 雾中猎场':training==='read'?'训练完成 · 洞察':training==='tide'?'训练完成 · 流转圣域':training&&win?'训练完成 · 预判命中':win?(g.mode==='free'?'最后的生还者':g.mode==='team'?(p.side===1?'青队 · 战旗高扬':'红队 · 战旗高扬'):'深渊已净化'):g.result==='同归于尽'?'无人生还':g.result;
   const stats=[['造成伤害',Math.round(p.dealt*10)/10],['移动',p.steps+' 格'],['探索',Math.round(100*p.seen.length/(1+3*g.radius*(g.radius+1)))+'%'],['击败',p.kills]];
-  dialog(title,'<div class="vDossier">'+av(p)+'<div><b>'+F.clean(p.name)+(p.ai?' · AI':'')+'</b><small>P'+p.id+' · 第 '+g.round+' 回合结束</small></div></div>'+'<div class="fFinal '+(win?'won':'')+'">'+(win?Array.from({length:20},(_,i)=>'<i style="left:'+i*5+'%;animation-delay:-'+(i%7)*.33+'s"></i>').join(''):'')+'<strong>'+(win?g.mode==='team'?'<span style="color:'+(p.side===1?'#76fff3':'#ff8070')+'">⚑</span>':g.mode==='coop'?'✧':'♛':'◇')+'</strong><p>'+g.result+'　·　第 '+g.round+' 回合</p><div>'+stats.map(([k,v])=>'<span>'+k+'<b>'+v+'</b></span>').join('')+'</div><p>'+giftName(p)+' '+(p.branches||[]).map(i=>F.gifts[p.core][i+2][0]).join(' · ')+'</p></div>'+raidResults(g)+(training?(training==='raid'?b('academy','返回新手训练','fprimary'):training==='terrain'?b('home','完成训练','fprimary'):training==='aid'?b('workshop:terrain','下一章 · 熔毁与镜海','fprimary'):training==='hunt'?b('workshop:aid','下一章 · 废墟包扎','fprimary'):training==='read'?b('hunter','下一章 · 雾中猎场','fprimary'):training==='tide'?b('drill','下一章 · 预判对练','fprimary'):b('tideLesson','下一章 · 战场潮汐','fprimary')):b('replay','战局复盘','fsecondary'))+(!training&&g.me===1?b('reset','返回战前大厅','fprimary'):b('close','查看战场','fprimary')));
+  dialog(title,'<div class="vDossier">'+av(p)+'<div><b>'+F.clean(p.name)+(p.ai?' · AI':'')+'</b><small>P'+p.id+' · 第 '+g.round+' 回合结束</small></div></div>'+'<div class="fFinal '+(win?'won':'')+'">'+(win?Array.from({length:20},(_,i)=>'<i style="left:'+i*5+'%;animation-delay:-'+(i%7)*.33+'s"></i>').join(''):'')+'<strong>'+(win?g.mode==='team'?'<span style="color:'+(p.side===1?'#76fff3':'#ff8070')+'">⚑</span>':g.mode==='coop'?'✧':'♛':'◇')+'</strong><p>'+g.result+'　·　第 '+g.round+' 回合</p><div>'+stats.map(([k,v])=>'<span>'+k+'<b>'+v+'</b></span>').join('')+'</div><p>'+giftName(p)+' '+(p.branches||[]).map(i=>F.gifts[p.core][i+2][0]).join(' · ')+'</p></div>'+(training?(training==='raid'?b('academy','返回新手训练','fprimary'):training==='terrain'?b('home','完成训练','fprimary'):training==='aid'?b('workshop:terrain','下一章 · 熔毁与镜海','fprimary'):training==='hunt'?b('workshop:aid','下一章 · 废墟包扎','fprimary'):training==='read'?b('hunter','下一章 · 雾中猎场','fprimary'):training==='tide'?b('drill','下一章 · 预判对练','fprimary'):b('tideLesson','下一章 · 战场潮汐','fprimary')):b('replay','战局复盘','fsecondary'))+(!training&&g.me===1?b('reset','返回战前大厅','fprimary'):b('close','查看战场','fprimary')));
   if(win&&speed){tone(520);setTimeout(()=>tone(660),185);setTimeout(()=>tone(790),390)}
  }
  function tileMap(g,p,mini,paths){
@@ -7485,7 +7563,7 @@ if(typeof document!=='undefined')(()=>{
   const cooling=action==='shoot'?F.recoil(g,p):0;
   const chooseMethod=cellAim&&action==='shoot'&&(g.rules.spread||g.rules.sentry);
   const aim=aimed?'<div class="faim">'+(action==='shoot'&&method==='single'?'<label>弹量 <select id="fshots">'+Array.from({length:F.maxShot(p)},(_,i)=>'<option '+(count===i+1?'selected':'')+'>'+(i+1)+'</option>').join('')+'</select></label>':'')+b('aimMode',cellAim?'预判 ✓':cooling?(g.rules.sentry?'警戒':'预判 '+cooling):'预判',cellAim?'sel':'',!!cooling&&!g.rules.sentry)+(cellAim?(chooseMethod?b('method',method==='spread'?'分配':method==='watch'?'警戒':'单点')+(method==='spread'?b('erase','清空'):''):'<small>'+(blindCell?'已指定':'点格')+'</small>'):foes.length?'<label>目标 <select id="ftarget">'+foes.map(x=>'<option value="'+x.id+'" '+(target===x.id?'selected':'')+'>P'+x.id+' '+F.clean(x.name)+'</option>').join('')+'</select></label>':cooling?'<small>冷却中</small>':'<small>可预判</small>')+'</div>':'';
-  let status=g.state==='end'&&training?b('home','完成训练','fprimary'):g.choosing?(p.offer?b('choice',p.core==null?'选择机缘':'选择觉醒','fprimary'):b('roster','等待选择 · '+g.units.filter(x=>x.pending).length+' 人','fsecondary')):g.state==='end'?b('replay','复盘')+(g.me===1?b('reset','返回战前大厅','fprimary'):'等待房主重开'):p.dead?(p.down?'倒地 · 还可救援 '+p.down+' 轮':'你已退场，等待战局结束'):p.order?b('undo','已锁定 · 撤回','fsecondary'):b('lock',(reason?(action==='sneak'?'请选择邻格':action==='toss'?'指定落点':cellAim?'请选择地格':'选择目标'):'锁定 · '+(method==='watch'?'警戒':F.skills[action][0])+' /'+(method==='watch'?2:paths[dest]?.cost||0)+' AP'),'fprimary',!!reason);
+  let status=g.state==='end'&&training?b('home','完成训练','fprimary'):g.choosing?(p.offer?b('choice',p.core==null?'选择机缘':'选择觉醒','fprimary'):b('roster','等待选择 · '+g.units.filter(x=>x.pending).length+' 人','fsecondary')):g.state==='end'?b('summary','结算')+(g.me===1?b('reset','返回战前大厅','fprimary'):'等待房主重开'):p.dead?(p.down?'倒地 · 还可救援 '+p.down+' 轮':'你已退场，等待战局结束'):p.order?b('undo','已锁定 · 撤回','fsecondary'):b('lock',(reason?(action==='sneak'?'请选择邻格':action==='toss'?'指定落点':cellAim?'请选择地格':'选择目标'):'锁定 · '+(method==='watch'?'警戒':F.skills[action][0])+' /'+(method==='watch'?2:paths[dest]?.cost||0)+' AP'),'fprimary',!!reason);
   hideTip();const oldScroll=root.scrollTop;
   const here=g.map[p.pos];
   const terrainHint=here==='mirror'?'镜海 · '+(g.round%5===0?'本轮弹盾互换':'再过 '+(5-g.round%5)+' 轮弹盾互换'):here==='fire'?'熔毁 · 热量 '+p.heat+' / 4':here==='sun'?'圣堂 · '+(g.round%4?'再过 '+(4-g.round%4)+' 轮洗礼':'本轮洗礼'):here==='void'?'教廷 · 指令不可连用':'';
@@ -7606,6 +7684,7 @@ if(typeof document!=='undefined')(()=>{
   if(id==='raidMark')raidMark(arg||u.pos);
   if(id==='ping'){pop.close();send({type:'ping',kind:+arg,k:cmd.split(':')[2]})}
   if(id==='assist'){const [kind,who]=arg.split('-');pop.close();send({type:'order',order:{a:'support',kind,id:+who,to:u.pos}})}
+  if(id==='summary'&&state?.state==='end')results(state,u);
   if(id==='replay')replay();
   if(id==='forward'||id==='rewind')replay(replayIndex+(id==='forward'?1:-1),replaySeat);
   if(id==='skipIntro')pop.close();
@@ -7635,7 +7714,7 @@ if(typeof document!=='undefined')(()=>{
   if(id==='hub66'){
    const acct=(window.PSAccount&&PSAccount.isLoggedIn())?PSAccount.profile():null;
    const who=acct?(acct.nickname||acct.username):F.clean($('fname')?.value||load('name',''));
-   const context={version:window.__PS_APP_VERSION__||'6.8.0',who:who,uid:acct?String(acct.uid):''};
+   const context={version:window.__PS_APP_VERSION__||'6.8.1',who:who,uid:acct?String(acct.uid):''};
    if(state&&state.state!=='lobby'&&u)Object.assign(context,{round:state.round,mode:modes[state.mode],map:F.fields[state.field]?.[0]||'合作讨伐',seat:u.id,hp:u.hp,ammo:u.ammo,shield:u.shield,ap:u.ap,log:(u.news||[]).slice(0,5)});
    const hash='#cloud=1&who='+encodeURIComponent(who)+'&uid='+encodeURIComponent(acct?String(acct.uid):'')+'&report='+encodeURIComponent(JSON.stringify(context));
    window.open('./devhub.html'+hash,'_blank','noopener');

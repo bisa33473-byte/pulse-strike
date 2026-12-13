@@ -54,7 +54,9 @@ for(const [level,label] of Object.keys(F.difficulty).entries()){
  b.hp=1;g.raid.warning={name:'测试',damage:2,cells:[b.pos]};turn(g);assert.equal(b.down,0);
 }
 {
- const g=start('normal',true),[a,b]=g.units;
+ const g=start('normal',true),[a,b,c]=g.units;
+ // Isolate rescue from a simultaneous tower reward (+2 HP) by keeping the other bot off towers.
+ c.pos='-4,-1';c.ap=0;
  a.pos='-5,0';b.pos='-5,1';b.ap=0;a.hp=1;g.raid.warning={name:'测试',damage:2,cells:[a.pos]};
  turn(g);assert.equal(g.state,'fight');assert.equal(a.hp,3);assert.equal(g.round,3);
 }

@@ -1060,7 +1060,7 @@
   }
 
   window.PSAccount = {
-    version: '6.8.0',
+    version: '6.8.1',
     initCache: initCache,
     isSupported: isSupported,
     isLoggedIn: function () { return !!profile; },

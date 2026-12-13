@@ -2480,8 +2480,6 @@ dialog.ps-pwa-modal::backdrop {
 #front .raidHUD span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
 #front .raidHUD button.raidDanger{background:#591f32;border-color:#ff776b;color:#ffdbb8}
 #front .raidAlert{background:#572739;border-left:3px solid #ff8d6a;color:#fff0cb;padding:10px}
-#front .raidReport article{margin:8px 0;padding:10px;border:1px solid #426873;border-radius:9px;background:#091c2b;color:#cae4ed;font-size:14px}
-#front .raidReport b{color:#ffda97}
 @media(max-width:540px),(max-height:520px){
  #front .raidHUD button:first-child{display:grid;grid-template-columns:minmax(0,1fr);gap:1px;line-height:1.25}
  #front .raidHUD button{padding:3px 7px}
@@ -2495,3 +2493,53 @@ dialog.ps-pwa-modal::backdrop {
  #front .fgame:has(.raidHUD) .finspect{display:none}
  #front .fgame:has(.raidHUD) .ftip{font-size:11px;min-height:0;line-height:1.2;padding:3px}
 }
+
+/* V6.8.1 · Shared after-action report */
+#front #fpop:has(.meritSheet){width:min(94vw,580px,100vw - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px) - 16px);padding:0 16px;max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 28px);inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);background:#0b1929;border-color:#48637c}
+#front #fpop:has(.meritSheet)>.frow,.meritActions{position:sticky;z-index:2;background:#0b1929;padding:10px 0}
+#front #fpop:has(.meritSheet)>.frow{top:0;margin:0}
+#front #fpop:has(.meritSheet) h2{font-size:18px;color:#e8f3ff}
+#front #fpop:has(.meritSheet) .ftool{width:40px;height:40px}
+.meritActions{bottom:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;border-top:1px solid #294058}
+#front .meritActions button{margin:0;font-size:15px;min-height:44px;padding:6px;letter-spacing:0}
+#classic-report{max-width:620px;margin:0 auto 18px}
+.meritSheet{color:#edf7ff;text-align:left;font:14px/1.45 system-ui,'Microsoft YaHei',sans-serif;font-variant-numeric:tabular-nums;letter-spacing:0;overflow-wrap:anywhere}
+.meritSheet [data-rank=S]{color:#ffdc83}.meritSheet [data-rank=A]{color:#79f1da}.meritSheet [data-rank=B]{color:#93caff}.meritSheet [data-rank=C]{color:#d3b6f8}
+.meritHero{display:flex;align-items:center;gap:16px;background:radial-gradient(ellipse at 18% 40%,#32516d88,transparent 58%),repeating-linear-gradient(117deg,#ffffff04 0 1px,transparent 1px 12px),linear-gradient(115deg,#172d44,#122237);border:1px solid #43617e;border-radius:14px;padding:16px}
+.meritHero:has([data-rank=S]){background:radial-gradient(ellipse at 15% 45%,#a277383d,transparent 65%),linear-gradient(115deg,#2d2c30,#14283c);border-color:#967746}
+.meritHero>div:last-child{min-width:0;color:#c2d6e7;font-size:13px}
+.meritHero>div:last-child>strong{display:block;color:white;font-size:clamp(23px,6vw,32px);line-height:1.2;margin:5px 0;font-weight:850;letter-spacing:.06em}
+.meritSeal{flex:none;width:clamp(86px,24vw,130px);position:relative;display:grid;place-items:center}
+.meritSeal svg{display:block;width:100%;filter:drop-shadow(0 5px 8px #030b18aa)}
+.meritSeal strong{position:absolute;font:italic 900 clamp(39px,11vw,60px)/1 Arial,sans-serif;text-shadow:0 0 18px currentColor}
+.meritFacts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:10px 0}
+.meritFacts>div{display:flex;flex-direction:column-reverse;text-align:center;background:#13283e;border:1px solid #2b4359;border-radius:9px;padding:10px 0 8px}
+.meritFacts b{color:#f9fcff;font-size:clamp(19px,5.3vw,26px);line-height:1.3}
+.meritFacts>div:first-child b{color:#ffdc8a}.meritFacts>div:nth-child(2) b{color:#83ecd7}
+.meritFacts span,.meritDetail,.meritMinor span,.meritHeading span,.meritLine span{color:#b2c8db;font-size:12px}
+.meritDetail{margin-right:12px}
+.meritSheet details{font-size:13px;color:#bbcede;margin:4px 0}
+.meritSheet summary{cursor:pointer;color:#8fdfef;padding:5px 0;width:fit-content}
+.meritHeading,.meritName,.meritLine,.meritMinor,.meritHonors{display:flex;align-items:center;gap:7px}
+.meritHeading{justify-content:space-between;font-weight:700;font-size:16px;margin:6px 0}.meritHeading span{font-weight:400}
+.meritRows{display:grid;gap:7px;padding-bottom:10px}
+.meritRows article{--accent:#85b4e8;background:#101f31;border:1px solid #2e465d;padding:8px 10px;margin:0;border-radius:11px;color:#e1edfa;font-size:14px}
+.meritRows article[data-side="2"]{--accent:#ff9a88}
+.meritRows article.isMine{--accent:#6aebcd;background:#102d36;border-color:#458e87}
+.meritName b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff;font-size:15px}
+.meritName span,.meritName em,.meritName i{font-size:12px;color:#acbfd1;flex:none;font-style:normal}
+.meritName span:first-child{color:var(--accent);font-weight:700}.meritName em{color:#77eed1}
+.meritName i{margin-left:auto}.meritName strong{font:italic 900 22px/1 Arial}
+.meritLine{margin:3px 0}.meritLine div{flex:1;background:#293d51;border-radius:6px;height:7px;overflow:hidden}
+.meritLine i{display:block;background:var(--accent);height:100%;border-radius:6px}
+.meritLine b{min-width:3ch;text-align:right;color:var(--accent);font-size:17px}
+.meritMinor{flex-wrap:wrap;gap:3px 14px}.meritMinor b{margin-left:5px;color:#edfbff;font-size:14px}
+.meritHonors{flex-wrap:wrap;margin-top:4px}.meritHonors span{color:#ffda8a;background:#413628;padding:2px 7px;border-radius:5px;font-size:12px}
+@media(max-width:540px),(max-height:500px){
+ #front #fpop:has(.meritSheet){padding:0 10px}
+ #front #fpop:has(.meritSheet)>.frow,.meritActions{padding:5px 0}
+ .meritHero{padding:10px;gap:9px}.meritHero>div:last-child{font-size:12px}
+ .meritFacts{gap:4px}.meritFacts span{font-size:11px}.meritMinor{column-gap:9px}
+ #game-container #rematch-panel:has(.meritSheet){padding:10px!important}
+}
+@media(max-height:500px){.meritSeal{width:76px}.meritSeal strong{font-size:35px}.meritHero>div:last-child>strong{font-size:20px}}
