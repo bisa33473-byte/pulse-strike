@@ -1914,3 +1914,29 @@ dialog.ps-pwa-modal::backdrop {
 #front .fstats .life{flex:1.2}
 #front .fgame .fstats{column-gap:10px}
 @media(max-width:375px){#front .fgame .fstats{column-gap:5px}#front .fstats .vMeter{font-size:11px}}
+
+/* V6 · personal reconnaissance */
+.vCompass{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:10px 0}
+.vCompass button:nth-child(1){grid-area:1/1}
+.vCompass button:nth-child(2){grid-area:1/3}
+.vCompass button:nth-child(3){grid-area:2/1}
+.vCompass button:nth-child(4){grid-area:2/3}
+.vCompass button:nth-child(5){grid-area:3/1}
+.vCompass button:nth-child(6){grid-area:3/3}
+.vCompass:after{content:"✧";grid-area:1/2/4/3;align-self:center;text-align:center;font-size:42px;color:#84eed3;background:radial-gradient(ellipse,#246865,transparent 70%)}
+#front .vCompass button,#front .vArts button{min-height:42px;background:#163745;color:#cafff0;border:1px solid #426375}
+.vArts{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#front .vArts small{display:block;color:#e7c589;font-size:11px}
+.hGhost{filter:drop-shadow(0 0 6px #ff9e42)}
+#front .hStop{pointer-events:auto;background:#8f462b;color:#fff}
+.hRain .fviewport:after,.hStorm .fviewport:after{content:"";pointer-events:none;position:absolute;inset:0;background:repeating-linear-gradient(107deg,#abdcff25 0 1px,transparent 2px 22px);background-size:160px 72px;animation:hDrift 1.4s linear infinite}
+.hStorm .fviewport:after{background:radial-gradient(ellipse,transparent 40%,#ab59fc50);animation:hDrift 3.5s alternate infinite}
+@keyframes hDrift{to{background-position:-160px 144px;opacity:.35}}
+@media(prefers-reduced-motion:reduce){.hRain .fviewport:after,.hStorm .fviewport:after{animation:none}}
+
+#fpop #learnQuery{width:100%;box-sizing:border-box;padding:12px;border:1px solid #52798b;border-radius:10px;background:#091a28;color:white;font-size:16px}
+#learnBody details[hidden]{display:none!important}
+#learnBody summary{line-height:1.6;padding:6px 0}
+#fpop #learnBody p{font-size:15px;line-height:1.85;margin:12px 0}
+#fpop #learnBody h3{color:#ffda8e;margin-top:20px}
+#fpop #learnHit{color:#70e8db}

@@ -4119,16 +4119,87 @@ const Frontier=(()=>{
   }
   return true
  }
- function canSee(g,p,u){
-  if(!u?.pos)return false;
-  const d=dist(p.pos,u.pos);
-  if(d<=1)return true;
-  if(d>sight(p)||!clear(g,p.pos,u.pos))return false;
-  if(!enemy(p,u)||g.me)return true;
-  if(u.reveal)return true;
-  if((u.veil||u.hidden)&&!around(u.pos).some(k=>g.map[k]==='sun')&&g.map[u.pos]!=='sun')return false;
-  return d<=sight(p)-Number(!!u.evade)-Number(g.map[u.pos]==='rock')
+ const hunt=g=>g.rules?.pace==='hunt';
+ const radiusFor=g=>g.mode==='coop'?(hunt(g)?8:6):({small:4,large:5,wild:6,grand:7}[g.rules.size]||(hunt(g)?g.units.length===2?5:g.units.length<=4?6:7:g.units.length>=5?5:4));
+ const inCone=(p,k)=>p.beam!=null&&direction(p.pos,k)===p.beam&&dist(p.pos,k)<=5;
+ function terrainSight(g,p,k){
+  const d=dist(p.pos,k);
+  return (d<=sight(p)||hunt(g)&&inCone(p,k))&&clear(g,p.pos,k)
  }
+ // 0 hidden, 1 anonymous silhouette, 2 identified, 3 adjacent.
+ function detect(g,p,u){
+  if(!p?.pos||!u?.pos)return 0;
+  const d=dist(p.pos,u.pos);
+  if(d<=1)return 3;
+  if(!terrainSight(g,p,u.pos))return 0;
+  if(!enemy(p,u)||g.me)return 2;
+  if(u.reveal)return 2;
+  const lit=around(u.pos).some(k=>g.map[k]==='sun')||g.map[u.pos]==='sun';
+  if(!hunt(g)){
+   if((u.veil||u.hidden)&&!lit)return 0;
+   return d<=sight(p)-Number(!!u.evade)-Number(g.map[u.pos]==='rock')?2:0
+  }
+  const focus=inCone(p,u.pos);
+  if(u.veil&&!lit)return 0;
+  if((u.hidden||u.silent)&&!lit&&!focus)return 0;
+  if(focus)return 2;
+  const reach=2+Number(!!p.watch)+Number(has(p,2))+Number(!!p.scout)+Number(g.sky===1)-Number(!!u.evade)-Number(g.map[u.pos]==='rock');
+  return d<=reach||lit?2:1
+ }
+ function shadows(g,p){
+  if(!hunt(g)||!p.hp)return [];
+  return [...new Set(living(g).filter(x=>enemy(p,x)&&detect(g,p,x)===1).map(x=>x.pos))].sort()
+ }
+ function clues(g,p){
+  if(!hunt(g)||!g.rules.tracks||!p.hp)return [];
+  return g.clues.filter(c=>c.side!==p.side&&dist(c.k,p.pos)<=(p.focused?5:3)&&terrainSight(g,p,c.k)).map(c=>({k:c.k,type:c.type,age:g.round-c.r,dir:c.dir}))
+ }
+ function leaveClues(g,all){
+  if(!hunt(g)||!g.rules.tracks)return;
+  if(g.weather==='rain'){g.clues=[];return}
+  const mark=(p,k,type,life,dir=null)=>{if(g.map[k]!=='void')g.clues.push({owner:p.id,side:p.side,k,type,life,dir,r:g.round})};
+  for(const p of all){
+   if(p.last==='stone'&&['wood','rock'].includes(g.map[p.pos]))g.clues=g.clues.filter(c=>c.owner!==p.id||dist(p.pos,c.k)>1);
+   if(p.trace.length>1&&!p.silent)for(let j=1;j<p.trace.length;j++){
+    const fast=p.last==='dash';
+    mark(p,p.trace[j-1],fast?'疾行足迹':'脚印',fast?2:1,fast?direction(p.trace[j-1],p.trace[j]):null)
+   }
+   if(p.last==='shoot'&&!p.order.sentry||p.note==='警戒触发')mark(p,p.pos,'交战痕迹',3);
+   if(p.order.cast)mark(p,p.pos,'机缘残响',2);
+   if(p.rang)mark(p,p.pos,'建筑余光',3);
+   if(p.hp&&p.hp<=3&&p.trace.length>1&&!p.silent)mark(p,p.trace[0],'受伤痕迹',2)
+  }
+ }
+ function hear(g,p,all){
+  p.signals=[];
+  if(g.map[p.pos]==='void'){p.lastSound=[];p.listen=false;return}
+  for(const x of shuffled(all)){
+   if(!enemy(p,x))continue;
+   const fake=x.last==='toss',k=fake?x.order.noise:x.pos;
+   if(!k||g.map[k]==='void'||!fake&&canSee(g,p,x))continue;
+   const d=dist(p.pos,k);
+   const [type,range]=fake?['脚步',2]:x.order.cast?['机缘',g.weather==='storm'?10:7]:x.last==='shoot'&&!x.order.sentry||x.note==='警戒触发'?['射击',6]:x.rang?['建筑',4]:x.last==='dash'&&x.trace.length>1?['疾行',5]:x.last==='reload'?['装弹',2]:x.last==='heal'?['包扎',1]:x.trace.length>1&&!x.silent?['脚步',2]:['',0];
+   if(!range||d>range+2*Number(p.focused)+3*Number(p.listen)+Number(g.sky<0)-2*Number(g.weather==='rain'))continue;
+   const dir=direction(p.pos,k);
+   p.signals.push({dir,type:(d<=3?'近 · ':d<=5?'中 · ':'远 · ')+(d<=4||p.focused||p.listen?type:'异响')});
+   if(g.map[k]==='mirror'&&g.round%5===0)p.signals.push({dir:(dir+3)%6,type:'镜海回声'})
+  }
+  const recent=p.signals.slice(0,5);
+  if(p.listen)p.signals.push(...(p.lastSound||[]).map(x=>({...x,type:'上轮'+x.type})));
+  p.lastSound=recent;p.listen=false;
+  if(p.signals.length)add(p,'感知 · '+p.signals.map(s=>dirs[s.dir]+'方'+s.type).join(' / '))
+ }
+ function climate(g,t){
+  if(!hunt(g))return '';
+  return g.seasons.find(x=>t>=x.r&&t<x.r+x.len)?.name||''
+ }
+ function botScan(g,p){
+  if(!g.rules.scan||p.boss||p.ap<5||p.watch||p.scanAt>g.round||(!hunt(g)&&g.round>=20)||living(g).some(x=>enemy(p,x)&&canSee(g,p,x)))return;
+  const k=shadows(g,p)[0]||clues(g,p).at(-1)?.k||g.prize||g.z.c;
+  const d=p.signals[0]?.dir??direction(p.pos,k);
+  if(!hunt(g)||p.signals.length||shadows(g,p).length||Math.random()<.4)scan(g,p,d)
+ }
+ function canSee(g,p,u){return detect(g,p,u)>=2}
  const direction=(a,b)=>{const [x,y]=xy(a),[q,r]=xy(b);return (Math.round(Math.atan2((r-y)*.866,q-x+(r-y)/2)*3/Math.PI)+6)%6};
  const dirs=['东','东南','西南','西','西北','东北'];
  function remember(g,p,all){
@@ -4185,6 +4256,7 @@ const Frontier=(()=>{
   p.rang=true;g.readyAt[p.pos]=g.round+4;add(p,'激活 · '+terrains[tile][0])
  }
  function listen(g,p,all){
+  if(hunt(g))return hear(g,p,all);
   p.signals=[];
   for(const x of all){
    if(!enemy(p,x)||canSee(g,p,x)||g.map[x.pos]==='void'||g.map[p.pos]==='void')continue;
@@ -4224,7 +4296,7 @@ const Frontier=(()=>{
  }
  function settle(g){
   if(!g.bless||g.state!=='fight')return;
-  const level=g.mode==='coop'?Math.min(g.lit.length,2):Number(g.round>=6);
+  const level=g.mode==='coop'?Math.min(g.lit.length,2):hunt(g)?Number(g.round>=10)+Number(g.round>=30):Number(g.round>=6);
   for(const p of living(g)){
    if(p.foe)continue;
    for(let i=0;i<4;i++){
@@ -4257,8 +4329,8 @@ const Frontier=(()=>{
   tower:['封印塔','#52d4c2',1,'讨伐者在此结束移动即可永久点亮。点亮两座，领主失去无敌。'],
   abyss:['深渊王座','#944858',1,'深渊领主的据点。解除封印后集中火力。']
  };
- const skills={reload:['装弹',1,'补 1 弹'],guard:['防御',1,'加 1 盾并挡弹'],shoot:['射击',1,'锁定 2 格'],duck:['趴下',0,'避弹 · 补 1 AP'],spike:['地刺',0,'避弹 · 克制趴下'],stone:['石头',0,'反刺 · 补 1 AP'],heal:['包扎',0,'2 盾换 1 血'],dash:['疾行',4,'移动至多 4 格']};
- const key=(q,r)=>q+','+r,xy=k=>k.split(',').map(Number);
+ const skills={pause:['屏息',0,'静听 +2'],sneak:['潜行',1,'额外 1 AP'],toss:['投石',0,'制造脚步'],reload:['装弹',1,'补 1 弹'],guard:['防御',1,'加 1 盾并挡弹'],shoot:['射击',1,'锁定 2 格'],duck:['趴下',0,'避弹 · 补 1 AP'],spike:['地刺',0,'避弹 · 克制趴下'],stone:['石头',0,'反刺 · 补 1 AP'],heal:['包扎',0,'2 盾换 1 血'],dash:['疾行',4,'移动至多 4 格']};
+ const coords=new Map(),key=(q,r)=>q+','+r,xy=k=>coords.get(k)||coords.set(k,k.split(',').map(Number)).get(k);
  function dist(a,b='0,0'){let [q,r]=xy(a),[x,y]=xy(b);return Math.max(Math.abs(q-x),Math.abs(r-y),Math.abs(q+r-x-y))}
  function around(k){let [q,r]=xy(k);return directions.map(([x,y])=>key(q+x,r+y))}
  const towers=['-3,0','0,3','3,-3'],lair='3,0';
@@ -4269,8 +4341,8 @@ const Frontier=(()=>{
   ['沉星环城','苍松林、荒芜废墟、镜海遗迹、寂静教廷。内环开阔，外围适合迂回。',['wood','rock','mirror','void']]
  ];
  const spawns=['0,-4','4,-4','4,0','0,4','-4,4','-4,0'];
- function generate(big,seed,kind=1){
-  const map={},radius=big?6:4;
+ function generate(big,seed,kind=1,radius=big?6:4){
+  const map={};
   const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   const pick=a=>a[Math.floor(rand()*a.length)];
   const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){let j=Math.floor(rand()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -4292,7 +4364,7 @@ const Frontier=(()=>{
   if(!kind)kind=pick([1,2,3]);
   const keys=Object.keys(map),axis=pick([0,1,2]);
   const road=k=>{let [q,r]=xy(k);return kind===2?[q,r,q+r][axis]===0:kind===3&&dist(k)===1};
-  const pool=keys.filter(k=>!road(k)&&!spawns.includes(k)&&dist(k)>0);
+  const pool=keys.filter(k=>!road(k)&&!spawns.map(j=>xy(j).map(n=>n*radius/4).join(',')).includes(k)&&dist(k)>0);
   const shrine=pick(pool.filter(k=>dist(k)===2));
   map[shrine]=map[xy(shrine).map(v=>-v).join(',')]='sun';
   // Grow four compact connected provinces, leaving the spawn corners neutral.
@@ -4300,13 +4372,13 @@ const Frontier=(()=>{
   for(let attempt=0;attempt<80;attempt++){
    const remaining=new Set(free),zones=[];
    for(const tile of shuffle(fields[kind][2])){
-    const options=free.filter(k=>dist(k)<=3&&dist(k)>=2&&zones.every(z=>dist(k,z.cells[0])>=3));
+    const options=free.filter(k=>dist(k)<radius&&dist(k)>=2&&zones.every(z=>dist(k,z.cells[0])>=3));
     if(!options.length)break;
     const root=pick(options);remaining.delete(root);
-    zones.push({tile,cells:[root],size:6+Math.floor(rand()*3)})
+    zones.push({tile,cells:[root],size:Math.floor(radius*radius*.34)+1+Math.floor(rand()*3)})
    }
    if(zones.length!==4)continue;
-   for(let step=1;step<=7;step++)for(const z of shuffle(zones)){
+   for(let step=1;step<=Math.floor(radius*radius*.34)+3;step++)for(const z of shuffle(zones)){
     if(step>=z.size)continue;
     let best,score=-Infinity;
     for(const k of new Set(z.cells.flatMap(around))){
@@ -4320,13 +4392,13 @@ const Frontier=(()=>{
    for(const z of zones)for(const k of z.cells)map[k]=z.tile;
    return map
   }
-  return generate(false,seed^0xac537,kind)
+  return generate(false,seed^0xac537,kind,radius)
  }
  function guard(ok,msg){if(!ok)throw Error(msg)}
  const living=g=>g.units.filter(p=>p.hp>0||g.me&&p.pos&&!p.dead);
  const at=(g,id)=>g.units.find(p=>p.id===id);
  const enemy=(a,b)=>a.id!==b.id&&a.side!==b.side;
- const visible=(g,u)=>Object.keys(g.map).filter(k=>dist(k,u.pos)<=sight(u)&&clear(g,u.pos,k));
+ const visible=(g,u)=>Object.keys(g.map).filter(k=>terrainSight(g,u,k));
  const add=(p,line)=>{p.news.unshift(line);p.news.length=Math.min(14,p.news.length)};
  function discover(g,p){const v=visible(g,p);p.knownMap??={};for(const k of v)p.knownMap[k]=g.map[k];p.seen=[...new Set(p.seen.concat(v))]}
  const botNames=['白昼','长夜','天穹','墨羽','潮汐','微光'];
@@ -4338,13 +4410,22 @@ const Frontier=(()=>{
   g.units.push({id,name:ai?botNames[id-1]:clean(name),token,ai,side,ready:ai||id===1})
  }
  // V5 · Public forecasts are generated by the host, once per turn.
- const defaults={reach:true,intercept:true,precise:true,spread:false,snare:false,sentry:false,zone:'roam',size:'auto',fog:true,sky:true,woods:true,burn:true,renew:true,scan:true,core:'random',tracks:true,blood:true};
+ const defaults={pace:'hunt',stamina:false,reach:true,intercept:true,precise:true,spread:false,snare:false,sentry:false,zone:'roam',size:'auto',fog:true,sky:true,woods:true,burn:true,renew:true,scan:true,core:'random',tracks:true,blood:true};
  const prizes={holy:'神圣',mana:'魔能',eye:'洞察',fate:'命运'};
  function area(g,r){
   const fixed={c:'0,0',rad:g.radius};
-  if(g.mode==='coop'||r<12)return fixed;
+  if(g.mode==='coop')return fixed;
+  if(hunt(g)){
+   if(r<20)return fixed;
+   if(r<52){
+    const rad=Math.min(g.radius,5-Math.floor((r-20)/8)),t=g.rules.zone==='fixed'?0:Math.min(2,g.radius-rad);
+    const [x,y]=xy(g.axis);return {c:key(x*t,y*t),rad}
+   }
+   r-=32
+  }
+  if(r<12)return fixed;
   const mode=g.rules.zone;
-  let t=r<16?1:2,rad=r<16?3:r<20?2:r<27||['roam','arc'].includes(mode)?1:0;
+  let t=r<16?1:2,rad=r<16?3:r<20?2:r<(hunt(g)?28:27)||['roam','arc'].includes(mode)?1:0;
   if(mode==='arc'&&r>=20){
    const [x,y]=xy(g.axis),start=g.orbit.indexOf(key(2*x,2*y));
    return {rad,c:g.orbit[(start+12+g.sign*(1+Math.floor((r-20)/2)))%12]}
@@ -4359,26 +4440,42 @@ const Frontier=(()=>{
  function prepare(g){
   const r=g.round,opt=g.rules,big=g.mode==='coop',keys=Object.keys(g.base);
   g.z=area(g,r);g.next=area(g,r+1);g.next2=area(g,r+2);
-  const fog=t=>!big&&opt.fog&&t>=6&&t<=9?keys.filter(k=>{const [x,y]=xy(k);return [x,y,x+y][g.wind]===g.sign*(t-8)}):[];
+  const fog=t=>!big&&opt.fog&&(hunt(g)?climate(g,t)==='mist':t>=6&&t<=9)?keys.filter(k=>{const [x,y]=xy(k);return [x,y,x+y][g.wind]===g.sign*(hunt(g)?t-g.seasons.find(x=>x.name==='mist'&&x.r<=t&&x.r+x.len>t).r-2:t-8)}):[];
   g.fog=fog(r);g.warn=fog(r+1);
   g.sky=!big&&opt.sky&&[14,15].includes(r)?g.light:0;
   g.forecast=!big&&opt.sky&&r===13?g.light:0;
+  g.weather=climate(g,r);g.outlook=g.seasons.filter(x=>x.r>r&&x.r<=r+2);
+  if(hunt(g)){
+   g.sky=g.weather==='day'?1:g.weather==='night'?-1:0;g.forecast=0;
+   g.clues=g.weather==='rain'?[]:g.clues.filter(c=>r-c.r<=c.life)
+  }
   g.prize=!big&&!g.taken&&opt.core!=='off'&&r>=10&&r<=14?g.orbit[(g.phase+r)%12]:null;
   g.future=!big&&!g.taken&&opt.core!=='off'&&r>=9&&r<14?g.orbit[(g.phase+r+1)%12]:null;
+  if(hunt(g)&&!big&&opt.core!=='off'){
+   const t=r<26?13:34;
+   if(r===t-1)g.taken=null;
+   g.prize=!g.taken&&r>=t&&r<t+5?g.orbit[(g.phase+r)%12]:null;
+   g.future=!g.taken&&r>=t-1&&r<t+4?g.orbit[(g.phase+r+1)%12]:null
+  }
   g.map={...g.base};
-  if(!big&&opt.woods&&r>=10&&r<=12)for(const k of g.grove)g.map[k]='wood';
+  if(!big&&opt.woods&&(hunt(g)?[10,11,12,31,32,33].includes(r):r>=10&&r<=12))for(const k of g.grove)g.map[k]='wood';
   for(const [k,t] of Object.entries(g.burned))if(t>=r)g.map[k]='plain';
-  if(!big&&opt.renew&&r===14)g.readyAt={};
+  if(!big&&opt.renew&&(hunt(g)?[18,38].includes(r):r===14))g.readyAt={};
   for(const p of living(g)){
-   p.sky=g.sky;p.scan=0;p.track=[];
+   p.sky=g.sky;p.scan=0;p.beam=null;p.track=[];
    if(g.map[p.pos]!=='wood')p.hidden=false;
-   if(opt.tracks)for(const x of living(g)){
+   if(opt.tracks&&!hunt(g))for(const x of living(g)){
     if(enemy(p,x)&&x.last==='dash'&&x.trace?.length>1&&dist(p.pos,x.trace[0])<=1&&!canSee(g,p,x)&&g.map[x.trace[0]]!=='void')p.track.push(x.trace[0])
    }
    discover(g,p)
   }
  }
  function initTide(g){
+  g.seasons=[];g.clues=[];
+  if(hunt(g)&&g.mode!=='coop'){
+   const deck=shuffled([...(g.rules.fog?['mist']:[]),...(g.rules.sky?['rain','day','night','storm']:[])]);
+   for(let i=0,t=6;deck.length&&t<=57;i++,t+=8+Math.floor(Math.random()*5))g.seasons.push({name:deck[i%deck.length],r:t,len:3+Math.floor(Math.random()*3)})
+  }
   g.base={...g.map};g.burned={};g.taken=null;g.history=[];
   const pick=a=>a[Math.floor(Math.random()*a.length)];
   g.axis=pick(around('0,0'));g.light=pick([1,-1]);g.wind=pick([0,1,2]);g.sign=pick([1,-1]);
@@ -4390,8 +4487,12 @@ const Frontier=(()=>{
   g.grove=root?[root,...around(root).filter(k=>g.map[k]==='plain').slice(0,2)]:[];
   prepare(g)
  }
- function scan(g,p){
+ function scan(g,p,dir){
   guard(g.rules.scan&&p.hp&&!p.order&&!g.choosing&&p.ap>=2&&!(p.scanAt>g.round),'侦察未就绪');
+  if(hunt(g)){
+   guard(Number.isInteger(dir)&&dir>=0&&dir<6,'请选择方向');
+   p.ap-=2;p.beam=dir;p.scanAt=g.round+2;discover(g,p);add(p,'定向侦察 · '+dirs[dir]+'方，消耗 2 AP');return
+  }
   p.ap-=2;p.scan=1;p.scanAt=g.round+3;discover(g,p);add(p,'主动侦察 · 本轮视野 +1，消耗 2 AP')
  }
  function collect(g){
@@ -4408,13 +4509,13 @@ const Frontier=(()=>{
  }
  function snapshot(g,all){
   const cells=Object.keys(g.base),changes=Object.fromEntries(cells.filter(k=>g.base[k]!==g.map[k]).map(k=>[k,g.map[k]]));
-  return {r:g.round,z:g.z,sky:g.sky,fog:g.fog,prize:g.prize,changes,units:all.map(p=>({
-   id:p.id,pos:p.pos,hp:p.hp,ap:p.ap,vis:visible(g,p).map(k=>cells.indexOf(k)),see:all.filter(x=>canSee(g,p,x)).map(x=>x.id),a:p.order.a
+  return {r:g.round,z:g.z,weather:g.weather,sky:g.sky,fog:g.fog,prize:g.prize,changes,units:all.map(p=>({
+   id:p.id,pos:p.pos,hp:p.hp,ap:p.ap,shadows:shadows(g,p),vis:visible(g,p).map(k=>cells.indexOf(k)),see:all.filter(x=>canSee(g,p,x)).map(x=>x.id),a:p.order.a
   }))}
  }
  function create(mode,name,token){
   guard(['free','team','coop'].includes(mode),'模式无效');
-  const g={rules:{...defaults},protocol:51,mode,units:[],state:'lobby',version:0,round:0,session:0};
+  const g={rules:{...defaults},protocol:60,mode,units:[],state:'lobby',version:0,round:0,session:0};
   seat(g,name,token);return g
  }
  function start(g){
@@ -4423,10 +4524,11 @@ const Frontier=(()=>{
   const big=g.mode==='coop';
   guard(!big||g.units.length===3,'合作需要三名队员，可用 AI 补位');
   guard(g.mode!=='team'||new Set(g.units.map(p=>p.side)).size===2,'请分配两支队伍');
-  g.choosing=false;g.state='fight';g.session++;g.round=1;g.lit=[];g.field=big?0:g.layout||1+Math.floor(Math.random()*3);g.map=generate(big,Math.floor(Math.random()*4294967296),g.field);g.radius=big?6:4;
+  g.choosing=false;g.state='fight';g.session++;g.round=1;g.lit=[];g.field=big?0:g.layout||1+Math.floor(Math.random()*3);g.radius=radiusFor(g);g.map=generate(big,Math.floor(Math.random()*4294967296),g.field,g.radius);
   establish(g,big);
-  if(!big&&(g.rules.size==='large'||g.rules.size==='auto'&&g.units.length>=5)){
-   g.radius=5;for(let x=-5;x<=5;x++)for(let y=-5;y<=5;y++)if(dist(key(x,y))===5)g.map[key(x,y)]='plain'
+  if(hunt(g)&&g.radius>=6){
+   const outer=Object.keys(g.map).filter(k=>dist(k)===g.radius-2&&g.map[k]==='plain'&&g.map[xy(k).map(x=>-x).join(',')]==='plain');
+   if(outer.length){const k=outer[Math.floor(Math.random()*outer.length)];g.map[k]=g.map[xy(k).map(x=>-x).join(',')]='echo'}
   }
   initTide(g);
   let spawn=spawns.slice();const roll=Math.floor(Math.random()*6);
@@ -4435,11 +4537,11 @@ const Frontier=(()=>{
    spawn=['-5,0','-5,1','-4,-1','1,-3','2,2',lair];
    for(let j=2;j>0;j--){const h=Math.floor(Math.random()*(j+1));[spawn[h],spawn[j]]=[spawn[j],spawn[h]]}for(let i=4;i<=6;i++)g.units.push({id:i,name:['巡夜者','守誓者','深渊领主'][i-4],ai:true,token:'',side:2,boss:i===6,foe:true});
   }
-  if(g.radius===5)spawn=spawn.map(k=>xy(k).map(x=>x*1.25).join(","));
+  if(!big)spawn=spawn.map(k=>xy(k).map(x=>x*g.radius/4).join(','));else if(hunt(g))spawn=spawn.map((k,i)=>i<3?key(xy(k)[0]-2,xy(k)[1]):k);
   const count=[0,0,0];
   g.units.forEach((p,i)=>{
    const pos=big?spawn[i]:g.mode==='team'?spawn[([0,1,5,2,4][count[p.side]++]+(p.side-1)*3)%6]:spawn[Math.floor(6*i/g.units.length)];
-   let max=p.boss?15:big?(p.foe?5:10):8;
+   let max=p.boss?15:big?(p.foe?5:10):hunt(g)&&g.rules.stamina?10:8;
    Object.assign(p,{pos,hp:max,max,ammo:p.boss?3:1,shield:1,ap:4,steps:0,dealt:0,kills:0,style:Math.floor(Math.random()*5),read:{},track:[],knownMap:{},memory:{},signals:[],trail:[],escapeCD:0,watch:0,heat:0,cd:0,seen:[],news:[],last:'',order:null});
    Object.assign(p,{core:null,branches:[],skillCD:0,cool:0,veil:0,offer:null});
    discover(g,p)
@@ -4450,7 +4552,7 @@ const Frontier=(()=>{
  const entry=(g,p,a,b)=>g.map[b]==='wood'&&(up(p,2,1)||up(p,6,0)&&p.veil)||g.map[a]===g.map[b]&&['wood','rock'].includes(g.map[b])?1:terrains[g.map[b]][2];
  function routes(g,p,a){
   if(!g.me&&p.knownMap)g={...g,map:p.knownMap};
-  const paths={[p.pos]:{cost:0,path:[]}},queue=[p.pos],limit=moveLimit(p,a),known=new Set(p.seen);
+  const paths={[p.pos]:{cost:a==='sneak'?1:0,path:[]}},queue=[p.pos],limit=moveLimit(p,a),known=new Set(p.seen);
   while(queue.length){
    const k=queue.shift(),path=paths[k];if(path.path.length>=limit)continue;
    for(const j of around(k)){
@@ -4460,10 +4562,10 @@ const Frontier=(()=>{
     paths[j]={path:[...path.path,j],cost,unknown:!!path.unknown||!known.has(j)};queue.push(j)
    }
   }
-  return paths
+  if(a==='sneak')delete paths[p.pos];return paths
  }
  function walk(g,p,all){
-  const o=p.order;let cost=0;const path=[],start=p.pos;
+  const o=p.order;let cost=o.a==='sneak'?1:0;const path=[],start=p.pos;
   const known=new Set(all.filter(x=>enemy(p,x)&&canSee(g,p,x)).map(x=>x.id));
   for(const j of o.path){
    const next=cost+entry(g,p,p.pos,j);
@@ -4490,6 +4592,8 @@ const Frontier=(()=>{
  function check(g,p,o){
   guard(p.hp>0&&!p.order&&o&&Object.hasOwn(skills,o.a),'指令无效或已锁定');
   guard(!locked(g,p,o.a),'教廷禁止重复指令');
+  if(['pause','sneak','toss'].includes(o.a))guard(hunt(g),'快速局没有此指令');
+  if(o.a==='toss')guard(typeof o.noise==='string'&&p.seen.includes(o.noise)&&dist(p.pos,o.noise)<=3&&o.noise!==p.pos,'请指定三格内已探索的落点');
   const dest=routes(g,p,o.a)[o.to];guard(dest&&Array.isArray(dest.path),'无法抵达该地格');
   if(['shoot','spike'].includes(o.a)){
    if(o.aim)guard(typeof o.aim==='string'&&p.seen.includes(o.aim)&&dist(o.to,o.aim)<=aimRange(g,o.a),'请指定射程内已探索的格子');
@@ -4502,7 +4606,7 @@ const Frontier=(()=>{
   if(o.sentry)guard(g.rules.sentry&&o.a==='shoot'&&o.aim&&!o.volley&&!o.cast&&o.n===1&&o.to===p.pos&&p.ap>=2,'警戒需原地、1 弹和 2 AP');
   if(o.cast)guard(has(p,6)&&!p.skillCD&&!['shoot','spike'].includes(o.a)||up(p,0,2)&&o.a==='shoot'&&p.shield,'机缘技能不可用');
   if(o.a==='heal')guard(p.shield>=healCost(p)&&p.hp<p.max&&!p.cd,'包扎需要受伤、2 盾且冷却完毕');
-  return {volley:o.volley||null,sentry:!!o.sentry,blood:!!o.blood,a:o.a,to:o.to,id:o.aim?0:o.id,aim:['shoot','spike'].includes(o.a)?o.aim:null,n:o.n,cast:!!o.cast,decoy:!!(o.id&&at(g,o.id)?.decoy&&!canSee(g,p,at(g,o.id))),cost:dest.cost,path:dest.path}
+  return {noise:o.a==='toss'?o.noise:null,volley:o.volley||null,sentry:!!o.sentry,blood:!!o.blood,a:o.a,to:o.to,id:o.aim?0:o.id,aim:['shoot','spike'].includes(o.a)?o.aim:null,n:o.n,cast:!!o.cast,decoy:!!(o.id&&at(g,o.id)?.decoy&&!canSee(g,p,at(g,o.id))),cost:dest.cost,path:dest.path}
  }
  function ai(g,p){
   // Score only observed terrain, public objectives and personal memories.
@@ -4535,7 +4639,7 @@ const Frontier=(()=>{
   if(!big&&p.ammo&&!(danger&&a==='dash')&&!p.boss){
    const scores=new Map(),limit=aimRange(g,'shoot');
    const weigh=(k,v)=>{if(known.has(k)&&dist(k,p.pos)<=limit&&k!==p.pos)scores.set(k,(scores.get(k)||0)+v)};
-   const contacts=foes.map(x=>({pos:x.pos,id:x.id})).concat(mem.filter(x=>x.age<=2));
+   const contacts=shadows(g,p).map(pos=>({pos})).concat(foes.map(x=>({pos:x.pos,id:x.id})).concat(mem.filter(x=>x.age<=2)));
    for(const x of contacts){
     const old=p.observed?.[x.id],step=old&&old!==x.pos?direction(old,x.pos):-1;
     for(const k of [x.pos,...around(x.pos)]){
@@ -4553,6 +4657,7 @@ const Frontier=(()=>{
     a='shoot';aim=guess[0];id=0
    }
   }
+  if(hunt(g)&&!near&&!aim&&!p.boss&&p.signals.length&&!p.focused&&rand<.15)a='pause';
   if(g.prize===p.pos&&p.hp>=3){a='guard';id=0;aim=null}
   if(!big&&(dist(p.pos,g.z.c)>safeR||dist(p.pos,g.next.c)>g.next.rad+1)){a=p.ap>=2?'dash':'guard';id=0;aim=null}
   if(locked(g,p,a)){a=a==='guard'?'reload':'guard';id=0;aim=null}
@@ -4568,6 +4673,12 @@ const Frontier=(()=>{
    else if(mem.length&&style!==2)goals=mem.map(m=>m.pos);
    else if(p.signals.length&&style!==1)goals=p.seen.filter(k=>direction(p.pos,k)===p.signals[0].dir&&dist(p.pos,k)>=2);
    if(!goals.length)goals=p.seen.filter(k=>dist(k,g.z.c)<=safeR&&g.map[k]!=='peak'&&around(k).some(j=>dist(j,g.z.c)<=safeR&&!known.has(j)));
+  }
+  if(hunt(g)&&!near&&!big){
+   const shadow=shadows(g,p),marks=clues(g,p);
+   if(shadow.length)goals=shadow;
+   else if(marks.length&&style!==2)goals=marks.slice(-2).map(x=>x.k);
+   else if(!goals.length)goals=[g.future||g.z.c]
   }
   let best=-Infinity,to=p.pos;
   for(const [k,path] of Object.entries(routes(g,p,a))){
@@ -4590,6 +4701,11 @@ const Frontier=(()=>{
    if(allies.some(x=>x.pos===k))score-=1;
    if(score>best){best=score;to=k}
   }
+  if(hunt(g)&&!p.boss&&!aim&&!id&&p.ap>=3&&to!==p.pos&&dist(to,p.pos)===1&&(danger||style===1)&&rand<.35&&routes(g,p,'sneak')[to]&&!locked(g,p,'sneak'))a='sneak';
+  if(hunt(g)&&!p.boss&&!near&&!id&&!aim&&style===3&&p.last!=='toss'&&rand<.09&&p.signals.length){
+   const k=p.seen.find(k=>dist(k,p.pos)===3&&direction(p.pos,k)!==p.signals[0].dir);
+   if(k)return check(g,p,{a:'toss',noise:k,to:p.pos,n:1})
+  }
   const o={a,to,id,aim,blood:!!(up(p,3,2)&&p.hp<=3||p.hp>=5&&p.ammo<=1),n:a==='shoot'?(aim?Math.min(maxShot(p),p.ammo>=4?2:1):maxShot(p)):1};
   if(has(p,6)&&!p.skillCD&&!['shoot','spike'].includes(a))o.cast=true;
   return check(g,p,o)
@@ -4599,9 +4715,9 @@ const Frontier=(()=>{
   if(g.mode==='coop'){
    if(!sides.includes(1))g.result='讨伐队全灭';
    else if(!at(g,6).hp)g.result='讨伐成功';
-   else if(g.round>=50)g.result='封印崩塌，讨伐失败'
+   else if(g.round>=(hunt(g)?70:50))g.result='封印崩塌，讨伐失败'
   }else if(sides.length<=1)g.result=!sides.length?'同归于尽':g.mode==='team'?(sides[0]===1?'青队':'红队')+'胜利':living(g)[0].name+' 获胜';
-  else if(g.round>=38)g.result='战线崩塌，平局';
+  else if(g.round>=(hunt(g)?70:38))g.result='战线崩塌，平局';
   if(!g.result&&!living(g).some(p=>!p.ai))g.result='真人玩家已全部退场';if(g.result)g.state='end'
  }
  const safe=g=>g.z?.rad??g.radius;
@@ -4631,7 +4747,7 @@ const Frontier=(()=>{
  function resolve(g){
   const all=living(g),big=g.mode==='coop',round=g.round;
   for(const p of all)if(p.ai){
-   if(g.rules.scan&&!p.boss&&p.ap>=5&&!p.watch&&!(p.scanAt>round)&&round<20&&!all.some(x=>enemy(p,x)&&canSee(g,p,x)))scan(g,p);
+   botScan(g,p);
    p.order=ai(g,p)
   }
   const record=snapshot(g,all);
@@ -4647,7 +4763,7 @@ const Frontier=(()=>{
   for(const p of all)for(const x of all)if(enemy(p,x)&&canSee(g,p,x))p.memory[x.id]={pos:x.pos,id:x.id,age:0,hp:dist(p.pos,x.pos)<=1?x.hp:null};
   const startVisible=new Map(all.map(p=>[p,all.filter(x=>canSee(g,p,x)).map(x=>x.id)]));
   for(const p of all){
-   const o=p.order;p.rang=false;p.watch=Math.max(0,p.watch-1);p.evade=false;p.reveal=false;p.sources=[];p.trail=[p.pos,...p.trail].slice(0,4);p.last=o.a;p.ap-=o.cost;p.cd=Math.max(0,p.cd-1);p.skillCD=Math.max(0,p.skillCD-1);
+   const o=p.order;p.rang=false;p.watch=Math.max(0,p.watch-1);p.evade=false;p.reveal=false;p.sources=[];p.trail=[p.pos,...p.trail].slice(0,4);p.last=o.a;p.focused=o.a==='pause';p.silent=o.a==='sneak';p.ap-=o.cost;p.cd=Math.max(0,p.cd-1);p.skillCD=Math.max(0,p.skillCD-1);
    p.damage=p.hits=p.cover=p.extra=p.restore=0;p.dodged=false;p.decoy='';p.hitBy=[];p.note='';
    p.trace=[p.pos,...o.path];p.attack=['shoot','spike'].includes(o.a)?o.id:0;
    if(o.cast&&has(p,6)){p.veil=2;p.skillCD=3}
@@ -4682,7 +4798,7 @@ const Frontier=(()=>{
   }
   for(const p of all){
    const o=p.order;
-   p.hidden=g.map[p.pos]==='wood'&&!around(p.pos).some(k=>g.map[k]==='sun')&&!['shoot','spike','dash'].includes(o.a)&&(!o.cost||p.hidden&&p.trace.every(k=>g.map[k]==='wood'));
+   p.hidden=g.map[p.pos]==='wood'&&!around(p.pos).some(k=>g.map[k]==='sun')&&!['shoot','spike','dash'].includes(o.a)&&(!o.cost||p.silent||p.hidden&&p.trace.every(k=>g.map[k]==='wood'));
    if(p.fleeing.length&&p.fleeing.every(id=>dist(p.pos,at(g,id).pos)>2)){
     p.evade=true;p.escapeCD=3;add(p,'脱离接触 · 远距探测降低')
    }
@@ -4752,7 +4868,7 @@ const Frontier=(()=>{
    if(tile==='mirror'&&round%5===0&&p.last!=='stone'||up(p,7,2)&&p.last==='stone'){[p.shield,p.ammo]=[p.ammo,p.shield];add(p,'弹盾互换')}
    if(tile==='sun'&&round%4===0&&p.hp<p.max&&p.shield>=2){p.shield-=2;p.restore++;add(p,'洗礼 +1')}
    if(!big&&dist(p.pos,g.z.c)>safe(g)){p.damage+=2;add(p,'圈外 −2')}
-   if(!big&&round>=27)p.damage++;
+   if(!big&&round>=(hunt(g)?60:27))p.damage++;
    if(p.boss&&g.lit.length<2)p.damage=0
   }
   for(const p of all){
@@ -4771,6 +4887,7 @@ const Frontier=(()=>{
    if(!big&&g.rules.burn&&p.last==='shoot'&&g.map[p.pos]==='wood')g.burned[p.pos]=round+2;
    p.fromIds=startVisible.get(p)
   }
+  leaveClues(g,all);
   collect(g);
   for(const row of record.units){const p=at(g,row.id);row.end=p.pos;row.after=p.hp;row.grade=p.grade;row.aim=p.aim;row.volley=p.order.volley}
   g.history.push(record);
@@ -4796,7 +4913,7 @@ const Frontier=(()=>{
     if(c.type==='rules'){
      guard(host,'仅房主可操作');
      for(const k of Object.keys(defaults)){
-      const v=c.rules?.[k],allowed={zone:['fixed','offset','fast','slow','roam','arc'],size:['auto','small','large'],core:['off','random',...Object.keys(prizes)]};
+      const v=c.rules?.[k],allowed={pace:['hunt','quick'],zone:['fixed','offset','fast','slow','roam','arc'],size:['auto','small','large','wild','grand'],core:['off','random',...Object.keys(prizes)]};
       guard(allowed[k]?allowed[k].includes(v):typeof v==='boolean','实验规则无效')
      }
      g.rules=Object.fromEntries(Object.keys(defaults).map(k=>[k,c.rules[k]]));
@@ -4829,7 +4946,7 @@ const Frontier=(()=>{
      guard(me.hp&&me.respec&&!me.order&&!g.choosing&&me.branches.length&&!me.branches.includes(c.pick)&&[0,1,2].includes(c.pick),'暂时无法重选');
      me.respec=false;me.branches.pop();me.offer=[c.pick];choose(me,c.pick);settle(g)
     }else if(g.choosing)throw Error('等待机缘选择')
-    else if(c.type==='scan')scan(g,me);
+    else if(c.type==='scan')scan(g,me,c.dir);
     else if(c.type==='order')me.order=check(g,me,c.order);
     else if(c.type==='undo')me.order=null;
     else throw Error('指令无效');
@@ -4845,7 +4962,8 @@ const Frontier=(()=>{
   const lobby=g.state==='lobby',vis=lobby||!p.hp?[]:visible(g,p);
   let out={rules:g.rules,readyAt:{},layout:g.layout||0,field:g.field,bless:g.bless,choosing:g.choosing,mode:g.mode,state:g.state,version:g.version,round:g.round,session:g.session,radius:g.radius,result:g.result,me:p.id,vis,litCount:g.lit?.length||0,map:{},lit:[]};
   if(!lobby){
-   for(const k of ['z','next','next2','fog','warn','sky','forecast','prize','future','kind','taken'])out[k]=g[k];
+   out.shadows=shadows(g,p);out.clues=clues(g,p);
+   for(const k of ['weather','outlook','z','next','next2','fog','warn','sky','forecast','prize','future','kind','taken'])out[k]=g[k];
    if(g.state==='end'){
     const cells=Object.keys(g.base);
     out.history=g.history.map(t=>({...t,map:{...g.base,...t.changes},units:t.units.map(u=>({...u,vis:u.vis.map(i=>cells[i])}))}))
@@ -4854,7 +4972,7 @@ const Frontier=(()=>{
   out.units=g.units.map(u=>{
    let row={id:u.id,name:u.name,side:u.side,ai:u.ai,ready:u.ready,boss:u.boss,dead:u.hp===0,done:!!u.order};
    row.pending=!!u.offer;if(u.ai)row.style=u.style;
-   if(u===p)Object.assign(row,{watchCell:p.watchCell,grade:p.grade,track:p.track,charged:p.charged,sky:p.sky,scan:p.scan,scanAt:p.scanAt,memory:p.memory,signals:p.signals,hidden:p.hidden,evade:p.evade,escapeCD:p.escapeCD,watch:p.watch,steps:p.steps,dealt:p.dealt,kills:p.kills,favorite:p.favorite,prayer:p.prayer,offer:p.offer,respec:p.respec,blind:p.blind,scout:p.scout,revived:p.revived});
+   if(u===p)Object.assign(row,{beam:p.beam,focused:p.focused,silent:p.silent,watchCell:p.watchCell,grade:p.grade,track:p.track,charged:p.charged,sky:p.sky,scan:p.scan,scanAt:p.scanAt,memory:p.memory,signals:p.signals,hidden:p.hidden,evade:p.evade,escapeCD:p.escapeCD,watch:p.watch,steps:p.steps,dealt:p.dealt,kills:p.kills,favorite:p.favorite,prayer:p.prayer,offer:p.offer,respec:p.respec,blind:p.blind,scout:p.scout,revived:p.revived});
    const shown=!lobby&&(u===p||vis.includes(u.pos)&&canSee(g,p,u));
    if(!shown&&!lobby&&enemy(p,u)&&u.hp&&u.decoy&&vis.includes(u.decoy)&&dist(p.pos,u.decoy)>1)Object.assign(row,{pos:u.decoy,...u.echoInfo});
    if(shown)Object.assign(row,{core:u.core,branches:u.branches,skillCD:u.skillCD,veil:u.veil});
@@ -4872,7 +4990,7 @@ const Frontier=(()=>{
   });
   return out
  }
- return {aimRange,prepare,defaults,prizes,entry,stations,dirs,styles,clear,canSee,gifts,has,up,sight,maxShot,healCost,moveLimit,terrains,skills,dist,xy,key,around,visible,fields,generate,create,apply,view,check,routes,targets,at,enemy,safe,locked,towers,lair,clean}
+ return {hunt,radiusFor,detect,shadows,clues,inCone,aimRange,prepare,defaults,prizes,entry,stations,dirs,styles,clear,canSee,gifts,has,up,sight,maxShot,healCost,moveLimit,terrains,skills,dist,xy,key,around,visible,fields,generate,create,apply,view,check,routes,targets,at,enemy,safe,locked,towers,lair,clean}
 })();
 
 // Optional local network host: run node script.js; no packages or account required.
@@ -4930,7 +5048,7 @@ if(typeof document!=='undefined')(()=>{
  const F=Frontier,$=id=>document.getElementById(id),root=$('front'),field=$('field'),pop=$('fpop');
  const lan=document.documentElement.dataset.frontLan==='1';
  const modes={free:'自由混战',team:'分队对抗',coop:'三人讨伐'};
- const explanation={free:'61 / 91 格 · 2 到 6 人。战线逐渐收缩，最后生还者获胜。',team:'61 / 91 格 · 房主分配青红两队，消灭对方全队获胜。',coop:'127 格大地图 · 三名队员点亮任意两座封印塔，再合力击败深渊领主。限时 50 回合。'};
+ const explanation={free:'2 到 6 人。战线逐渐收缩，最后生还者获胜。',team:'房主分配青红两队，消灭对方全队获胜。',coop:'三名队员点亮任意两座封印塔，再合力击败深渊领主。长局 70 轮，快速局 50 轮。'};
  const marks={
   settings:'M3 7h18M3 17h18M8 4v6m8 4v6',
   crest:'M1 4 10 9 12 1 14 9 23 4 19 14 15 13 12 23 9 13 5 14Z',
@@ -5026,7 +5144,7 @@ if(typeof document!=='undefined')(()=>{
   const p=F.at(state,state.me),first=p.core==null,items=relearn?[0,1,2].filter(n=>!p.branches.includes(n)):p.offer;
   if(!items)return;
   const label=first?'选择核心机缘':relearn?'重选最后一次觉醒':'机缘觉醒 · '+giftName(p);
-  dialog(label,'<p>'+(first?(state.mode==='coop'?'每点亮一座封印塔，全队觉醒一次，最多两次。':'第 6 回合可从三个方向中选择一个觉醒。'):relearn?'新能力替换最近的觉醒，已有数值变化不回退。':F.gifts[p.core][1])+'</p>'+items.map(i=>{
+  dialog(label,'<p>'+(training?'这次练习已经给你选好一种特殊能力，游戏里叫机缘。现在可以给它选一次升级，这叫觉醒。任选一项就能继续，接下来我们要用脚下的观星塔。':first?(state.mode==='coop'?'每点亮一座封印塔，全队觉醒一次，最多两次。':F.hunt(state)?'第 10 轮和第 30 轮各觉醒一次。':'第 6 回合可从三个方向中选择一个觉醒。'):relearn?'新能力替换最近的觉醒，已有数值变化不回退。':F.gifts[p.core][1])+'</p>'+items.map(i=>{
    const c=Math.floor((first?i:p.core)/3),[name,desc]=first?F.gifts[i]:F.gifts[p.core][i+2];
    return b((relearn?'relearn:':'pick:')+i,'<span>'+icon(sigils[c])+' '+(first?clans[c]+' · ':'')+name+(first&&i===p.favorite?'　★ 本命':'')+'</span><small>'+desc+'</small>','fgift clan'+c)
   }).join('')+'<small>点击即确认。可先关闭，查看战场后再选。</small>');
@@ -5037,24 +5155,24 @@ if(typeof document!=='undefined')(()=>{
  }
  function speedLabel(){return ['关闭','标准','快速'][speed]}
  function config(){
-  dialog('战场设置','<h3>结算动画</h3><div class="fmodes">'+['关闭','标准','快速'].map((v,i)=>b('speed:'+i,v,i===speed?'sel':'')).join('')+'<p>标准约 1.8 秒，快速约 0.9 秒。关闭后直接展示战报，同时停止环境动画。</p>'+b('sound',sfx?'关闭音效':'开启音效','fsecondary')+b('pwa','离线、安装与存档迁移','fsecondary')+b('guide','战术手册','fsecondary')+b('roster','参战者与机缘','fsecondary'))
+  dialog('战场设置','<h3>结算动画</h3><div class="fmodes">'+['关闭','标准','快速'].map((v,i)=>b('speed:'+i,v,i===speed?'sel':'')).join('')+'<p>标准约 1.8 秒，快速约 0.9 秒。关闭后直接展示战报，同时停止环境动画。</p>'+b('sound',sfx?'关闭音效':'开启音效','fsecondary')+b('pwa','离线、安装与存档迁移','fsecondary')+b('guide','纯文字教程','fsecondary')+b('roster','参战者与机缘','fsecondary'))
  }
  // Use real orders for both sides. The advanced entry replays the first four turns.
  const course=[
-  ['reload','0,-2','移动与装弹','你是 P1。装弹已选好，点金圈前进一格，再锁定。移动后回 1 AP。','stone'],
-  ['shoot','0,-2','观察与射程','能看见 3 格，锁定射程只有 2 格。现在选射击，保留 1 发，原地锁定。','reload'],
-  ['guard','0,-2','防御','教官会边走边射。选防御，留在原地挡下这一发，原地行动回 2 AP。','shoot','0,-1'],
-  ['stone','0,-2','反弹地刺','教官要用地刺。选石头反弹，回 3 AP。趴下能躲射击，却怕地刺。','spike'],
-  ['dash','-4,0','全图撤离','点小地图或金色地图按钮，选最左侧金圈，点「规划疾行」。','shoot'],
-  ['guard','-4,0','听声与建筑','东侧有射击声，你已脱离接触。原地防御激活观星塔，接下来两轮多看一格。','guard'],
-  ['reload','-3,0','进入森林','视野已扩大。长按或悬停金圈看地形。选装弹，走进松林，进入耗 2 AP。','reload'],
-  ['guard','-2,0','林内转移','选防御，再点金圈。连续穿过同一片松林只耗 1 AP。留意 P2 进入的森林。','reload','0,0'],
-  ['stone','-2,0','隐蔽','记住右侧 P2 的位置。选石头原地停留。双方都将在林中隐蔽，相邻仍会被发现。','reload'],
-  ['shoot','-2,0','残影与预判','灰色 P2? 是上轮目击。教官准备原地开火。选射击，点预判，点残影格，把弹量调为 2。','shoot']
+  ["reload", "0,-2", "先走一步", "金箭头下的 P1 是你。已选「装弹」，点金圈走一步，再点右下角「锁定」。", "stone"],
+  ["shoot", "0,-2", "第一次射击", "教官在两格内。点「射击」，目标选 P2，弹量留 1，不走动，点「锁定」。", "reload"],
+  ["guard", "0,-2", "盾怎么用", "教官要走近一步再射击。点「防御」，不移动，直接锁定。", "shoot", "0,-1"],
+  ["stone", "0,-2", "猜猜对方会做什么", "「趴下」能躲子弹，教官却想用「地刺」专打趴下的人。选「石头」，原地锁定。", "spike"],
+  ["dash", "-4,0", "拉开距离", "点小地图，选最左边的金圈，再点「规划疾行」。回到地图后锁定。", "shoot"],
+  ["guard", "-4,0", "用脚下的塔", "你站在观星塔上。点「防御」，原地锁定。接下来两轮你会多看见一圈地格。", "guard"],
+  ["reload", "-3,0", "走进树林", "长按金圈看松林说明，电脑上把鼠标移上去即可。点「装弹」，再点金圈并锁定。", "reload"],
+  ["guard", "-2,0", "在林中走", "点「防御」，往右点金圈并锁定。走完后找找教官 P2，记住他的位置。", "reload", "0,0"],
+  ["stone", "-2,0", "人怎么不见了", "记住右边 P2 在哪一格。选「石头」，留在原地锁定。看看他还在不在。", "reload"],
+  ["shoot", "-2,0", "猜他停在哪", "灰色 P2? 是上次看到他的位置。选「射击」→「预判」，点灰影，选 2 发再锁定。", "shoot"]
  ];
  function lesson(advanced=false){
   home();training=true;token='student';
-  const g=F.create('free','学员',token);Object.assign(g.rules,{fog:false,sky:false,core:'off',woods:false,burn:false,scan:false,tracks:false});
+  const g=F.create('free','学员',token);g.rules.pace='quick';Object.assign(g.rules,{fog:false,sky:false,core:'off',woods:false,burn:false,scan:false,tracks:false});
   F.apply(g,'coach',{type:'join',name:'教官'});F.apply(g,'coach',{type:'ready',value:true});
   F.apply(g,token,{type:'start'});
   const [p,t]=g.units;
@@ -5077,7 +5195,7 @@ if(typeof document!=='undefined')(()=>{
   if(round===2&&(o.n!==1||o.aim||o.id!==2))return '关闭预判，选 P2 教官，把弹量调为 1。';
   if(round===10){
    if(o.aim!=='0,0')return '点「预判」，再点灰色 P2? 所在的金圈。';
-   if(o.n!==2)return '已经瞄准残影。把弹量调为 2，锁定射击。'
+   if(o.n!==2)return '已经瞄准残影。把弹量调为 2，再点右下角锁定。'
   }
   return ''
  }
@@ -5090,14 +5208,15 @@ if(typeof document!=='undefined')(()=>{
   F.apply(solo,'coach',{...c,order:{a,to:move||t.pos,n:1,id:round===10?0:1,aim:round===10?p.pos:null}})
  }
  function lessonTip(g,p){
-  if(training==='read')return '<div class="ftip"><b>'+g.round+' / 4</b><span>'+(g.state==='end'?'已完成四章训练':drill[g.round-1][3])+'</span></div>';
-  if(training==='tide')return '<div class="ftip"><b>'+ (g.round-8)+' / 4</b><span>'+(g.state==='end'?'完成训练，试试自由混战。':g.round===9&&p.scan?'已探测到 P2。点左侧空星，锁定装弹。':tideSteps[g.round-9][3])+'</span></div>';
+  if(training==='hunt')return '<div class="ftip"><b>'+g.round+' / 6</b><span>'+(g.state==='end'?'可以进入实战了':g.round===1&&p.beam!=null?'问号变成了 P2！点下方「防御」，再点「锁定」。':hunterCourse[g.round-1][3])+'</span></div>';
+  if(training==='read')return '<div class="ftip"><b>'+g.round+' / 4</b><span>'+(g.state==='end'?'接下来练习侦察与隐蔽':drill[g.round-1][3])+'</span></div>';
+  if(training==='tide')return '<div class="ftip"><b>'+ (g.round-8)+' / 4</b><span>'+(g.state==='end'?'学会看圈了！下一章试着猜教官往哪走。':g.round===9&&p.scan?'现在看见 P2 了。选「装弹」，点左边空心星，再锁定。':tideSteps[g.round-9][3])+'</span></div>';
   if(g.state==='end')return '<div class="ftip">训练完成。正式对局中残影可能已过时，预判落空也会消耗弹药。</div>';
   const [skill,to,,tip]=course[g.round-1],o=order(g,p);
   let message=tip;
-  if(g.choosing)message='对抗局第 6 回合觉醒。三项任选其一，再原地防御激活观星塔。';
-  else if(g.round===5&&o.a===skill&&o.to===to)message='锁定疾行，甩开两格内的追兵。途中发现新敌会停下，按实走扣 AP。';
-  else if(g.round===10&&action==='shoot')message=!cellAim?'点「预判」，切换到地格瞄准。':!blindCell?'点右侧灰色 P2? 的金圈，弹量选 2。':lessonHelp(g.round,o,p.pos)||'锁定射击。教官本轮会开火，失去森林减伤。';
+  if(g.choosing)message='任选一项升级，然后原地防御，让观星塔帮你看得更远。';
+  else if(g.round===5&&o.a===skill&&o.to===to)message='路线选好了。点右下角「锁定」，看看这次能跑多远。';
+  else if(g.round===10&&action==='shoot')message=!cellAim?'人藏起来了。点「预判」，就可以直接选他可能在的格子。':!blindCell?'点右侧灰色 P2? 的金圈，弹量选 2。':lessonHelp(g.round,o,p.pos)||'锁定射击。教官本轮会开火，失去森林减伤。';
   else if(o.a!==skill&&o.a!=='reload')message=lessonHelp(g.round,o,p.pos);
   else if(o.a===skill&&o.to!==to&&to===p.pos)message=lessonHelp(g.round,o,p.pos);
   else if(g.round===2&&o.a===skill&&lessonHelp(g.round,o,p.pos))message=lessonHelp(g.round,o,p.pos);
@@ -5105,6 +5224,10 @@ if(typeof document!=='undefined')(()=>{
  }
  function lessonCue(g,p){
   if(!training||g.state!=='fight'||g.choosing)return;
+  if(training==='hunt'){
+   const [a,k]=hunterCourse[g.round-1],id=g.round===1&&p.beam==null?'intel':action!==a?tactics.includes(a)?'intel':'act:'+a:(a==='toss'?blindCell:dest)===k?'lock':'';
+   if(id)field.querySelector('[data-f="'+id+'"]')?.classList.add('fCue');return
+  }
   if(training==='read'){
    const [a,k]=drill[g.round-1],id=action!==a?'act:'+a:a==='reload'?'lock':!cellAim?'aimMode':blindCell!==k?'':count!==1?'shots':'lock';
    if(id)field.querySelector(id==='shots'?'#fshots':'[data-f="'+id+'"]')?.classList.add('fCue');return
@@ -5266,13 +5389,13 @@ if(typeof document!=='undefined')(()=>{
   tick(start)
  }
  function home(){
-  $('fnotice').textContent='';clearTimeout(notice);root.classList.add('isHome');clearAim();hideTip();opening=false;clearTimeout(introTimer);pin=blindCell='';cellAim=false;training=false;cast=false;queued=null;sequence++;playing=false;root.classList.remove('fbusiness');root.classList.toggle('fxoff',!speed);
+  $('fnotice').textContent='';clearTimeout(notice);  halt();root.classList.add('isHome');clearAim();hideTip();opening=false;clearTimeout(introTimer);pin=blindCell='';cellAim=false;training=false;cast=false;queued=null;sequence++;playing=false;root.classList.remove('fbusiness');root.classList.toggle('fxoff',!speed);
   clearTimeout(timer);serial++;pop.close();menu='home';state=null;code='';frame='';solo=null;
   const back=load('resume'),local=load('solo');
-  field.innerHTML='<div class="fhome">'+art()+'<header>'+brand+tools()+'</header><div class="fhero"><section><div class="fkicker">PULSE STRIKE　 /　 V5.1</div><h1>焦土战线</h1><p>穿过雾潮，追逐流转的圣域。与好友交锋，<br>或三人并肩，讨伐深渊领主。</p><div class="fstack">'+
-   b('academy',icon('book')+'新手训练 · 四章实操','flesson')+b('solo',icon('map')+'单机演练','fprimary')+b('online',icon('users')+'联机大厅','fsecondary')+
+  field.innerHTML='<div class="fhome">'+art()+'<header>'+brand+tools()+'</header><div class="fhero"><section><div class="fkicker">PULSE STRIKE　 /　 V6.1</div><h1>焦土战线</h1><p>循声辨影，穿过雾中的猎场。与好友交锋，<br>或三人并肩，讨伐深渊领主。</p><div class="fstack">'+
+   b('academy',icon('book')+'新手训练 · 实操与文字','flesson')+b('solo',icon('map')+'单机演练','fprimary')+b('online',icon('users')+'联机大厅','fsecondary')+
    (back?b('resume','重连房间 '+back.id,'fresume'):'')+(local?b('continue','继续单机 · '+modes[local.g.mode],'fresume'):'')+
-   '<div class="frow">'+b('classic','经典模式')+b('config','设置与手册')+'</div></div></section></div><footer>圣魔机缘　 /　 战术测试版 <span>'+(lan?'局域网主机':'V5.1　·　洞察')+'</span></footer></div>';
+   '<div class="frow">'+b('classic','经典模式')+b('config','设置与手册')+'</div></div></section></div><footer>圣魔机缘　 /　 战术测试版 <span>'+(lan?'局域网主机':'V6.1　·　雾中猎场')+'</span></footer></div>';
   window.dispatchEvent(new CustomEvent('ps:screen-change',{detail:{menu:'home'}}))
  }
  function setup(){
@@ -5297,7 +5420,7 @@ if(typeof document!=='undefined')(()=>{
     if(typeof v==='string'&&/[<>&"'`]/.test(v))throw Error('房间数据异常');
     return v
    }):null;
-   if(g&&g.protocol!==51&&c.type!=='create')throw Error('请用同一版本新建房间');if(c.type==='poll')return F.view(g,secret);
+   if(g&&g.protocol!==60&&c.type!=='create')throw Error('请用同一版本新建房间');if(c.type==='poll')return F.view(g,secret);
    if(c.type==='create'){
     if(g&&Date.now()-g.active<86400000)throw Error('房号冲突，请重试');
     g=F.create(c.mode,c.name,secret);g.bless=true
@@ -5343,7 +5466,7 @@ if(typeof document!=='undefined')(()=>{
    token=secret;
    if(type==='continue'||!multiplayer&&type==='create'){
     const saved=load('solo');
-    if(type==='continue'){solo=saved.g;solo.rules={...F.defaults,...solo.rules};token=saved.token}
+    if(type==='continue'){solo=saved.g;solo.rules={...F.defaults,pace:'quick',...solo.rules};solo.clues??=[];solo.seasons??=[];token=saved.token}
     else{
      solo=F.create(mode,name,token);solo.bless=true;Object.assign(solo.units[0],load('pref',{}));
      for(let i=0;i<(mode==='team'?3:2);i++)F.apply(solo,token,{type:'bot'})
@@ -5364,7 +5487,7 @@ if(typeof document!=='undefined')(()=>{
    c.session=state.session;c.round=state.round;
    let data;
    if(code)data=await exchange(code,token,c);
-   else{if(training==='read')drillTeach(c);else if(training==='tide')tideTeach(c);else if(training)teach(c);solo=F.apply(solo,token,c);if(training==='read'&&solo.round===5){solo.state='end';solo.result='预判训练完成';solo.round=4}if(training==='tide'&&solo.round===13){solo.state='end';solo.result='潮汐训练完成';solo.round=12}if(!training)save('solo',solo?{g:solo,token}:null);data=solo?F.view(solo,token):null}
+   else{if(training==='hunt')hunterTeach(c);else if(training==='read')drillTeach(c);else if(training==='tide')tideTeach(c);else if(training)teach(c);solo=F.apply(solo,token,c);if(training==='hunt'&&solo.round===7){solo.state='end';solo.result='猎场训练完成';solo.round=6}if(training==='read'&&solo.round===5){solo.state='end';solo.result='预判训练完成';solo.round=4}if(training==='tide'&&solo.round===13){solo.state='end';solo.result='潮汐训练完成';solo.round=12}if(!training)save('solo',solo?{g:solo,token}:null);data=solo?F.view(solo,token):null}
    if(c.type==='leave'){if(code)save('resume',null);home()}
    else refresh(data)
   }catch(e){toast(readable(e))}
@@ -5387,7 +5510,7 @@ if(typeof document!=='undefined')(()=>{
    if(menu!=='game'||prev?.session!==data.session){zoom=1;pin='';pan=[0,0];recenter(p.pos)}
    if(prev?.state==='fight')tone(p.hp<F.at(prev,prev.me).hp?135:380)
   }
-  menu='game';board();
+  menu='game';board();if(march&&(!prev||data.round!==prev.round||data.state==='end'))autoMarch();
   if(data.state==='fight'&&prev?.state==='fight'&&prev.session===data.session&&!data.choosing){
    const viewer=F.at(data,data.me),fresh=data.units.filter(x=>x.pos&&!x.dead&&x.side!==viewer.side&&(!F.at(prev,x.id)?.pos||F.dist(x.pos,viewer.pos)<=1&&F.dist(F.at(prev,x.id).pos,F.at(prev,prev.me).pos)>1));
    if(fresh.length){
@@ -5396,6 +5519,7 @@ if(typeof document!=='undefined')(()=>{
     field.querySelector('.fviewport')?.append(warn);setTimeout(()=>warn.remove(),2700);tone(760)
    }else if(prev.round!==data.round&&F.at(data,data.me).signals?.length)tone(285)
   }
+  if(data.shadows?.some(k=>!prev?.shadows?.includes(k))&&!training&&data.state==='fight')tone(440);
   const self=F.at(data,data.me);
   if(prev?.state==='fight'&&prev.round!==data.round){
    $('fnotice').textContent='';
@@ -5432,35 +5556,40 @@ if(typeof document!=='undefined')(()=>{
    (host&&g.units.length<size?b('bot',icon('plus')+'添加 AI','fsecondary'):'')+
    (g.mode==='team'&&host?'<small>点击队名换队，换队后真人队员需要重新准备。</small>':'')+
    '<div class="fbless">'+(host?b('bless','机缘 '+(g.bless?'开':'关'),g.bless?'sel':''):'<small>机缘'+(g.bless?'已开启':'已关闭')+'</small>')+(g.bless?b('prayer','命运祈祷 · '+(F.gifts[p.favorite]?.[0]||clans[p.prayer]||'随缘')):'')+'</div>'+
-   b('rules','实验规则 · '+(g.mode==='coop'?'讨伐':zones[g.rules.zone]),'fsecondary')+(host?b('start','开始战斗','fprimary'):b('ready',p.ready?'取消准备':'准备就绪','fprimary'))+
+   b('rules',(F.hunt(g)?'雾中猎场':'快速局')+' · '+(1+3*F.radiusFor(g)*(F.radiusFor(g)+1))+' 格　配置规则','fsecondary')+(host?b('start','开始战斗','fprimary'):b('ready',p.ready?'取消准备':'准备就绪','fprimary'))+
    b('exit',host&&code?'解散房间':'离开大厅','fresume')+'</section></div>'
  }
  let blood=false,replayIndex=0,replaySeat=0;
  const zones={roam:'七格巡游',arc:'环形巡游',slow:'缓慢横移',fast:'快速横移',offset:'偏移停驻',fixed:'固定中心'};
- const ruleNames={reach:'预判射程 3 格',intercept:'路径拦截',precise:'精准命中 +1',spread:'实验 · 分配弹药',snare:'实验 · 地刺绊阻',sentry:'实验 · 两轮警戒',zone:'安全区',size:'地图',core:'巡游核心',fog:'穿行雾潮',sky:'圣辉与长夜',woods:'松林蔓延',burn:'林中射击清障',renew:'建筑复苏',scan:'主动侦察',tracks:'疾行足迹',blood:'嗜血命中返还'};
- const options={zone:zones,size:{auto:'按人数',small:'61 格',large:'91 格'},core:{random:'随机属性',off:'关闭',...F.prizes}};
+ const ruleNames={pace:'节奏',stamina:'长局 · 10 点生命',reach:'预判射程 3 格',intercept:'路径拦截',precise:'精准命中 +1',spread:'实验 · 分配弹药',snare:'实验 · 地刺绊阻',sentry:'实验 · 两轮警戒',zone:'安全区',size:'地图',core:'巡游核心',fog:'穿行雾潮',sky:'圣辉与长夜',woods:'松林蔓延',burn:'林中射击清障',renew:'建筑复苏',scan:'主动侦察',tracks:'活动踪迹',blood:'嗜血命中返还'};
+ const options={pace:{hunt:'雾中猎场 · 长局',quick:'快速对战'},zone:zones,size:{auto:'按人数',small:'61 格',large:'91 格',wild:'127 格',grand:'169 格'},core:{random:'随机属性',off:'关闭',...F.prizes}};
  function ruleDialog(){
   const host=state.me===1&&state.state==='lobby',coop=state.mode==='coop';
-  dialog('实验规则', '<p>'+(coop?'讨伐保留 127 格地图、封印塔及 50 轮时限。':'自动地图在 5 人起扩大至 91 格。命运核心需要机缘，关机缘时改成魔能。')+'</p>'+
-   Object.keys(ruleNames).filter(k=>!coop||['scan','tracks','blood','reach','intercept','precise','spread','snare','sentry'].includes(k)).map(k=>'<label>'+ruleNames[k]+(options[k]?'<select id="rule-'+k+'" '+(host?'':'disabled')+'>'+Object.entries(options[k]).map(([v,title])=>'<option value="'+v+'" '+(v===state.rules[k]?'selected':'')+'>'+title+'</option>').join('')+'</select>':'<input type="checkbox" id="rule-'+k+'" '+(state.rules[k]?'checked ':'')+(host?'':'disabled')+'>')+'</label>').join('')+(host?b('applyRules','保存规则 · 队友需重新准备','fprimary'):'<small>由房主在战前大厅设置</small>'))
+  dialog('实验规则', '<p>'+(coop?'讨伐长局 217 格、70 轮，快速 127 格、50 轮。两种节奏都需要点亮两塔。':'长局自动地图按 2 人、3–4 人、5–6 人分别选 91、127、169 格。快速局默认 61 或 91 格。命运核心需要机缘，关机缘时改成魔能。')+'</p>'+
+   Object.keys(ruleNames).filter(k=>!coop||['pace','scan','tracks','blood','reach','intercept','precise','spread','snare','sentry'].includes(k)).map(k=>'<label>'+ruleNames[k]+(options[k]?'<select id="rule-'+k+'" '+(host?'':'disabled')+'>'+Object.entries(options[k]).map(([v,title])=>'<option value="'+v+'" '+(v===state.rules[k]?'selected':'')+'>'+title+'</option>').join('')+'</select>':'<input type="checkbox" id="rule-'+k+'" '+(state.rules[k]?'checked ':'')+(host?'':'disabled')+'>')+'</label>').join('')+(host?b('applyRules','保存规则 · 队友需重新准备','fprimary'):'<small>由房主在战前大厅设置</small>'))
  }
  const reward={mana:'恢复 2 AP 和 1 弹',holy:'恢复 2 血和 1 盾',eye:'接下来 3 轮视野 +1',fate:'可重选最近一次觉醒'};
  function eventName(g){
   if(g.mode==='coop')return '';
   const a=[];
-  if(g.fog.length)a.push('雾潮');else if(g.warn.length)a.push('下轮起雾');
-  if(g.sky||g.forecast)a.push((g.sky?'':'下轮')+((g.sky||g.forecast)>0?'圣辉':'长夜'));
+  if(F.hunt(g)){
+   if(g.weather)a.push(skies[g.weather]);
+   if(g.outlook?.length)a.push((g.outlook[0].r-g.round)+' 轮后'+skies[g.outlook[0].name]);
+   if(g.rules.woods&&[10,11,12,31,32,33].includes(g.round))a.push('林盛');
+   if(g.rules.renew&&[18,38].includes(g.round))a.push('建筑复苏')
+  }else if(g.fog.length)a.push('雾潮');else if(g.warn.length)a.push('下轮起雾');
+  if(!F.hunt(g)&&(g.sky||g.forecast))a.push((g.sky?'':'下轮')+((g.sky||g.forecast)>0?'圣辉':'长夜'));
   if(g.taken?.r===g.round-1)a.push('P'+g.taken.id+' 取得核心');
   if(g.prize||g.future)a.push((g.prize?'':'下轮')+F.prizes[g.kind]+'核心');
-  if(g.rules.woods&&g.round>=10&&g.round<=12)a.push('林盛');
-  if(g.rules.renew&&g.round===14)a.push('建筑复苏');
-  if(g.round>=27)a.push('全员 −1');
+  if(!F.hunt(g)&&g.rules.woods&&g.round>=10&&g.round<=12)a.push('林盛');
+  if(!F.hunt(g)&&g.rules.renew&&g.round===14)a.push('建筑复苏');
+  if(g.round>=(F.hunt(g)?60:27))a.push('全员 −1');
   return a.join(' · ')
  }
  function tidePanel(){
   const g=state,p=F.at(g,g.me),ring=[g.z,g.next,g.next2];
   dialog('战场预报', '<div class="fAtlasMap">'+tileMap(g,p,true,{}).replace('id="fmini"','id="forecastMap"').replace('id="fcam"','')+'</div>'+
-   (g.mode==='coop'?'<p>本局没有缩圈。点亮两塔，击败领主。</p>':'<h3>'+zones[g.rules.zone]+'　'+eventName(g)+'</h3><div class="tForecast">'+ring.map((z,i)=>'<span>R'+(g.round+i)+' · '+(1+3*z.rad*(z.rad+1))+' 格<b>'+z.c+'</b></span>').join('')+'</div><p>上方是圆心坐标。红色为圈外，回合末扣 2 血。金色虚线为下轮安全范围，蓝色十字标记两轮后的圆心。第 27 轮起全员再扣 1 血。</p>'+
+   (g.mode==='coop'?'<p>本局没有缩圈。点亮两塔，击败领主。</p>':'<h3>'+zones[g.rules.zone]+'　'+eventName(g)+'</h3><div class="tForecast">'+ring.map((z,i)=>'<span>R'+(g.round+i)+' · '+(1+3*z.rad*(z.rad+1))+' 格<b>'+z.c+'</b></span>').join('')+'</div><p>上方是圆心坐标。红色为圈外，回合末扣 2 血。金色虚线为下轮安全范围，蓝色十字标记两轮后的圆心。第 '+(F.hunt(g)?60:27)+' 轮起全员再扣 1 血。</p>'+
    (g.prize||g.future?'<p>✦ '+F.prizes[g.kind]+'核心 · '+reward[g.kind]+'。紫星为当前位置，空星为下轮位置。独占并原地防御一轮即可领取。</p>':g.taken?'<p>P'+g.taken.id+' 于第 '+g.taken.r+' 轮领取核心。</p>':'')+
    (g.fog.length||g.warn.length?'<p>白雾阻挡穿过它的远距视线，青色虚线为下一轮雾带。</p>':''))+
    '<p>你的位置　'+p.pos+'</p>'+b('rules','查看本局规则','fsecondary')+b('atlas','全图规划疾行','fprimary'))
@@ -5470,12 +5599,18 @@ if(typeof document!=='undefined')(()=>{
   const shape=(fill,stroke,extra='')=>'<polygon points="'+hex+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+(mini?5:2)+'" '+extra+'/>';
   if(g.mode!=='coop'){
    if(mini&&unsafe)s+=shape('#e54c4245','#bf6e68');
-   if(g.round>=10&&F.dist(k,g.next.c)<=g.next.rad)s+=shape('none','#ffd476','transform="scale(.85)" stroke-dasharray="7 5"');
-   if(g.round>=10&&k===g.next2.c)s+='<path d="M-13 -23H13M0 -36V-10" stroke="#80dfff" stroke-width="5"/>';
+   if(g.round>=(F.hunt(g)?18:10)&&F.dist(k,g.next.c)<=g.next.rad)s+=shape('none','#ffd476','transform="scale(.85)" stroke-dasharray="7 5"');
+   if(g.round>=(F.hunt(g)?18:10)&&k===g.next2.c)s+='<path d="M-13 -23H13M0 -36V-10" stroke="#80dfff" stroke-width="5"/>';
    if(g.fog.includes(k))s+=shape('#bcdafa66','#bbdef9')+'<path class="tMist" d="M-32 -9Q-15 -17 0 -9T32 -9M-29 3Q-14 -5 0 3T29 3M-24 15H24" stroke="#edfaff" fill="none" stroke-width="4"/>';
    if(g.warn.includes(k))s+=shape('none','#87e6ff','stroke-dasharray="4 6"');
    if(k===g.future||k===g.prize)s+='<text class="tStar" x="-22" y="-6" fill="#f9bdff" stroke="#59106f" stroke-width="5" paint-order="stroke" text-anchor="middle" font-size="31">'+(k===g.prize?'★':'☆')+'</text>'
   }
+  if(g.shadows?.includes(k))s+='<g class="hGhost"><path d="M-18 17Q-17 2-7 1A12 12 0 1 1 7 1Q17 2 18 17Z" fill="#222335" stroke="#ffcf7b" stroke-width="3"/><text fill="#ffe398" text-anchor="middle" y="5" font-size="19">?</text></g>';
+  const mark=g.clues?.find(c=>c.k===k);
+  if(mark)s+='<text x="19" y="21" font-size="21" stroke="#311b0f" stroke-width="5" paint-order="stroke" fill="#ffc37d">'+(mark.dir==null?'✧':arrows[mark.dir])+'</text>';
+  if(!mini&&F.inCone(p,k))s+=shape('#74f3e12a','#82dcce','transform="scale(.91)"');
+  if(!mini&&action==='toss'&&F.dist(k,p.pos)<=3&&k!==p.pos)s+=shape(k===blindCell?'#ffc66566':'none','#f8cf85','transform="scale(.88)" stroke-dasharray="5 6"');
+  if(!mini&&training==='hunt'&&g.state==='fight'&&[3,4,5].includes(g.round)&&k===hunterCourse[g.round-1][1])s+=shape('#ffe47633','#ffd369','stroke-dasharray="7 3"');
   if(p.track?.includes(k))s+='<path d="M19 7l4 9m6-19 3 8" stroke="#ffb371" stroke-width="6" stroke-linecap="round"/>';
   return s
  }
@@ -5486,24 +5621,24 @@ if(typeof document!=='undefined')(()=>{
   const w=g.radius*87+55,h=g.radius*59+50;
   let cells='';
   for(const k in t.map){
-   const [x,y]=center(k),known=!seat||me?.vis.includes(k),ids=units.filter(u=>u.pos===k).map(u=>u.id);
+   const [x,y]=center(k),known=!seat||me?.vis.includes(k),ids=units.filter(u=>u.pos===k).map(u=>u.id);if(me?.shadows?.includes(k))ids.push('?');
    cells+='<g transform="translate('+x+' '+y+')"><polygon points="'+hex+'" fill="'+(known?F.terrains[t.map[k]][1]:'#132536')+'" opacity="'+(F.dist(k,t.z.c)<=t.z.rad?1:.25)+'" stroke="'+(t.fog.includes(k)?'#def4ff':'#102439')+'" stroke-width="5"/>'+
    (t.prize===k?'<text x="-26" y="-10" fill="#fff" font-size="29">★</text>':'')+
-   ids.map((id,j)=>'<text x="'+((j%3-(Math.min(3,ids.length)-1)/2)*23)+'" y="'+(ids.length<=3?10:j<3?-2:22)+'" fill="'+colors[id-1]+'" text-anchor="middle" stroke="#0e1d31" stroke-width="7" paint-order="stroke" font-size="28" font-weight="bold">'+id+'</text>').join('')+'</g>'
+   ids.map((id,j)=>'<text x="'+((j%3-(Math.min(3,ids.length)-1)/2)*23)+'" y="'+(ids.length<=3?10:j<3?-2:22)+'" fill="'+(colors[id-1]||'#ffcf7b')+'" text-anchor="middle" stroke="#0e1d31" stroke-width="7" paint-order="stroke" font-size="28" font-weight="bold">'+id+'</text>').join('')+'</g>'
   }
-  dialog('复盘 · 第 '+t.r+' 轮','<label>决策视角<select id="replaySeat">'+[0,...g.units.map(x=>x.id)].map(id=>'<option value="'+id+'" '+(id===seat?'selected':'')+'>'+(id?'P'+id:'全局')+'</option>').join('')+'</select></label><svg viewBox="'+[-w,-h,2*w,2*h].join(' ')+'">'+cells+'</svg><div class="frow">'+b('rewind','上一轮','',!replayIndex)+'<input id="replayRange" type="range" min="0" max="'+(log.length-1)+'" value="'+replayIndex+'">'+b('forward','下一轮','',replayIndex===log.length-1)+'</div><small>行动前位置 · 暗区在圈外，白边为雾带'+(t.sky>0?' · 圣辉':t.sky<0?' · 长夜':'')+'</small>'+(seat&&!me?'<p>该玩家已退场</p>':units.filter(u=>!seat||seat===u.id).map(u=>'<p>P'+u.id+'　'+F.skills[u.a][0]+'　'+u.pos+' → '+u.end+(u.aim?'　预判 '+u.aim:'')+(u.grade?' · '+u.grade:'')+'　♥ '+u.hp+' → '+u.after+'</p>').join('')))
+  dialog('复盘 · 第 '+t.r+' 轮','<label>决策视角<select id="replaySeat">'+[0,...g.units.map(x=>x.id)].map(id=>'<option value="'+id+'" '+(id===seat?'selected':'')+'>'+(id?'P'+id:'全局')+'</option>').join('')+'</select></label><svg viewBox="'+[-w,-h,2*w,2*h].join(' ')+'">'+cells+'</svg><div class="frow">'+b('rewind','上一轮','',!replayIndex)+'<input id="replayRange" type="range" min="0" max="'+(log.length-1)+'" value="'+replayIndex+'">'+b('forward','下一轮','',replayIndex===log.length-1)+'</div><small>行动前位置 · 暗区在圈外，白边为雾带'+(t.weather?' · '+skies[t.weather]:t.sky>0?' · 圣辉':t.sky<0?' · 长夜':'')+'</small>'+(seat&&!me?'<p>该玩家已退场</p>':units.filter(u=>!seat||seat===u.id).map(u=>'<p>P'+u.id+'　'+F.skills[u.a][0]+'　'+u.pos+' → '+u.end+(u.aim?'　预判 '+u.aim:'')+(u.grade?' · '+u.grade:'')+'　♥ '+u.hp+' → '+u.after+'</p>').join('')))
  }
  const tideSteps=[
-  ['reload','-2,0','主动侦察','点「侦察」花 2 AP，发现东侧 P2。再选装弹，走到左侧空星，抢先等核心。'],
-  ['guard','-2,0','独占核心','紫星已到脚下。选防御，原地锁定，领取魔能核心。移动防御不能领取。'],
-  ['dash','0,0','看圈转移','点上方预报看下轮金色范围，关闭后选疾行，前往右侧两格的金圈。'],
-  ['stone','0,0','恢复行动点','进入首轮安全区。选石头原地锁定，回复 3 AP。正式局第 20 轮进入决战。']
+  ["reload", "-2,0", "先看明白星星", "点上方「侦察」看远一格，再选「装弹」，走到左边的空心星并锁定。"],
+  ["guard", "-2,0", "站稳再领奖", "脚下的星变实了。选「防御」，别移动，直接锁定，就能领取补给。"],
+  ["dash", "0,0", "下一轮哪里安全", "点回合旁的预报，看完关闭。选「疾行」，点右边两格外的金圈并锁定。"],
+  ["stone", "0,0", "给自己留点余力", "已经进圈了。选「石头」，原地锁定，看看下方 AP 能回多少。"]
  ];
  function academy(){
-  dialog('新手训练 · 四章','<p>第一次玩建议按顺序学。你是 P1，点金圈按提示操作。点每轮下方的「？说明条」可查看原因。训练不覆盖存档。</p>'+b('lesson','01　移动与攻防 · 4 轮起步','fprimary')+b('advanced','02　迷雾与回响 · 6 轮','fsecondary')+b('tideLesson','03　战场潮汐 · 4 轮','fsecondary')+b('drill','04　预判对练 · 4 轮','fsecondary')+'<p>前三章掌握攻防、隐蔽和转移。第四章只瞄同一格，看看三种结果。训练使用固定规则。</p>'+b('guide','打开完整战术手册','fsecondary'))
+  dialog('新手训练','<p>第一次玩？从第 1 章开始。你是 P1，教官是 P2。你们同时选动作。金圈提示要点的地格，点地图下方的问号说明条，可以随时看这一步的原因。</p>'+b('guide','纯文字教程 · 按问题查找','fsecondary')+'<h3>跟着教官练习</h3><p>前四章用快速局。第 1 章结束后会自动接着第 2 章。单独点第 2 章也能从第 5 回合接上。训练不会覆盖对局存档。</p>'+b('lesson','01　从走一步到第一次交手 · 4 轮','fprimary')+b('advanced','02　躲进树林后，怎样找人 · 6 轮','fsecondary')+b('tideLesson','03　抢奖励，也要记得回圈 · 4 轮','fsecondary')+b('drill','04　同一格为什么有三种结果 · 4 轮','fsecondary')+b('hunter','05　看见人影，听见脚步 · 6 轮','fsecondary'))
  }
  function tideLesson(){
-  home();training='tide';token='student';const g=solo=F.create('free','学员',token);
+  home();training='tide';token='student';const g=solo=F.create('free','学员',token);g.rules.pace='quick';
   Object.assign(g.rules,{core:'mana',fog:false,woods:false});
   F.apply(g,'coach',{type:'join',name:'教官'});F.apply(g,'coach',{type:'ready',value:true});F.apply(g,token,{type:'start'});
   g.round=9;g.phase=(g.orbit.indexOf('-2,0')+2)%12;g.axis='1,0';
@@ -5517,23 +5652,18 @@ if(typeof document!=='undefined')(()=>{
   if(c.order.a!==skill||c.order.to!==to||solo.round===9&&!p.scan)throw Error(tip);
   F.check(solo,p,c.order);F.apply(solo,'coach',{...c,order:{a:'guard',to:t.pos,n:1}})
  }
+ const manual=[["01　第一次打开游戏，先做什么？", "先选「新手训练」，从第一章开始。你扮演 P1，教官是 P2。教官按固定顺序行动，方便你看清每一步的结果。选错了可以重选，不用整章重来。", "想直接玩一局就点「单机演练」，选择自由混战。其他玩家可以由电脑扮演，游戏里写作 AI。你的目标是让自己成为最后活着的人。分队对抗则是让对面全队退场，队友活着也能一起赢。", "朋友一起玩时，一人建房，其他人在同版本的联机大厅输入六位房号。房主可以添加电脑玩家。规则有改动时，其他人要重新点准备。", "前四章按快速局规则教学，第五章用默认的长局。两种模式走路和攻防的操作相同，侦察方式和地图变化的时间不同。"], ["02　先认出自己，再看下方四条数字", "金箭头指向你，P 后面的数字是玩家编号。金色提示圈告诉你本次练习要点哪一格。正式对局没有教官替你选位置。", "生命降到零就退场。弹是你还有几发子弹，盾是防御时能挡多少伤害。弹和盾通常各能存 5 点。AP 是行动点，走路和侦察都要用它。", "例如「弹 1→2」表示你现在有 1 发，按计划装完会有 2 发。虚线表示预计增加，条纹表示预计减少。遇到别人攻击或中途停步，实际结果可能改变。想知道刚才发生了什么，点资源条上方的战报。"], ["03　第一轮从选动作到确认", "大家同时决定这一轮做什么。你不必等朋友先走。每人选一个主要动作，有些动作还允许一起移动。", "试着点「装弹」，再点身边亮边的草地。你会先看到计划路线。改主意就点自己取消移动，或换一个动作。确认后点右下角「锁定」。如果大家还没交齐指令，可以撤回重选。", "大家都确认后，游戏先处理移动，再看动作能否生效。两人可以站在同一格。普通射击选中的人如果走远了，子弹也会用掉。", "手机长按地格、电脑把鼠标停在地格上，都能看地形效果。点小地图可以打开全图，双指缩放，点定位键回到自己身边。"], ["04　行动点怎么算？为什么走不动？", "通常开局有 4 点行动点，最多存 6 点。先付费用，回合结束才恢复。走动通常回 1 点，原地行动通常回 2 点，原地趴下或用石头回 3 点。", "举个例子，你有 4 点，装弹时走进松林要花 2 点，走完回 1 点，下一轮就有 3 点。留在相连的松林里再走一步只花 1 点。进入废墟也有类似的规则。", "装弹、防御、射击可以顺路走一格。想走远就选「疾行」，一轮最多四格。遇到新敌人、断崖或行动点不足都可能提前停下。只有 1 点时，不能先借下一轮恢复的点数进森林。"], ["05　八个基础动作怎么选？", "想攒弹就装弹，通常加 1 发。想打人就选射击，先看距离再选弹量，通常每发造成 1 点伤害。弹越多，一次打空损失也越大。", "预计有人要射击，可以防御或趴下。防御先加 1 点盾，再消耗盾挡弹。存着盾却没选防御，盾不会自动替你挡。趴下能躲开射击，但怕地刺。", "地刺也能躲开射击。如果一格内的人趴下了，地刺能打掉他 2 点生命。如果他选了石头，出地刺的人反而掉 1 点。对手选的是其他动作时，普通地刺不会造成伤害。", "石头能反弹地刺，但挡不住子弹。受伤且有 2 点盾时，可以原地包扎，用盾换回 1 点生命。包扎用完要等它恢复，按钮上的冷却表示还要等多久。疾行适合赶路或撤离，不能同时攻击。"], ["06　射击时，选人和选格有什么区别？", "先安排自己要不要走一步，再从预计停下的位置数距离。选人时，点射击后选对方的编号。目标行动后仍能被你看见且在两格内，才有机会打中。这个选人的方式叫锁定。", "选格时，点射击，再点「预判」，选一格你认为对方会去的地方。默认最远三格，已探索过的地方也能从全图选。最后调弹量，再点右下角锁定提交。", "假设你选了右边第三格。对手经过它走到第四格，按普通伤害算，叫拦截。对手停在第三格，集中射击额外加 1 点伤害，叫精准命中。对手从第三格离开，单是出发不算经过。", "猜对位置仍可能被趴下或地刺躲开，盾和松林也可能抵消伤害。多人在同一格时优先考虑停在那里的人，再随机选一个。预判地刺同样可以选位置，但普通地刺仍要对方趴下才有效。"], ["07　地图为什么有亮有暗？问号是什么意思？", "能看见的地格是亮的。暗下来的地方是你以前见过的，只保留当时的地形。没有探索过的地方留空。这种看不到远处实时情况的规则叫战争迷雾。", "长局里，金色问号说明你现在看到一个人影，还没认出是谁。灰色的 P2? 则是以前见过 P2 的地方，他可能早已离开。前者是现在，后者是回忆。", "通常三格内能看见地形，两格内能认出对手，相邻时能看清对方资源。树林能藏人，废墟与断崖会遮挡视线，站在观星塔上防御能看得更远。你发现他时，他未必发现你。", "林中不动可以藏起来，在林内慢行能保持隐蔽。开火、使用地刺、疾行或走出林子都可能暴露。相邻仍能看见。拉开距离甩掉近处追兵后，下一轮也更难被远处的人认出来。"], ["08　点开侦察，为什么有时要选方向？", "快速局直接点「侦察」就花 2 点行动点，这轮四周多看一格。比如第 1 轮用过，第 4 轮才能再用。", "长局要再选一个方向。比如问号在正右边，就选东。花 2 点行动点，本轮向那边最远看五格。第 1 轮用过，第 3 轮可以再用。看得远不会增加射程，也不能看穿挡路的地形。", "选方向会立刻生效，还能再选一次主要动作。即使撤回后面的动作，侦察花掉的点数也不会退回。面板里的屏息、潜行、投石则各占一次主要动作，三者只能选一个。"], ["09　听见脚步，为什么没有人？", "声音告诉你哪边有动静。比如东边有脚步，可能有人在那里走了一步，也可能有人站在别处，把一颗石子扔到了东边。这就是投石。", "想听得更远，点「侦察」选「屏息」，原地听一轮，多听两格。想安静地走，选「潜行」再点相邻格，额外花 1 点行动点，不留脚印也不发出移动声。", "想让别处响起来，选「投石」，再点三格内已经探索过的地格。自己留在原处。下方的「石头」用来防地刺，不能制造这种声音。", "长局点侦察还能看感知记录。痕迹旁的数字告诉你它有多旧。脚印留一轮，疾行、受伤和使用特殊能力的痕迹留两轮，交战和使用建筑的痕迹留三轮。箭头表示疾行方向。", "在松林或废墟用石头，可以清掉自己脚下和相邻格中自己留下的痕迹。别人看见旧脚印，也只能推断你来过。"], ["10　开局让我三选一，怎么选？", "开局给角色的一种特殊能力叫机缘。先读每张卡第一行，挑一种你想用的能力。标明需要主动使用的能力，要在符合条件时自己开启。", "之后会有机会给这项能力选升级方向，游戏把这一步叫觉醒。快速对抗在第 6 轮，长局对抗在第 10 和 30 轮。教学里可以任选一项继续。点自己的机缘名可以复查效果。", "例如「嗜血狂热」要在装弹时主动勾选。一般会花 1 点生命，最多多拿 2 发。只靠普通装弹就能装满时不会扣血。先看自己的血和空弹位再决定。"], ["11　看到星星、金线和蓝十字怎么办？", "星星是会移动的奖励，叫核心。空心星是下一站，实心星是当前位置。先走到空心星，下一轮看看实星是否到了脚下，再原地防御。结算时只有你一个人活着站在那里才算领取，队友同格也不行。", "神圣核心补 2 血和 1 盾，魔能补 2 点行动点和 1 发弹，洞察让你连续三轮多看一格，命运允许重选最近一次升级。每次巡游只能领取一次。", "安全区是回合结束时不会受到圈外伤害的区域。红色圈外每轮损失 2 点生命。金色虚线标的是下轮边界，蓝十字是两轮后的中心。点回合旁的预报看变化。如果奖励在圈外，先算算自己回不回得来。"], ["12　长局什么时候会变天、缩圈？", "长局地图按人数自动选择，两人 91 格，三到四人 127 格，五到六人 169 格。房主也能指定大小。移动核心通常在第 13 至 17 轮和第 34 至 38 轮出现。", "默认对抗从第 20 轮开始分阶段缩圈。第 20、28、36、44、52 轮的安全半径上限依次是五、四、三、二、一格。第 52 轮起留意中心移动。第 60 轮起圈内也每轮扣 1 血。第 70 轮还有多方存活就平局，提前分出胜负会立即结束。", "天气会提前两轮预告。雾潮挡视线，圣辉让你看得更远，长夜少看一格但多听两格。暴雨会冲走痕迹并让听距缩短两格。灵能风暴期间，主动使用机缘的声音能传到十格外。", "赶远路可以点全图，选目的地，再点「自动行军」。每轮有 2.2 秒可以点停止，之后自动提交疾行。出现敌情、线索、天气预警或无法安全前进时会停下，你可以重新安排。"], ["13　快速局的时间表", "以下为快速对抗规则，房主可在大厅调整。第 6–9 轮雾潮横穿战场，白雾挡穿越视线，相邻仍可见。青虚线预告下轮雾带。第 14–15 轮随机圣辉或长夜，视野加一或减一，射程不变。", "第 10–12 轮有合适空地时松林向外扩张。林中开火会让脚下两轮变草地。建筑上防御可激活，使用后冷却 3 轮。第 14 轮提前刷新冷却，不重置个人限次。", "第 12、16、20 轮，安全区分别缩到 37、19、7 格。默认从第 20 轮开始，中心每两轮挪一格，到边后折返。如果房主选了环形巡游，它会沿一圈移动。这两种规则始终给决战留下七格。", "房主也可以让中心固定不动、偏移后停住，或让它走四步后停住。这几种玩法到第 27 轮只剩一格。所有快速对抗从第 27 轮起每轮再扣 1 点生命，站在圈里也会扣。第 38 轮结束仍有多方生存就算平局。", "移动核心在第 10 至 14 轮出现，第 9 轮就能看预告。"], ["14　三个人合作怎么赢？结束后怎么回看？", "凑齐三名队员，可用 AI 补位。快速局 127 格，长局 217 格。从西向东探索，停在任意两座青色封印塔上点亮它们，再到东部王座击败领主。破封前领主无敌，快速局限时 50 轮，长局 70 轮。讨伐没有天气、收圈或巡游核心。", "结束后点战局复盘，切换全局与个人视角，拖动回合条看行动前的位置和行动后的血量。返回大厅重开会清空上一局回放。"], ["15　房主打开了额外规则，哪些操作变了？", "默认预判会把子弹打向同一格，叫集中。房主打开分配弹药后，选射击、预判，再点「集中」切换方式。每点一格分给它一发，最多选三格。分开打可以多猜几个位置，代价是猜中也不额外加伤。一个人经过好几格，只按其中弹数最多的一格算。", "警戒是留一发等人经过。在同一个菜单选警戒，原地花 2 点行动点，这一轮不享受通常的行动点恢复。本轮或下轮有人经过才会射击，触发一次就结束。自己移动或进攻也会取消。", "地刺绊阻让预判地刺多一种用途。第一个疾行经过所选位置的对手会被截停，并损失 1 点生命。", "如果射程、拦截或奖励与练习不同，请先看房主有没有关闭对应规则。"], ["16　再查一遍听距和特殊能力", "普通情况下，你站在声音来源两格内能听到脚步或装弹，一格内能听到包扎。使用建筑的动静能传四格，疾行五格，射击六格，主动使用机缘七格。听得很远时，通常只能分辨方向，提示会写「异响」。寂静教廷会隔音。", "如果你选了嗜血狂热，两次强化装弹之间需要等它恢复，通常冷却两轮。选了名为「濒死狂欢」的升级后，剩 3 点血或更少时不用花血，但冷却会变成三轮。", "如果房主开启返血规则，花生命换来的强化弹会优先使用。用这批弹第一次真正打出伤害时，可以恢复 1 点生命。一批最多回一次。用完或再次强化，上一批的返血机会就结束了。"], ["17　每种地形和建筑有什么用？", "站在泉水、驿站、观星塔、神殿或祭坛上选防御，可以触发相应效果。建筑刚用过时要等它恢复。", "生命之泉　在此防御恢复 2 血，满血不消耗。", "古代驿站　在此防御额外恢复 3 AP。", "观星塔　在此防御，接下来两回合视野增加 1 格。", "回响神殿　在此防御，听取附近七格动静并回顾上轮声响。", "圣魔祭坛　在此防御，获得一次重选觉醒的机会，每人限一次。", "草甸　平坦草地，移动消耗 1 AP。", "苍松林　进入 2 AP，林内走一步 1 点。静止隐蔽，林内慢行保持。未攻击时减 1 射击伤害。", "荒芜废墟　进入 2 AP，区内 1。阻隔远视，石头多补 1 盾。", "焦土中心　装弹额外获得 1 弹。", "永昼圣堂　相邻区域削弱隐蔽。每四轮，消耗 2 盾恢复 1 血。", "熔毁边境　装弹额外加 1 弹、积热 2。热量达 4 损失 1 血并清零。石头或离开可散热 2。", "镜海遗迹　每 5 回合交换弹盾，石头免疫。潮汐时，动静会产生反向回声。", "寂静教廷　回合开始时身处此区，不能连续两次使用相同指令。", "断崖　无法进入，需要绕行。", "封印塔　讨伐者在此结束移动即可永久点亮。点亮两座，领主失去无敌。", "深渊王座　深渊领主的据点。解除封印后集中火力。"], ["18　遇到问题，先查这里", "看到了人却不能射击？先检查有没有弹，再看对方是问号、灰影还是真人编号。能认出人也可能超过两格。", "按钮灰了？检查行动点、弹药、护盾和冷却。站在寂静教廷时，还要看看上轮是不是选过同一动作。", "为什么点了侦察又不能选方向？快速局按一次就生效。长局检查行动点是否至少有 2 点、是否仍在冷却，以及房主有没有打开侦察。", "训练卡住了？点问号说明条。若刚才点错了走路的方向，点自己取消移动。要练投石请从侦察面板选，别点下方的石头。", "怎么重新看刚才的内容？对局里点书本图标。关闭文字教程就回到原来的界面。联机时看教程不会暂停其他人的操作。"], ["19　实操 1　从走一步到第一次交手", "第 1 步　先走一步", "教官是 P2。你们各选一个动作，等双方都按下「锁定」，这一轮才一起开始。现在点金圈只是计划路线，点自己可以取消移动。", "装弹能让你多一发弹药，还允许顺路走一格。看看下方的 AP，它叫行动点，走路要花它。这一步花 1 点，走完又回 1 点，所以数字看起来没变。", "金箭头下的 P1 是你。已选「装弹」，点金圈走一步，再点右下角「锁定」。", "第 2 步　第一次射击", "从自己脚下往外数，相邻是第一格，自己的格子不算。通常你能看到三格远，但直接选人射击只够两格。", "射击里的「锁定」指选中一个人。右下角的「锁定」则是确认你这一轮的安排。教官这次会站着装弹，等结算后看看他掉了多少血。", "教官在两格内。点「射击」，目标选 P2，弹量留 1，不走动，点「锁定」。", "第 3 步　盾怎么用", "防御会先增加 1 点盾，再用盾挡这一轮的子弹。普通情况下，1 点盾能挡 1 点射击伤害。", "即使上轮存了盾，这轮选装弹也不会自动挡弹。留在原地通常还会回 2 点行动点，比走动时多回 1 点。", "教官要走近一步再射击。点「防御」，不移动，直接锁定。", "第 4 步　猜猜对方会做什么", "现在你们只隔一格。地刺能让使用者躲开射击，若对方趴下，还能打掉对方 2 点生命。", "选石头能让出地刺的人反过来掉 1 点生命，还能让你回 3 点行动点。它挡不住普通射击，所以不能每轮都靠它。", "「趴下」能躲子弹，教官却想用「地刺」专打趴下的人。选「石头」，原地锁定。"], ["20　实操 2　躲进树林后，怎样找人", "第 1 步　拉开距离", "这一章接着上一章的局面。教官就在身边，留在这里很容易再挨一下。疾行能一轮走最多四格，代价是这一轮不能再装弹或防御。", "点全图能选屏幕外的位置。路线只是计划，途中发现新对手、碰到断崖或行动点不够都会提前停，实际走了多少就付多少。", "点小地图，选最左边的金圈，再点「规划疾行」。回到地图后锁定。", "第 2 步　用脚下的塔", "刚才你离开了教官的射程。就算右边传来声音，你也只知道大致方向，不能据此认定他在哪一格。", "有些建筑要站在上面选防御才会生效。观星塔能让你看得更远，射程仍然只有两格。刚才弹窗里的「觉醒」是给已有能力选一次升级。", "你站在观星塔上。点「防御」，原地锁定。接下来两轮你会多看见一圈地格。", "第 3 步　走进树林", "刚才观星塔帮你看到了更远的地方。现在先看看脚下和目的地有什么不同。草地走一步通常花 1 点，从外面进松林要 2 点。", "装弹允许同时走一步。进入松林后，如果这轮没有攻击，松林还能帮你少受 1 点射击伤害。", "长按金圈看松林说明，电脑上把鼠标移上去即可。点「装弹」，再点金圈并锁定。", "第 4 步　在林中走", "同样是走一格，从松林进入另一格相连的松林只花 1 点。你可以在移动时防御，顺便存盾。", "教官也要进树林。下一轮先留意他的编号，再看他停下之后会怎样。", "点「防御」，往右点金圈并锁定。走完后找找教官 P2，记住他的位置。", "第 5 步　人怎么不见了", "松林能把静止的人藏起来，这叫隐蔽。你和教官这一轮都会留在林子里。隔得远时，你们可能互相看不见。", "起作用的是树林和停留。站在普通草地上选石头不会凭空消失。对方靠到相邻格仍能看见你。", "记住右边 P2 在哪一格。选「石头」，留在原地锁定。看看他还在不在。", "第 6 步　猜他停在哪", "教官的编号变灰，表示那是旧消息。此时不能直接选他，但你可以指定一格，猜他行动后会在那里。这种选格子的方式叫预判。", "这次教官会留在原地开火，失去树林的减伤。实战中他也可能走开，你猜错照样耗弹。第四章会演示同一格为什么能打出三种结果。", "灰色 P2? 是上次看到他的位置。选「射击」→「预判」，点灰影，选 2 发再锁定。"], ["21　实操 3　抢奖励，也要记得回圈", "第 1 步　先看明白星星", "这次从快速局第 9 回合开始。地图上会出现一颗能给你补给的星，叫移动核心。空心星标出它下一轮会去哪。你现在赶过去，就能提前等它。", "快速局点侦察会立刻花 2 点行动点，向四周多看一格。用完还能再选装弹。到了第五章的长局，你要自己选往哪边看。", "点上方「侦察」看远一格，再选「装弹」，走到左边的空心星并锁定。", "第 2 步　站稳再领奖", "这颗紫色实星是魔能核心。它会补 2 点行动点和 1 发弹药，超过上限的部分存不下来。", "上轮赶来，这轮再防御，两个步骤缺一不可。走过来同时防御不算。结算时这格也不能有其他活着的人，包括队友。", "脚下的星变实了。选「防御」，别移动，直接锁定，就能领取补给。", "第 3 步　下一轮哪里安全", "地图上能安全停留的范围会变小，也可能移动，这片范围叫安全区。回合结束时还在圈外会掉 2 点生命。", "金色虚线画的是下一轮的边界，蓝十字标出两轮后的中心。先看它往哪走，再决定往哪边移动。", "点回合旁的预报，看完关闭。选「疾行」，点右边两格外的金圈并锁定。", "第 4 步　给自己留点余力", "刚才赶路花了行动点。趴下和石头都能原地回 3 点，上限是 6 点。还差 1 点就满时，只能回 1 点。", "如果担心有人射击，可以换成趴下。这一轮教官只会防御，所以我们用石头，顺便复习它能反弹地刺。", "已经进圈了。选「石头」，原地锁定，看看下方 AP 能回多少。"], ["22　实操 4　同一格为什么有三种结果", "第 1 步　从这里经过", "教官从你右边第二格跑到第四格，中间经过第三格。普通选人射击只够两格，所以这次提前选他必经的第三格。", "只经过、没停下，也能打中，这叫路径拦截。它一般按普通伤害计算。只从这一格出发不算经过。", "教官会跑过右边第三格。选「射击」→「预判」，点金圈，选 1 发锁定。", "第 2 步　这回停在这里", "上一发打中了经过的人。这次教官会正好停在金圈里。你猜中了他最后的位置，游戏把它叫作精准命中。", "默认规则下，集中打一个格子并猜中落点会多造成 1 点伤害。即使一次用了好几发，这份奖励也只加一次。", "教官要折回来，停在刚才那格。再选「射击」→「预判」，点金圈，选 1 发锁定。", "第 3 步　猜对也可能落空", "你知道教官会在哪儿，但他也可能猜到你打算做什么。趴下可以躲过射击，预判也一样。", "看看战报里的闪避提示。和第一章联系起来想，如果只隔一格，而且你猜他会趴下，就可以考虑用地刺。", "这次教官不走，但会趴下。照旧选「射击」→「预判」，点金圈，选 1 发锁定。", "第 4 步　看懂下方数字", "箭头左边是现在的数量，右边是照计划行动后的估计。虚线表示要增加，条纹表示要扣除。", "连续三轮选了同一格，结果分别是经过、停下和趴下。以后不确定为什么没打中，点资源条上方的战报看结果。", "刚才没打中，弹药也用完了。选「装弹」，看看「弹」旁边的箭头，再原地锁定。"], ["23　实操 5　看见人影，听见脚步", "第 1 步　问号是谁", "现在换成长局了。你是 P1。一般能看清三格内的地形，两格内认出人，贴近到一格才看清对方的资源。", "花 2 点行动点朝右看，最远能看到五格。认出 P2 后还有一次行动，点防御再锁定。侦察只能帮你看清人，不能让你射得更远。", "右边的金色问号表示有人，但还看不清是谁。点「侦察」，选「→ 东」。", "第 2 步　听听远处", "屏息就是停下来仔细听，能多听两格。它会用掉这一轮的行动。刚才选方向看远处则可以看完再行动。", "留意下一轮的声音提示。有人能站在原地，朝别处扔一颗小石子，让落地声听起来像脚步。这个动作叫「投石」。所以听到脚步，先别急着追。", "教官往右跑远了。点「侦察」→「屏息」，原地锁定。这一轮你能听得更远。", "第 3 步　脚步是谁的", "你刚才听到的是石子落地的声音。这就是「投石」。声音告诉你哪里响了，却不能保证人也在那里。实战中不会有人替你揭晓答案。", "现在你来悄悄走一步。这叫「潜行」，比普通走路多花 1 点行动点，不发出移动声，也不留下脚印。贴得太近仍会被看见。", "教官没走。他往你右边扔了石子，听起来像脚步。点「侦察」→「潜行」，点右边金圈并锁定。", "第 4 步　你也试一次", "你留在原处，声音从选中的格子传出。可以选三格内已经探索过的地方。要是对方听得见，他也要猜那边到底有没有人。", "投石和下方的石头是两个动作。投石用来让别处响起来，石头用来反弹地刺。选了一个，这轮就不能再用另一个。", "这回换你制造脚步声。点「侦察」→「投石」，点右边金圈让石子落在那里，再锁定。", "第 5 步　悄悄进树林", "这次你真的要走过去了。从外面进入松林花 2 点，再加 1 点潜行费用，总共要有 3 点行动点才能走。", "潜行进松林可以直接藏起来。对手如果朝这边侦察，或者走到你身边，仍有可能发现你。", "刚才扔的是石子，你还在原处。现在点「侦察」→「潜行」，点右边松林的金圈并锁定。", "第 6 步　收拾留下的痕迹", "过去的脚印能让人猜出你来过。站在松林或废墟里用石头，能清掉自己脚下和相邻格里自己的旧痕迹。", "刚才你是潜行过来的，没有留下新脚印。即使地图上没有痕迹消失也很正常。记住三件事，问号表示有人，声音只说明哪里响了，脚印说明过去有人来过。", "走路可能留下脚印。现在选下方的「石头」，原地锁定，试试在林中清理痕迹。"]];
  function guide(){
-  const chapters=[
-   ['01　第一次上场','单机演练里选自由混战，默认两名 AI。联机由一人建房，好友用同版本网页输入六位房号。房主能增减 AI、换图、选实验规则。换规则后队友需重新准备。建议先用新手训练，第三章专练 V5。','自由混战要成为最后的生还者，分队对抗要让敌队全员退场。真人全部退场后停止演练。三人讨伐见末章。'],
-   ['02　一轮怎么操作','你是头顶有金箭头的棋子。先选底部指令，点亮边格规划路线，点自己取消移动。射击、地刺另选目标。点锁定后等大家出手，人齐前可撤回。所有人先移动，再同时判定，允许同格，目标跑出射程也会消耗弹药。','手机长按地形、电脑悬停查效果，长按指令看详情。点小地图或地图图标放大全图、标记地格、规划疾行。双指缩放，定位键复位。右上方可看战报、玩家与设置。'],
-   ['03　行动点与八个指令','初始 4 AP，上限 6。移动后回 1，原地回 2，趴下或石头回 3。默认走一格耗 1，进松林、废墟耗 2，同类区内耗 1。装弹、防御、射击可走一格，疾行至多四格，其他指令原地。','装弹加 1 弹。射击射程 2，每发伤害 1。防御加 1 盾，只有本轮防御才消耗盾挡弹。包扎用 2 盾回 1 血，冷却 2 轮。弹、盾各上限 5。','趴下与地刺都能避弹。地刺打 1 格内趴下者造成 2 伤，遇到石头会反伤 1。对方连着射击？试试趴下。对方猜你会趴下？试试石头。'],
-   ['04　辨认敌情与撤离','基础视野 3 格，废墟和断崖挡视线。相邻才看清敌方资源。亮色是眼前，暗色只记地形，空白尚未探索。橙色警示标出新目击者编号。声音只报方向与种类，多条声音不一定代表多人。橙色足迹是相邻位置上一轮的疾行起点。','点侦察立即扣 2 AP，本轮视野 +1，仍可下令。第 N 轮使用，N+3 再用。情报一旦揭开，撤回指令也不返还 AP。','松林静止可隐蔽，林内慢行可维持。射击、地刺、疾行或离开会暴露。灰影是最近两轮目击。选射击或地刺，点预判再点地格，猜敌人移动后的位置，同格多敌随机命中一人。','疾行可以探进未知地块，遇新敌、断崖或 AP 不足会提前停步。甩开射程内所有可见追兵，下一轮远距探测降低一格，冷却 3 轮。'],
-   ['05　锁定还是预判？','锁定选玩家，射程 2 格。对手移动后仍可见且在射程内就会追踪，否则落空。预判选地格，默认 3 格，可点全图选择已探索格。先规划自己的移动，再点预判。','对手停在指定格，集中预判伤害 +1。对手经过但没停，按普通伤害拦截。起点不算经过，原地停留可被精准命中。同格多敌优先落点，再随机选一人。趴下与地刺能躲开射击，防御和林地减伤照常生效。猜错会耗弹。'],
-   ['06　房主选开的实验','分配弹药与警戒默认关闭。开启后选射击 → 预判 → 集中，可切换方式。分配时点格一次放一发，最多 3 格。同一目标只取弹数最多的那一格，不同格分弹没有精准奖励。','警戒需原地 2 AP，放弃本轮基础回点，保留 1 弹。敌人本轮或下轮经过才射击，触发一次即结束，自己移动或进攻会取消。地刺绊阻开启时，预判地刺可截停第一个疾行经过该格的敌人并造成 1 伤。'],
-   ['07　读懂资源条','生命、弹药、盾和 AP 每一段代表 1 点。条纹表示要消耗，虚线表示会获得，红弹优先使用。数字箭头是行动估算，包含常规地形消耗和圈伤，未计交战、途中停步、镜海交换、洗礼与核心奖励等变化。敌人血量未知时标问号。'],
-   ['08　天气、地形与建筑','以下为默认对抗规则，房主可在大厅调整。第 6–9 轮雾潮横穿战场，白雾挡穿越视线，相邻仍可见。青虚线预告下轮雾带。第 14–15 轮随机圣辉或长夜，视野加一或减一，射程不变。','第 10–12 轮有合适空地时松林向外扩张。林中开火会让脚下两轮变草地。建筑上防御可激活，使用后冷却 3 轮。第 14 轮提前刷新冷却，不重置个人限次。'],
-   ['09　如何抢移动核心','第 9 轮起看预报。第 10–14 轮紫色实星是核心，空星是下一站。提前走到空星，下一轮原地防御。结算后你必须是该格唯一生还者，队友同格也不行。全局只能领取一次。','神圣加 2 血和 1 盾，魔能加 2 AP 和 1 弹。洞察额外看一格，持续 3 轮。命运允许重选最近的觉醒，点自己的机缘名操作。关机缘时指定命运会改为魔能。'],
-   ['10　看懂流转圣域','点回合旁的预报，查本轮及后两轮圆心。红色圈外每轮扣 2 血，金虚线是下轮范围，蓝十字是两轮后圆心。第 12、16、20 轮分别缩至 37、19、7 格。默认七格巡游，每两轮走一格，到边折返。实验规则还可选环形巡游，圆心沿第二圈每两轮走一格，两种巡游都保留七格。','固定中心不偏移，偏移停驻在两次缩圈后停下。快移和慢移从第 20 轮开始每一或两轮走一格，走四格停下。这四种备选在第 27 轮缩为一格。全部对抗局第 27 轮起每轮全员再扣 1 血，第 38 轮结束仍有多方生存就平局。'],
-   ['11　机缘与嗜血','大厅选本命和祈祷，开局三选一。对抗第 6 轮觉醒，讨伐每点亮一塔觉醒一次，最多两次。祭坛上防御或合作进入教廷可获得一次重选机会。','嗜血狂热需要装弹时主动勾选，通常扣 1 血换最多 2 额外弹，冷却 2 轮。濒死狂欢在 3 血以下含 3 血免扣，冷却 3 轮。弹仓满或普通装弹就能装满时不会扣血。开启返血实验后，付血得到的强化弹优先使用，首次造成有效射击伤害回 1 血，每次最多返 1，耗尽或再次强化会清除旧标记。'],
-   ['12　三人讨伐与复盘','凑齐三名队员，可用 AI 补位。127 格地图从西向东探索，停在任意两座青色封印塔上点亮它们，再到东部王座击败领主。破封前领主无敌，限时 50 轮。讨伐没有天气、收圈或巡游核心。','结束后点战局复盘，切换全局与个人视角，拖动回合条看行动前的位置和行动后的血量。返回大厅重开会清空上一局回放。']
-  ];
-  dialog('战术手册 · V5.1',(!state?b('academy','进入实操训练','fprimary'):'')+chapters.map(([name,...items],i)=>'<details class="tBook" '+(!i?'open':'')+'><summary>'+name+'</summary>'+items.map(s=>'<p>'+s+'</p>').join('')+'</details>').join('')+'<details class="tBook"><summary>13　全部地形图鉴</summary>'+Object.values(F.terrains).map(([name,color,cost,text])=>'<p><strong style="color:'+color+'">◆ '+name+'</strong>　'+text+'</p>').join('')+'</details>')
+  dialog('纯文字教程','<p>第一次玩，从第 01 节顺着读。想补一课，可以搜「脚步」「盾」或「为什么走不动」。最后五节可以重读每一步练习。</p><input id="learnQuery" type="search" placeholder="查规则、按钮或现象" aria-label="搜索文字教程"><div class="frow">'+b('learnAll','展开全部','fsecondary')+b('learnFold','收起全部','fsecondary')+'</div><small id="learnHit" aria-live="polite"></small><div id="learnBody">'+manual.map(([name,...items],i)=>'<details class="tBook" '+(!i?'open':'')+'><summary>'+name+'</summary>'+items.map(t=>/^第 [0-9]+ 步/.test(t)?'<h3>'+t+'</h3>':'<p>'+t+'</p>').join('')+'</details>').join('')+'</div>'+b('close','读完了，返回','fprimary')+(!state?b('academy','进入实操训练','fsecondary'):''));
+  const list=[...pop.querySelectorAll('#learnBody details')],q=$('learnQuery');
+  q.oninput=()=>{
+   const key=q.value.trim().toLowerCase();
+   list.forEach((d,i)=>{d.hidden=!d.textContent.toLowerCase().includes(key);d.open=key?!d.hidden:i===0});
+   const n=list.filter(x=>!x.hidden).length;
+   $('learnHit').textContent=!key?'':n?'找到 '+n+' 节，清空搜索可查看目录。':'没找到。试试更短的词，比如「弹」或「潜行」。'
+  }
  }
+
  const colors=['#72f2e0','#ff9a81','#f5cd74','#bc9bff','#92d7ff','#fa7799'];
  function alignColor(u){return u.id===state.me?'#73f7dd':u.side===F.at(state,state.me).side?'#95cfff':['#ffb958','#ff8b74','#edcf85','#bc9bff','#92d7ff','#fa7799'][u.id-1]}
  let blindCell='',cellAim=false,pin='',introTimer,opening=false;
@@ -5544,7 +5674,7 @@ if(typeof document!=='undefined')(()=>{
   if(!s)return '<b>未探索</b><br>疾行可向迷雾试探。';
   if(!state.vis.includes(k))return '<b>'+s[0]+' · 记忆</b><br>'+(ghosts||'重新进入视野后可查看详情');
   const special=F.stations.includes(t),cd=(state.readyAt?.[k]||0)-state.round;
-  return '<b style="color:'+s[1]+'">'+s[0]+'</b>　'+(t==='peak'?'不可通行':F.entry(state,p,p.pos,k)+' AP')+'<br>'+s[3]+(state.prize===k?'<br>★ '+F.prizes[state.kind]+'核心 · 独占并原地防御':state.future===k?'<br>☆ 核心下一站':'')+(state.fog.includes(k)?'<br>雾潮 · 阻隔穿越视线':'')+(F.dist(k,state.z.c)>state.z.rad?'<br>圈外 · 回合末扣 2 血':'')+(special?'<br>防御激活 · '+(cd>0?'还需 '+cd+' 回合':'可用 · 使用后冷却 3 回合'):'')+(ghosts?'<br>'+ghosts:'')
+  return '<b style="color:'+s[1]+'">'+s[0]+'</b>　'+(t==='peak'?'不可通行':F.entry(state,p,p.pos,k)+' AP')+'<br>'+s[3]+(state.clues||[]).filter(c=>c.k===k).map(c=>'<br>'+c.type+' · '+c.age+' 轮前').join('')+(state.prize===k?'<br>★ '+F.prizes[state.kind]+'核心 · 独占并原地防御':state.future===k?'<br>☆ 核心下一站':'')+(state.fog.includes(k)?'<br>雾潮 · 阻隔穿越视线':'')+(F.dist(k,state.z.c)>state.z.rad?'<br>圈外 · 回合末扣 2 血':'')+(special?'<br>防御激活 · '+(cd>0?'还需 '+cd+' 回合':'可用 · 使用后冷却 3 回合'):'')+(ghosts?'<br>'+ghosts:'')
  }
  function previewTile(k,x,y){
   if(playing||!state||!state.map||pop.open)return;
@@ -5570,7 +5700,7 @@ if(typeof document!=='undefined')(()=>{
  }
  function atlas(){
   hideTip();const p=F.at(state,state.me),can=!p.dead&&!state.choosing&&!p.order&&state.state==='fight';
-  const practice=training&&state.round===5;
+  const practice=training===true&&state.round===5;
   dialog(practice?'撤离 · 选择最左侧金圈':'战场全图', '<div class="fAtlasMap">'+tileMap(state,p,true,can?F.routes(state,p,'dash'):{}).replace('id="fmini"','id="fAtlasFull"').replace('id="fcam"','')+'</div><p>'+(practice?'金圈在视野外。点最左边的金圈，再点「规划疾行」。':'亮色为视野，暗色为记忆，虚线为残影。点地格查看情报或标记目的地。')+'</p><div id="fPin">'+(pin?inspect(pin):'已探索 '+p.seen.length+' 格')+'</div>'+(pin?b('unpin','清除标记','fsecondary'):''))
  }
  function intro(g,p){
@@ -5587,9 +5717,9 @@ if(typeof document!=='undefined')(()=>{
  });
  function results(g,p){
   const win=!!training|| (g.mode==='coop'?g.result==='讨伐成功':!g.units.some(u=>!u.dead&&u.side!==p.side)&&g.units.some(u=>!u.dead&&u.side===p.side));
-  const title=training==='read'?'训练完成 · 洞察':training==='tide'?'训练完成 · 流转圣域':training&&win?'训练完成 · 预判命中':win?(g.mode==='free'?'最后的生还者':g.mode==='team'?(p.side===1?'青队 · 战旗高扬':'红队 · 战旗高扬'):'深渊已净化'):g.result;
+  const title=training==='hunt'?'训练完成 · 雾中猎场':training==='read'?'训练完成 · 洞察':training==='tide'?'训练完成 · 流转圣域':training&&win?'训练完成 · 预判命中':win?(g.mode==='free'?'最后的生还者':g.mode==='team'?(p.side===1?'青队 · 战旗高扬':'红队 · 战旗高扬'):'深渊已净化'):g.result;
   const stats=[['造成伤害',Math.round(p.dealt*10)/10],['移动',p.steps+' 格'],['探索',Math.round(100*p.seen.length/(1+3*g.radius*(g.radius+1)))+'%'],['击败',p.kills]];
-  dialog(title,'<div class="fFinal '+(win?'won':'')+'">'+(win?Array.from({length:20},(_,i)=>'<i style="left:'+i*5+'%;animation-delay:-'+(i%7)*.33+'s"></i>').join(''):'')+'<strong>'+(win?g.mode==='team'?'<span style="color:'+(p.side===1?'#76fff3':'#ff8070')+'">⚑</span>':g.mode==='coop'?'✧':'♛':'◇')+'</strong><p>'+g.result+'　·　第 '+g.round+' 回合</p><div>'+stats.map(([k,v])=>'<span>'+k+'<b>'+v+'</b></span>').join('')+'</div><p>'+giftName(p)+' '+(p.branches||[]).map(i=>F.gifts[p.core][i+2][0]).join(' · ')+'</p></div>'+(training?(training==='read'?b('home','完成训练','fprimary'):training==='tide'?b('drill','下一章 · 预判对练','fprimary'):b('tideLesson','下一章 · 战场潮汐','fprimary')):b('replay','战局复盘','fsecondary'))+(!training&&g.me===1?b('reset','返回战前大厅','fprimary'):b('close','查看战场','fprimary')));
+  dialog(title,'<div class="fFinal '+(win?'won':'')+'">'+(win?Array.from({length:20},(_,i)=>'<i style="left:'+i*5+'%;animation-delay:-'+(i%7)*.33+'s"></i>').join(''):'')+'<strong>'+(win?g.mode==='team'?'<span style="color:'+(p.side===1?'#76fff3':'#ff8070')+'">⚑</span>':g.mode==='coop'?'✧':'♛':'◇')+'</strong><p>'+g.result+'　·　第 '+g.round+' 回合</p><div>'+stats.map(([k,v])=>'<span>'+k+'<b>'+v+'</b></span>').join('')+'</div><p>'+giftName(p)+' '+(p.branches||[]).map(i=>F.gifts[p.core][i+2][0]).join(' · ')+'</p></div>'+(training?(training==='hunt'?b('home','完成训练','fprimary'):training==='read'?b('hunter','下一章 · 雾中猎场','fprimary'):training==='tide'?b('drill','下一章 · 预判对练','fprimary'):b('tideLesson','下一章 · 战场潮汐','fprimary')):b('replay','战局复盘','fsecondary'))+(!training&&g.me===1?b('reset','返回战前大厅','fprimary'):b('close','查看战场','fprimary')));
   if(win&&speed){tone(520);setTimeout(()=>tone(660),185);setTimeout(()=>tone(790),390)}
  }
  function tileMap(g,p,mini,paths){
@@ -5643,6 +5773,62 @@ if(typeof document!=='undefined')(()=>{
   const path=road.length&&!mini?'<polyline points="'+[p.pos,...road].map(k=>center(k).join(',')).join(' ')+'" stroke="#ffe8a4" fill="none" stroke-dasharray="7 5" stroke-width="4"/>':'';
   return '<svg class="'+(mini?'fmini':'fbig')+'" id="'+(mini?'fmini':'fbig')+'" viewBox="'+view.join(' ')+'" aria-label="'+(mini?'个人小地图':'六角战场')+'">'+(mini?'':defs+'<defs><filter id="ffog"><feGaussianBlur stdDeviation="4"/></filter></defs>')+land+over+path+actors+(mini?'<rect id="fcam" fill="none" stroke="#fff" stroke-width="6" opacity=".7"/>':'')+hits+'</svg>'
  }
+  const skies={mist:'雾潮',rain:'暴雨',storm:'灵能风暴',day:'圣辉',night:'长夜'};
+ const arrows=['→','↘','↙','←','↖','↗'];
+ const tactics=['pause','sneak','toss'];
+ const hunterCourse=[
+  ["guard", "0,0", "问号是谁", "右边的金色问号表示有人，但还看不清是谁。点「侦察」，选「→ 东」。"],
+  ["pause", "0,0", "听听远处", "教官往右跑远了。点「侦察」→「屏息」，原地锁定。这一轮你能听得更远。"],
+  ["sneak", "1,0", "脚步是谁的", "教官没走。他往你右边扔了石子，听起来像脚步。点「侦察」→「潜行」，点右边金圈并锁定。"],
+  ["toss", "2,0", "你也试一次", "这回换你制造脚步声。点「侦察」→「投石」，点右边金圈让石子落在那里，再锁定。"],
+  ["sneak", "2,0", "悄悄进树林", "刚才扔的是石子，你还在原处。现在点「侦察」→「潜行」，点右边松林的金圈并锁定。"],
+  ["stone", "2,0", "收拾留下的痕迹", "走路可能留下脚印。现在选下方的「石头」，原地锁定，试试在林中清理痕迹。"]
+ ];
+ function hunterLesson(){
+  home();training='hunt';token='student';
+  const g=solo=F.create('free','学员',token);
+  Object.assign(g.rules,{pace:'hunt',size:'large',fog:false,sky:false,core:'off',woods:false});
+  F.apply(g,'coach',{type:'join',name:'教官'});F.apply(g,'coach',{type:'ready',value:true});F.apply(g,token,{type:'start'});
+  for(const k in g.base)g.base[k]='plain';g.base['2,0']='wood';
+  g.units.forEach((u,i)=>Object.assign(u,{pos:i?'3,0':'0,0',seen:[],knownMap:{}}));F.prepare(g);refresh(F.view(g,token))
+ }
+ function hunterTeach(c){
+  const [p,t]=solo.units,i=solo.round-1,[a,k,,tip]=hunterCourse[i];
+  if(c.type==='scan'&&(i!==0||c.dir!==0))throw Error('这一步只需在第一轮侦察正东方向 →');
+  if(c.type!=='order')return;
+  if(c.order.a!==a||(a==='toss'?c.order.noise:c.order.to)!==k||!i&&p.beam!==0)throw Error(tip);
+  F.check(solo,p,c.order);
+  F.apply(solo,'coach',{...c,order:i===0?{a:'dash',to:'4,0'}:i===1?{a:'toss',noise:'2,0',to:t.pos}:{a:'guard',to:t.pos}})
+ }
+ function intel(){
+  const g=state,p=F.at(g,g.me),cd=Math.max(0,(p.scanAt||0)-g.round),cant=p.dead||p.order||g.choosing||g.state!=='fight';
+  const tag=training==='hunt'&&g.state==='fight'?hunterCourse[g.round-1][0]:'';
+  const arrows6=[4,5,3,0,2,1].map(d=>b('beam:'+d,arrows[d]+' '+F.dirs[d],training==='hunt'&&g.round===1&&d===0?'fCue':'',cant||cd||p.ap<2)).join('');
+  dialog('侦察与隐蔽','<small>你在 '+p.pos+'　·　'+p.ap+' AP　·　'+(g.shadows.length?'未识别 '+g.shadows.length+' 处':'附近没有人影')+'</small>'+
+   (g.rules.scan?'<h3>定向侦察　'+(p.beam!=null?F.dirs[p.beam]+'方已展开':cd?'冷却 '+cd+' 轮':'2 AP')+'</h3><small>点方向立即生效，本轮最多看 5 格。仍可下令。</small><div class="vCompass">'+arrows6+'</div>':'')+
+   '<h3>替换本轮指令</h3><div class="vArts">'+tactics.map(a=>b('art:'+a,F.skills[a][0]+'<small>'+F.skills[a][2]+'</small>',a===tag?'fCue':'',cant||F.locked(g,p,a)||a==='sneak'&&!Object.keys(F.routes(g,p,a)).length)).join('')+'</div><p>屏息原地听得更远。潜行走一格，不留脚印。投石点选三格内已探索地格，制造脚步声。</p><h3>感知记录</h3>'+
+   (p.signals.map(s=>'<div>'+arrows[s.dir]+' '+F.dirs[s.dir]+'方 · '+s.type+'</div>').join('')+g.clues.map(c=>'<div>'+c.k+'　'+c.type+(c.dir==null?'':' '+arrows[c.dir])+' · '+c.age+' 轮前</div>').join('')||'<small>没有新线索</small>')+b('atlas','打开全图','fsecondary'))
+ }
+ // A local waypoint never gives the player knowledge of hidden terrain.
+ let march='',marchTimer,lastMarch=0;
+ function halt(){march='';clearTimeout(marchTimer);lastMarch=0}
+ function marchPlan(g,p){
+  if(!march||p.pos===march||p.dead||g.state!=='fight'||g.choosing||p.injury||g.shadows.length||g.clues.length||p.signals.length||g.units.some(x=>x.pos&&!x.dead&&x.side!==p.side)||g.prize&&F.dist(g.prize,p.pos)<=2||g.weather||g.outlook.length||F.locked(g,p,'dash'))return '';
+  const paths=F.routes(g,p,'dash');
+  return Object.keys(paths).filter(k=>F.dist(k,march)<F.dist(p.pos,march)&&F.dist(k,g.z.c)<=g.z.rad&&F.dist(k,g.next.c)<=g.next.rad&&!paths[k].path.some(j=>F.stations.includes(g.map[j])&&j!==march)).sort((a,b)=>F.dist(a,march)-F.dist(b,march)||paths[a].cost-paths[b].cost)[0]||''
+ }
+ function autoMarch(){
+  if(!march||!state)return;
+  const g=state,p=F.at(g,g.me);if(p.order)return;
+  const k=marchPlan(g,p);
+  if(!k||lastMarch===g.round){halt();board();toast('行军停止 · 请重新判断局势');return}
+  lastMarch=g.round;clearAim();cast=blood=false;action='dash';dest=focus=k;board();
+  marchTimer=setTimeout(()=>{
+   if(!march||!state||state.round!==g.round||document.hidden||pop.open||busy||playing||marchPlan(state,F.at(state,state.me))!==k){halt();if(state&&!playing)board();return}
+   send({type:'order',order:order(state,F.at(state,state.me))})
+  },2200)
+ }
+
  let volley=[],method='single';
  function clearAim(){method='single';volley=[];blindCell='';cellAim=false}
  function aimCell(k){
@@ -5675,7 +5861,7 @@ if(typeof document!=='undefined')(()=>{
    if(a==='heal'){shield-=F.healCost(p);hp+=up(1,0)?2:1;if(up(1,1))ammo++;if(up(8,1))shield++}
    if(a==='guard'&&!(g.readyAt[k]>g.round)){if(t==='well')hp+=2;if(t==='inn')ap+=3}
    hp=Math.min(hp,p.max);
-   if(g.mode!=='coop')hp-=2*Number(F.dist(k,g.z.c)>g.z.rad)+Number(g.round>=27)
+   if(g.mode!=='coop')hp-=2*Number(F.dist(k,g.z.c)>g.z.rad)+Number(g.round>=(F.hunt(g)?60:27))
   }
   const meter=(key,label,val,max,to)=>{
    to=Math.max(0,Math.min(max,to));
@@ -5686,6 +5872,9 @@ if(typeof document!=='undefined')(()=>{
  function feedback(g,p){
   const k=dest,a=action,risk=g.mode!=='coop'&&F.dist(k,g.z.c)>g.z.rad?'圈外 −2　':'';
   if(p.order)return '已锁定 · 等待其他玩家';
+  if(a==='toss')return blindCell?'投石 · '+blindCell:'点三格内的落点';
+  if(a==='sneak')return '潜行 · 选相邻格，额外 1 AP';
+  if(a==='pause')return '屏息 · 本轮听距 +2，原地回 2 AP';
   if(p.watchCell)return '警戒 '+p.watchCell+' · 移动或进攻取消';
   if(a==='shoot'||a==='spike'){
    if(method==='spread')return '点格分弹 · '+volley.length+' / '+F.maxShot(p)+' 发 · 同格可重复点';
@@ -5697,13 +5886,13 @@ if(typeof document!=='undefined')(()=>{
   return risk+(p.news[0]||'箭头为预计资源 · 点此看战报')
  }
  const drill=[
-  ['shoot','3,0','拦截疾行','P2 将从右侧第 2 格疾行去第 4 格。选射击 → 预判 → 点右侧第 3 格金圈，保留 1 发并锁定。'],
-  ['shoot','3,0','猜中落点','刚才拦截了经过的敌人。现在 P2 要回到右侧第 3 格。同样预判金圈 1 发，看看精准奖励。'],
-  ['shoot','3,0','识破闪避','P2 这次会趴下。再预判金圈 1 发。即使猜中落点，趴下也能躲开。'],
-  ['reload','0,0','恢复资源','最后一发被闪避了。选装弹，留在原地，观察金色弹槽和 AP 的预计变化，再锁定。']
+  ["shoot", "3,0", "从这里经过", "教官会跑过右边第三格。选「射击」→「预判」，点金圈，选 1 发锁定。"],
+  ["shoot", "3,0", "这回停在这里", "教官要折回来，停在刚才那格。再选「射击」→「预判」，点金圈，选 1 发锁定。"],
+  ["shoot", "3,0", "猜对也可能落空", "这次教官不走，但会趴下。照旧选「射击」→「预判」，点金圈，选 1 发锁定。"],
+  ["reload", "0,0", "看懂下方数字", "刚才没打中，弹药也用完了。选「装弹」，看看「弹」旁边的箭头，再原地锁定。"]
  ];
  function drillStart(){
-  home();training='read';token='student';const g=solo=F.create('free','学员',token);
+  home();training='read';token='student';const g=solo=F.create('free','学员',token);g.rules.pace='quick';
   F.apply(g,'coach',{type:'join',name:'教官'});F.apply(g,'coach',{type:'ready',value:true});F.apply(g,token,{type:'start'});
   for(const k in g.base)g.base[k]='plain';
   g.rules.scan=false;
@@ -5716,36 +5905,16 @@ if(typeof document!=='undefined')(()=>{
   F.check(solo,p,o);
   F.apply(solo,'coach',{...c,order:{a:['dash','reload','duck','stone'][i],to:i?'3,0':'4,0',n:1}})
  }
+ const lessonNotes=[["先走一步", "金箭头下的 P1 是你。已选「装弹」，点金圈走一步，再点右下角「锁定」。", "教官是 P2。你们各选一个动作，等双方都按下「锁定」，这一轮才一起开始。现在点金圈只是计划路线，点自己可以取消移动。", "装弹能让你多一发弹药，还允许顺路走一格。看看下方的 AP，它叫行动点，走路要花它。这一步花 1 点，走完又回 1 点，所以数字看起来没变。"], ["第一次射击", "教官在两格内。点「射击」，目标选 P2，弹量留 1，不走动，点「锁定」。", "从自己脚下往外数，相邻是第一格，自己的格子不算。通常你能看到三格远，但直接选人射击只够两格。", "射击里的「锁定」指选中一个人。右下角的「锁定」则是确认你这一轮的安排。教官这次会站着装弹，等结算后看看他掉了多少血。"], ["盾怎么用", "教官要走近一步再射击。点「防御」，不移动，直接锁定。", "防御会先增加 1 点盾，再用盾挡这一轮的子弹。普通情况下，1 点盾能挡 1 点射击伤害。", "即使上轮存了盾，这轮选装弹也不会自动挡弹。留在原地通常还会回 2 点行动点，比走动时多回 1 点。"], ["猜猜对方会做什么", "「趴下」能躲子弹，教官却想用「地刺」专打趴下的人。选「石头」，原地锁定。", "现在你们只隔一格。地刺能让使用者躲开射击，若对方趴下，还能打掉对方 2 点生命。", "选石头能让出地刺的人反过来掉 1 点生命，还能让你回 3 点行动点。它挡不住普通射击，所以不能每轮都靠它。"], ["拉开距离", "点小地图，选最左边的金圈，再点「规划疾行」。回到地图后锁定。", "这一章接着上一章的局面。教官就在身边，留在这里很容易再挨一下。疾行能一轮走最多四格，代价是这一轮不能再装弹或防御。", "点全图能选屏幕外的位置。路线只是计划，途中发现新对手、碰到断崖或行动点不够都会提前停，实际走了多少就付多少。"], ["用脚下的塔", "你站在观星塔上。点「防御」，原地锁定。接下来两轮你会多看见一圈地格。", "刚才你离开了教官的射程。就算右边传来声音，你也只知道大致方向，不能据此认定他在哪一格。", "有些建筑要站在上面选防御才会生效。观星塔能让你看得更远，射程仍然只有两格。刚才弹窗里的「觉醒」是给已有能力选一次升级。"], ["走进树林", "长按金圈看松林说明，电脑上把鼠标移上去即可。点「装弹」，再点金圈并锁定。", "刚才观星塔帮你看到了更远的地方。现在先看看脚下和目的地有什么不同。草地走一步通常花 1 点，从外面进松林要 2 点。", "装弹允许同时走一步。进入松林后，如果这轮没有攻击，松林还能帮你少受 1 点射击伤害。"], ["在林中走", "点「防御」，往右点金圈并锁定。走完后找找教官 P2，记住他的位置。", "同样是走一格，从松林进入另一格相连的松林只花 1 点。你可以在移动时防御，顺便存盾。", "教官也要进树林。下一轮先留意他的编号，再看他停下之后会怎样。"], ["人怎么不见了", "记住右边 P2 在哪一格。选「石头」，留在原地锁定。看看他还在不在。", "松林能把静止的人藏起来，这叫隐蔽。你和教官这一轮都会留在林子里。隔得远时，你们可能互相看不见。", "起作用的是树林和停留。站在普通草地上选石头不会凭空消失。对方靠到相邻格仍能看见你。"], ["猜他停在哪", "灰色 P2? 是上次看到他的位置。选「射击」→「预判」，点灰影，选 2 发再锁定。", "教官的编号变灰，表示那是旧消息。此时不能直接选他，但你可以指定一格，猜他行动后会在那里。这种选格子的方式叫预判。", "这次教官会留在原地开火，失去树林的减伤。实战中他也可能走开，你猜错照样耗弹。第四章会演示同一格为什么能打出三种结果。"], ["先看明白星星", "点上方「侦察」看远一格，再选「装弹」，走到左边的空心星并锁定。", "这次从快速局第 9 回合开始。地图上会出现一颗能给你补给的星，叫移动核心。空心星标出它下一轮会去哪。你现在赶过去，就能提前等它。", "快速局点侦察会立刻花 2 点行动点，向四周多看一格。用完还能再选装弹。到了第五章的长局，你要自己选往哪边看。"], ["站稳再领奖", "脚下的星变实了。选「防御」，别移动，直接锁定，就能领取补给。", "这颗紫色实星是魔能核心。它会补 2 点行动点和 1 发弹药，超过上限的部分存不下来。", "上轮赶来，这轮再防御，两个步骤缺一不可。走过来同时防御不算。结算时这格也不能有其他活着的人，包括队友。"], ["下一轮哪里安全", "点回合旁的预报，看完关闭。选「疾行」，点右边两格外的金圈并锁定。", "地图上能安全停留的范围会变小，也可能移动，这片范围叫安全区。回合结束时还在圈外会掉 2 点生命。", "金色虚线画的是下一轮的边界，蓝十字标出两轮后的中心。先看它往哪走，再决定往哪边移动。"], ["给自己留点余力", "已经进圈了。选「石头」，原地锁定，看看下方 AP 能回多少。", "刚才赶路花了行动点。趴下和石头都能原地回 3 点，上限是 6 点。还差 1 点就满时，只能回 1 点。", "如果担心有人射击，可以换成趴下。这一轮教官只会防御，所以我们用石头，顺便复习它能反弹地刺。"], ["从这里经过", "教官会跑过右边第三格。选「射击」→「预判」，点金圈，选 1 发锁定。", "教官从你右边第二格跑到第四格，中间经过第三格。普通选人射击只够两格，所以这次提前选他必经的第三格。", "只经过、没停下，也能打中，这叫路径拦截。它一般按普通伤害计算。只从这一格出发不算经过。"], ["这回停在这里", "教官要折回来，停在刚才那格。再选「射击」→「预判」，点金圈，选 1 发锁定。", "上一发打中了经过的人。这次教官会正好停在金圈里。你猜中了他最后的位置，游戏把它叫作精准命中。", "默认规则下，集中打一个格子并猜中落点会多造成 1 点伤害。即使一次用了好几发，这份奖励也只加一次。"], ["猜对也可能落空", "这次教官不走，但会趴下。照旧选「射击」→「预判」，点金圈，选 1 发锁定。", "你知道教官会在哪儿，但他也可能猜到你打算做什么。趴下可以躲过射击，预判也一样。", "看看战报里的闪避提示。和第一章联系起来想，如果只隔一格，而且你猜他会趴下，就可以考虑用地刺。"], ["看懂下方数字", "刚才没打中，弹药也用完了。选「装弹」，看看「弹」旁边的箭头，再原地锁定。", "箭头左边是现在的数量，右边是照计划行动后的估计。虚线表示要增加，条纹表示要扣除。", "连续三轮选了同一格，结果分别是经过、停下和趴下。以后不确定为什么没打中，点资源条上方的战报看结果。"], ["问号是谁", "右边的金色问号表示有人，但还看不清是谁。点「侦察」，选「→ 东」。", "现在换成长局了。你是 P1。一般能看清三格内的地形，两格内认出人，贴近到一格才看清对方的资源。", "花 2 点行动点朝右看，最远能看到五格。认出 P2 后还有一次行动，点防御再锁定。侦察只能帮你看清人，不能让你射得更远。"], ["听听远处", "教官往右跑远了。点「侦察」→「屏息」，原地锁定。这一轮你能听得更远。", "屏息就是停下来仔细听，能多听两格。它会用掉这一轮的行动。刚才选方向看远处则可以看完再行动。", "留意下一轮的声音提示。有人能站在原地，朝别处扔一颗小石子，让落地声听起来像脚步。这个动作叫「投石」。所以听到脚步，先别急着追。"], ["脚步是谁的", "教官没走。他往你右边扔了石子，听起来像脚步。点「侦察」→「潜行」，点右边金圈并锁定。", "你刚才听到的是石子落地的声音。这就是「投石」。声音告诉你哪里响了，却不能保证人也在那里。实战中不会有人替你揭晓答案。", "现在你来悄悄走一步。这叫「潜行」，比普通走路多花 1 点行动点，不发出移动声，也不留下脚印。贴得太近仍会被看见。"], ["你也试一次", "这回换你制造脚步声。点「侦察」→「投石」，点右边金圈让石子落在那里，再锁定。", "你留在原处，声音从选中的格子传出。可以选三格内已经探索过的地方。要是对方听得见，他也要猜那边到底有没有人。", "投石和下方的石头是两个动作。投石用来让别处响起来，石头用来反弹地刺。选了一个，这轮就不能再用另一个。"], ["悄悄进树林", "刚才扔的是石子，你还在原处。现在点「侦察」→「潜行」，点右边松林的金圈并锁定。", "这次你真的要走过去了。从外面进入松林花 2 点，再加 1 点潜行费用，总共要有 3 点行动点才能走。", "潜行进松林可以直接藏起来。对手如果朝这边侦察，或者走到你身边，仍有可能发现你。"], ["收拾留下的痕迹", "走路可能留下脚印。现在选下方的「石头」，原地锁定，试试在林中清理痕迹。", "过去的脚印能让人猜出你来过。站在松林或废墟里用石头，能清掉自己脚下和相邻格里自己的旧痕迹。", "刚才你是潜行过来的，没有留下新脚印。即使地图上没有痕迹消失也很正常。记住三件事，问号表示有人，声音只说明哪里响了，脚印说明过去有人来过。"]];
  function why(){
-  let i=state.round-1;
-  const hints=training==='read'?[
-   '锁定只能追踪两格内的目标。预判可以选第三格。对手走过这一格就触发拦截，起点不算。路径拦截造成普通伤害。',
-   '对手若停在指定格，集中射击额外加 1 伤，整次只加一次。打空仍消耗所选弹药。',
-   '预判能猜位置，不能破解闪避。相距一格时，可以试试用地刺克制趴下。对方若改出石头，你会受反伤。',
-   '每格代表一点资源。虚线是将获得的资源，暗色条纹是将消耗的资源。箭头未计入双方交手。'
-  ]:training==='tide'?[
-   '视野通常为 3 格，侦察使本轮多看 1 格。侦察立刻消耗 2 AP，不占用行动，撤回指令也不退 AP。',
-   '空星表示下一轮的位置，实星表示现在的位置。只有单独站在实星上并且原地防御才能领取。队友同格也不行。',
-   '金色虚线是下轮安全区。蓝十字标记两轮后的圆心。圈外回合末掉 2 血，最好提前规划路线。',
-   '石头和趴下都能回 3 AP。石头能反弹地刺，趴下能躲射击。请根据对手上一轮的习惯来选。'
-  ]:[
-   '每人每轮一次指令。可先走再做动作。先选装弹，再点金圈，最后按锁定。点回自己能取消移动。',
-   '看见不代表够得着。普通射击射程两格，敌人走开会落空。此处教官原地装弹，可以放心锁定。',
-   '先加盾，再挡本次射击。已经存有护盾也必须选防御才会抵挡。教官会靠近一格。',
-   '教官猜测你会趴下，所以出地刺。石头反弹地刺并回复 AP。记住射击、趴下、地刺和石头的关系。',
-   '疾行最多走四格。点全图中的远处地块，再点规划疾行。中途看见新敌会停步，按实际花费结算。',
-   '听见声音只知道方向。站在建筑上防御可以激活它。这里的观星塔会使接下来两轮视野增加一格。',
-   '从草地进入松林需要 2 AP。选装弹可边走边补弹。长按地形可以查规则。',
-   '在同一片森林内走一格只需 1 AP。教官也会走进松林，记住他在哪里。',
-   '林中静止可以隐蔽，近身仍能看见。别追着残影跑，它只是对手上次出现的位置。',
-   '教官将原地开火。选射击、预判、灰影地格，再选 2 发。盲猜落空也耗弹。你将在第四章练习拦截。'
-  ];
-  dialog('这一轮为什么这样做？','<p>'+hints[training==='tide'?i-8:i]+'</p>'+b('close','继续操作','fprimary')+b('academy','返回训练目录','fsecondary'))
+  if(!training||state.state!=='fight')return;
+  const item=lessonNotes[state.round-1+({hunt:18,read:14,tide:2}[training]||0)];
+  dialog(item[0],'<p>'+item[2]+'</p><p>'+item[3]+'</p><h3>现在试一试</h3><p>'+item[1]+'</p>'+b('close','回到这一轮','fprimary')+b('guide','查纯文字教程','fsecondary')+b('academy','返回训练目录','fsecondary'))
  }
- function order(g,p){return {volley:method==='spread'?volley.slice():null,sentry:method==='watch',blood:action==='reload'&&blood,a:action,to:dest,id:cellAim?0:target,aim:cellAim?blindCell:null,n:count,cast}}
+ function order(g,p){return {noise:action==='toss'?blindCell:null,volley:method==='spread'?volley.slice():null,sentry:method==='watch',blood:action==='reload'&&blood,a:action,to:dest,id:cellAim?0:target,aim:cellAim?blindCell:null,n:count,cast}}
  function board(){
   const g=state,p=F.at(g,g.me),big=g.mode==='coop',active=g.state==='fight'&&!g.choosing&&!p.dead&&!p.order;
-  if(p.order){method=p.order.sentry?'watch':p.order.volley?'spread':'single';volley=p.order.volley||[];blood=!!p.order.blood;blindCell=p.order.aim||'';cellAim=!!blindCell;action=p.order.a;dest=p.order.to;target=p.order.id;count=p.order.n||1}
+  if(p.order){method=p.order.sentry?'watch':p.order.volley?'spread':'single';volley=p.order.volley||[];blood=!!p.order.blood;blindCell=p.order.noise||p.order.aim||'';cellAim=!!p.order.aim;action=p.order.a;dest=p.order.to;target=p.order.id;count=p.order.n||1}
   const paths=active||p.order?F.routes(g,p,action):{};
   if(!paths[dest])dest=p.pos;
   const aimed=['shoot','spike'].includes(action),foes=aimed?F.targets(g,p,action,dest):[];
@@ -5755,23 +5924,23 @@ if(typeof document!=='undefined')(()=>{
   if(active&&cellAim&&!blindCell)reason='点格';else if(active)try{F.check(g,p,order(g,p))}catch(e){reason=e.message}
   let tile=g.map[focus],visible=g.vis.includes(focus),detail=!tile?'未探索':!visible?'地形记忆 · '+F.terrains[tile][0]:F.terrains[tile][0]+'　'+(tile==='peak'?'不可达':F.entry(g,p,p.pos,focus)+' AP');
   let live=g.units.filter(u=>!u.ai&&!u.dead),locked=live.filter(u=>u.done).length;
-  let goal=big?(g.litCount>=2?'封印解除 · 击败东部领主':'点亮封印塔　'+g.litCount+' / 2'):(g.round>=27?'全域衰竭 · 每回合扣血':g.round<12?'第 12 回合开始缩圈':'安全半径 '+F.safe(g)+' 格 · 圈外 −2');
+  let goal=big?(g.litCount>=2?'封印解除 · 击败东部领主':'点亮封印塔　'+g.litCount+' / 2'):(g.round>=(F.hunt(g)?60:27)?'全域衰竭 · 每回合扣血':g.round<(F.hunt(g)?20:12)?(F.hunt(g)?'第 20 轮开始收束':'第 12 回合开始缩圈'):'安全半径 '+F.safe(g)+' 格 · 圈外 −2');
   const roster=g.units.map(u=>'<div class="funit '+(u.dead?'fdead':'')+'"><i style="color:'+alignColor(u)+'">P'+u.id+'</i><span>'+(g.mode==='team'?(u.side===1?'青 · ':'红 · '):'')+F.clean(u.name)+(u.id===p.id?' · 你':u.ai?' · '+F.styles[u.style]:'')+'</span><small>'+(u.dead?'退场':u.pos&&u.hp==null?'已目击':u.pos?'♥ '+u.hp+'　弹 '+u.ammo+'　盾 '+u.shield:'视野外')+'</small></div>').join('');
-  const cards=Object.entries(F.skills).map(([id,[name,max,txt]])=>{
+  const cards=Object.entries(F.skills).filter(([a])=>!tactics.includes(a)).map(([id,[name,max,txt]])=>{
    const off=!active||F.locked(g,p,id)||id==='heal'&&(p.shield<F.healCost(p)||p.hp===p.max||p.cd)||id==='shoot'&&!p.ammo;
    return b('act:'+id,icon(id)+'<span>'+name+'<small>'+(F.locked(g,p,id)?'教廷禁令':id==='heal'&&p.cd?'冷却 '+p.cd:txt)+'</small></span>',action===id?'sel':'',!!off)
   }).join('');
   const chooseMethod=cellAim&&action==='shoot'&&(g.rules.spread||g.rules.sentry);
   const aim=aimed?'<div class="faim">'+(action==='shoot'&&method==='single'?'<label>弹量 <select id="fshots">'+Array.from({length:F.maxShot(p)},(_,i)=>'<option '+(count===i+1?'selected':'')+'>'+(i+1)+'</option>').join('')+'</select></label>':'')+b('aimMode',cellAim?'预判 ✓':'预判',cellAim?'sel':'')+(cellAim?(chooseMethod?b('method',method==='spread'?'分配':method==='watch'?'警戒':'集中')+(method==='spread'?b('erase','清空'):''):'<small>'+(blindCell?'已指定':'点格')+'</small>'):foes.length?'<label>目标 <select id="ftarget">'+foes.map(x=>'<option value="'+x.id+'" '+(target===x.id?'selected':'')+'>P'+x.id+' '+F.clean(x.name)+'</option>').join('')+'</select></label>':'<small>可预判</small>')+'</div>':'';
-  let status=g.state==='end'&&training?b('home','完成训练','fprimary'):g.choosing?(p.offer?b('choice',p.core==null?'选择机缘':'选择觉醒','fprimary'):b('roster','等待选择 · '+g.units.filter(x=>x.pending).length+' 人','fsecondary')):g.state==='end'?b('replay','复盘')+(g.me===1?b('reset','返回战前大厅','fprimary'):'等待房主重开'):p.dead?'你已退场，等待战局结束':p.order?b('undo','已锁定 · 撤回','fsecondary'):b('lock',(reason?(cellAim?'请选择地格':'选择目标'):'锁定 · '+(method==='watch'?'警戒':F.skills[action][0])+' /'+(method==='watch'?2:paths[dest]?.cost||0)+' AP'),'fprimary',!!reason);
+  let status=g.state==='end'&&training?b('home','完成训练','fprimary'):g.choosing?(p.offer?b('choice',p.core==null?'选择机缘':'选择觉醒','fprimary'):b('roster','等待选择 · '+g.units.filter(x=>x.pending).length+' 人','fsecondary')):g.state==='end'?b('replay','复盘')+(g.me===1?b('reset','返回战前大厅','fprimary'):'等待房主重开'):p.dead?'你已退场，等待战局结束':p.order?b('undo','已锁定 · 撤回','fsecondary'):b('lock',(reason?(action==='sneak'?'请选择邻格':action==='toss'?'指定落点':cellAim?'请选择地格':'选择目标'):'锁定 · '+(method==='watch'?'警戒':F.skills[action][0])+' /'+(method==='watch'?2:paths[dest]?.cost||0)+' AP'),'fprimary',!!reason);
   hideTip();const oldScroll=root.scrollTop;
   const here=g.map[p.pos];
   const terrainHint=here==='mirror'?'镜海 · '+(g.round%5===0?'本轮弹盾互换':'再过 '+(5-g.round%5)+' 轮弹盾互换'):here==='fire'?'熔毁 · 热量 '+p.heat+' / 4':here==='sun'?'圣堂 · '+(g.round%4?'再过 '+(4-g.round%4)+' 轮洗礼':'本轮洗礼'):here==='void'?'教廷 · 指令不可连用':'';
-  if(training)goal=g.state==='end'?'训练完成':training==='read'?drill[g.round-1][2]:training==='tide'?tideSteps[g.round-9][2]+' · 预报':(g.round<5?'基础 · ':'进阶 · ')+course[g.round-1][2];
-  if(terrainHint&&!training&&!big&&g.round<27&&F.dist(p.pos,g.z.c)<=F.safe(g))goal=terrainHint;
-  field.innerHTML='<div class="fgame '+(g.sky>0?'tDay':g.sky<0?'tNight':'')+'"><header><div class="fgroup">'+tool('exit','back','退出战局')+'<strong>'+(training?'新手训练':g.field?F.fields[g.field][0]:modes[g.mode])+'</strong>'+(training?b('academy','目录'):roomInfo())+'</div><div class="fgroup">'+tool('roster','users','参战者')+tool('log','log','战报')+tool('guide','book','战术手册')+tool('config','settings','战场设置')+'</div></header>'+
-    '<div class="fplay"><section class="fmap"><div class="frow fbrief"><b>第 '+g.round+' 回合</b>'+b('tides',(!training&&eventName(g)||goal)+' 〉','tBrief')+(g.rules.scan&&active?b('scan',p.scan?'侦察中':p.scanAt>g.round?'冷却 '+(p.scanAt-g.round):'侦察 2AP','tScan',p.ap<2||p.scanAt>g.round):'')+'</div>'+
-    '<div class="fviewport">'+tileMap(g,p,false,paths)+'<div class="fSense">'+(p.hidden&&!p.reveal?'林中隐蔽 ':p.veil?'隐匿 ':p.evade?'脱离接触 ':'')+(p.signals||[]).slice(0,3).map(x=>'<i>'+['→','↘','↙','←','↖','↗'][x.dir]+' '+F.dirs[x.dir]+' · '+x.type+'</i>').join('')+'</div><div class="fzoom">'+tool('atlas','map','战场全图')+tool('zin','plus','放大')+tool('zout','minus','缩小')+tool('center','focus','定位自己')+'</div></div>'+
+  if(training)goal=g.state==='end'?'训练完成':training==='hunt'?hunterCourse[g.round-1][2]:training==='read'?drill[g.round-1][2]:training==='tide'?tideSteps[g.round-9][2]+' · 预报':(g.round<5?'基础 · ':'进阶 · ')+course[g.round-1][2];
+  if(terrainHint&&!training&&!big&&g.round<(F.hunt(g)?60:27)&&F.dist(p.pos,g.z.c)<=F.safe(g))goal=terrainHint;
+  field.innerHTML='<div class="fgame '+(g.weather==='rain'?'hRain ':g.weather==='storm'?'hStorm ':'')+(g.sky>0?'tDay':g.sky<0?'tNight':'')+'"><header><div class="fgroup">'+tool('exit','back','退出战局')+'<strong>'+(training?'新手训练':g.field?F.fields[g.field][0]:modes[g.mode])+'</strong>'+(training?b('academy','目录'):roomInfo())+'</div><div class="fgroup">'+tool('roster','users','参战者')+tool('log','log','战报')+tool('guide','book','纯文字教程')+tool('config','settings','战场设置')+'</div></header>'+
+    '<div class="fplay"><section class="fmap"><div class="frow fbrief"><b>第 '+g.round+' 回合</b>'+b(training&&g.state==='fight'&&training!=='tide'?'why':'tides',(!training&&eventName(g)||goal)+' 〉','tBrief')+(F.hunt(g)&&active?b('intel',p.beam!=null?'已侦察':'侦察','tScan'):g.rules.scan&&active?b('scan',p.scan?'侦察中':p.scanAt>g.round?'冷却 '+(p.scanAt-g.round):'侦察 2AP','tScan',p.ap<2||p.scanAt>g.round):'')+'</div>'+
+    '<div class="fviewport">'+tileMap(g,p,false,paths)+'<div class="fSense">'+(march?b('halt','行军中 · 停止','hStop'):'')+(g.shadows?.length?'<i>◇ 未辨认人影 ×'+g.shadows.length+'</i>':'')+(p.silent?'潜行中 ':p.focused?'已屏息 ':'')+(p.hidden&&!p.reveal?'林中隐蔽 ':p.veil?'隐匿 ':p.evade?'脱离接触 ':'')+(p.signals||[]).slice(0,3).map(x=>'<i>'+['→','↘','↙','←','↖','↗'][x.dir]+' '+F.dirs[x.dir]+' · '+x.type+'</i>').join('')+'</div><div class="fzoom">'+tool('atlas','map','战场全图')+tool('zin','plus','放大')+tool('zout','minus','缩小')+tool('center','focus','定位自己')+'</div></div>'+
     (training?lessonTip(g,p).replace('<b>', '<b data-f="why">？ ').replace('class="ftip"','class="ftip" data-f="why" role="button" tabindex="0"'):'<div class="finspect"><strong>'+detail+'</strong><small>'+(visible?F.terrains[tile][3]:'进入视野后可查看详情')+'</small></div>')+'</section>'+
     '<aside><div class="frow"><strong>战场概览</strong><small>已探索 '+p.seen.length+' / '+(1+3*g.radius*(g.radius+1))+'</small></div>'+tileMap(g,p,true,paths)+'<div class="frow"><b>参战者</b>'+ (g.me===1&&code?b('manage','管理'): '<small>锁定 '+locked+'/'+live.length+'</small>')+'</div>'+roster+'<div class="frecent">'+(p.news[0]||'点击亮边格规划路线')+'</div></aside></div>'+
     '<section class="fdock"><div class="fintel">'+b('log',active?feedback(g,p):p.news[0]||'查看战报')+(p.core!=null?b('profile:'+p.id,'◆ '+giftName(p)+(p.branches.length?' +'+p.branches.length:''),'fcore'):'')+'</div><div class="fstats">'+meters(g,p,paths[dest],active)+(p.charged?'<small>强化 '+p.charged+'</small>':p.heat?'<small>热 '+p.heat+'</small>':'')+enhancement(p)+'</div>'+
@@ -5779,23 +5948,25 @@ if(typeof document!=='undefined')(()=>{
   setCam();lessonCue(g,p);root.scrollTop=oldScroll
  }
  function cell(k,mini){
-  const p=F.at(state,state.me);focus=k;
+  const p=F.at(state,state.me);if(march)halt();focus=k;
   if(mini){
    if(!pop.open||!$('fPin')){atlas();return}
    if(cellAim&&!p.order&&!state.choosing&&state.state==='fight'&&p.seen.includes(k)&&F.dist(dest,k)<=F.aimRange(state,action)){pop.close();aimCell(k);return}
-   if(training&&state.round===5&&k!=='-4,0'){$('fPin').textContent='还差一点，目标在最左端的金色虚线圈里。';return}
+   if(training===true&&state.round===5&&k!=='-4,0'){$('fPin').textContent='还差一点，目标在最左端的金色虚线圈里。';return}
    pin=k;const path=F.routes(state,p,'dash')[k];
    $('fPin').innerHTML=inspect(k)+(path&&!p.order&&!p.dead&&!state.choosing&&state.state==='fight'&&k!==p.pos?b('goPin','规划疾行 · '+(path.unknown?'预计 ':'')+path.cost+' AP','fprimary'):'');
-   if(training&&state.round===5){
+   if(!training&&F.hunt(state)&&state.state==='fight'&&!p.dead&&!p.order&&!state.choosing&&k!==p.pos)$('fPin').insertAdjacentHTML('beforeend',b('march','自动行军 · 遇敌情停步','fsecondary'));
+   if(training===true&&state.round===5){
     const go=$('fPin').querySelector('button');
     if(go){go.classList.add('fCue');go.scrollIntoView({block:'nearest'})}
    }
    board();return
   }
   if(!state.choosing&&!p.order&&!p.dead&&state.state==='fight'){
-   if(training&&state.round===5){atlas();return}
+   if(training===true&&state.round===5){atlas();return}
    const t=F.targets(state,p,action,dest).find(u=>u.pos===k);
    if(training===true&&state.round===10&&action==='shoot'&&!cellAim){toast('先点预判，再点灰色残影。');return}
+   if(action==='toss'){if(k!==p.pos&&F.dist(k,p.pos)<=3)blindCell=k;else toast('点三格内其他地块');board();return}
    if(cellAim){aimCell(k);return}
    else if(t&&['shoot','spike'].includes(action))target=t.id;
    else if(F.routes(state,p,action)[k])dest=k;
@@ -5842,7 +6013,14 @@ if(typeof document!=='undefined')(()=>{
   if(e.target.id==='ftarget'){target=+e.target.value;board()}
  });
  function command(cmd){
+  if(march&&cmd!=='halt')halt();
   const [id,arg]=cmd.split(':'),u=state&&F.at(state,state.me);
+  if(id==='intel')intel();
+  if(id==='hunter')hunterLesson();
+  if(id==='beam'){pop.close();send({type:'scan',dir:+arg})}
+  if(id==='art'){pop.close();clearAim();action=arg;dest=focus=u.pos;target=0;cast=blood=false;board()}
+  if(id==='march'){pop.close();march=pin;autoMarch()}
+  if(id==='halt'){halt();board()}
   if(id==='academy')academy();
   if(id==='tideLesson')tideLesson();
   if(id==='rules')ruleDialog();
@@ -5866,7 +6044,7 @@ if(typeof document!=='undefined')(()=>{
   if(id==='why')why();
   if(id==='atlas')atlas();
   if(id==='unpin'){pin='';pop.close();board()}
-  if(id==='goPin'){if(training&&state.round!==5){pop.close();toast('按训练提示行动，第 5 回合学习疾行。');return}clearAim();action='dash';cast=cellAim=false;blindCell='';dest=focus=pin;if(training)pin='';pop.close();board()}
+  if(id==='goPin'){if(training===true&&state.round!==5){pop.close();toast('按训练提示行动，第 5 回合学习疾行。');return}clearAim();action='dash';cast=cellAim=false;blindCell='';dest=focus=pin;if(training)pin='';pop.close();board()}
   if(id==='lesson')lesson();
   if(id==='advanced')lesson(true);
   if(id==='config')config();
@@ -5882,7 +6060,7 @@ if(typeof document!=='undefined')(()=>{
   if(id==='pick'||id==='relearn'){pop.close();send({type:id,pick:+arg,level:u.core==null?-1:u.branches.length})}
   if(id==='close')pop.close();
   if(id==='home')home();
-  if(id==='guide')guide();
+  if(id==='guide')guide();if(id==='learnAll'||id==='learnFold')pop.querySelectorAll('#learnBody details:not([hidden])').forEach(d=>d.open=id==='learnAll');
   if(id==='full')document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
   if(id==='sound'){sfx=!sfx;save('sound',sfx);root.querySelectorAll('[data-f=sound]').forEach(x=>x.innerHTML=icon(sfx?'sound':'mute'));if(pop.open)config();else toast(sfx?'音效已开启':'音效已关闭')}
   if(id==='solo'||id==='online'){multiplayer=id==='online';setup()}
