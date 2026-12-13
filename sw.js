@@ -5,17 +5,20 @@
  * - Strict version isolation: fetches are served ONLY from this SW's own CACHE_NAME to prevent HTML/CSS/JS version mixing
  */
 
-const APP_VERSION = '6.3.1';
+const APP_VERSION = '6.3.2';
 const CACHE_PREFIX = 'pulse-strike-v';
 const CACHE_NAME = CACHE_PREFIX + APP_VERSION;
 
 // Keep ?v= query strings strictly in sync with index.html
-const PRECACHE_PATHS = [
+const CORE_PATHS = [
   './',
   './index.html',
   './style.css?v=' + APP_VERSION,
   './script.js?v=' + APP_VERSION,
-  './pwa.js?v=' + APP_VERSION,
+  './pwa.js?v=' + APP_VERSION
+];
+
+const STATIC_PATHS = [
   './manifest.webmanifest',
   './assets/world-bg.webp',
   './assets/icons/icon.svg',
@@ -28,6 +31,8 @@ const PRECACHE_PATHS = [
   './vendor/firebase/firebase-app-compat.js',
   './vendor/firebase/firebase-database-compat.js'
 ];
+
+const PRECACHE_PATHS = CORE_PATHS.concat(STATIC_PATHS);
 
 function resolveInScope(relPath) {
   return new URL(relPath, self.registration.scope).href;
@@ -50,6 +55,42 @@ async function broadcastProgress(loaded, total, status) {
   }
 }
 
+async function fetchWithRetry(url, retries = 3, timeoutMs = 12000) {
+  let lastErr;
+  for (let attempt = 0; attempt < retries; attempt++) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const req = new Request(url, { cache: 'reload', credentials: 'same-origin' });
+      const res = await fetch(req, ctrl ? { signal: ctrl.signal } : undefined);
+      if (timer) clearTimeout(timer);
+      if (res && res.ok && (res.type === 'basic' || res.type === 'default')) {
+        return res;
+      }
+      lastErr = new Error('HTTP ' + (res ? res.status : 'network'));
+    } catch (err) {
+      if (timer) clearTimeout(timer);
+      lastErr = err;
+    }
+    if (attempt < retries - 1) {
+      await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+    }
+  }
+  throw lastErr || new Error('Fetch failed');
+}
+
+async function findInExistingCaches(url, oldCaches) {
+  for (const cache of oldCaches) {
+    try {
+      const hit = await cache.match(url);
+      if (hit && hit.ok) return hit.clone();
+    } catch {
+      // Ignore individual cache read issues
+    }
+  }
+  return null;
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const total = PRECACHE_PATHS.length;
@@ -59,19 +100,30 @@ self.addEventListener('install', (event) => {
     await broadcastProgress(0, total, 'downloading');
 
     try {
-      // Fetch every asset fresh from network (bypassing HTTP cache) before committing to the new versioned cache.
-      // If any single request fails or returns non-OK, throw so install aborts and old cache remains intact.
-      await Promise.all(PRECACHE_PATHS.map(async (relPath) => {
-        const url = resolveInScope(relPath);
-        const req = new Request(url, { cache: 'reload', credentials: 'same-origin' });
-        const res = await fetch(req);
-        if (!res || !res.ok || (res.type !== 'basic' && res.type !== 'default')) {
-          throw new Error('Precache failed for ' + relPath + ' (status ' + (res ? res.status : 'network') + ')');
+      // Reuse immutable static assets from previous versioned caches so mobile updates only download the 5 core files
+      const existingKeys = (await caches.keys()).filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME);
+      const oldCaches = await Promise.all(existingKeys.map((k) => caches.open(k)));
+
+      const queue = CORE_PATHS.map((p) => ({ relPath: p, reuse: false }))
+        .concat(STATIC_PATHS.map((p) => ({ relPath: p, reuse: true })));
+      let cursor = 0;
+
+      // Limit concurrency to 2 to avoid mobile TLS/packet drops on direct GitHub Pages connections
+      async function worker() {
+        while (cursor < queue.length) {
+          const item = queue[cursor++];
+          const url = resolveInScope(item.relPath);
+          let res = item.reuse ? await findInExistingCaches(url, oldCaches) : null;
+          if (!res) {
+            res = await fetchWithRetry(url, 3, 12000);
+          }
+          fetchedEntries.push([url, res]);
+          loaded += 1;
+          await broadcastProgress(loaded, total, 'downloading');
         }
-        fetchedEntries.push([url, res]);
-        loaded += 1;
-        await broadcastProgress(loaded, total, 'downloading');
-      }));
+      }
+
+      await Promise.all([worker(), worker()]);
 
       // Open isolated version cache and write all validated entries atomically
       const cache = await caches.open(CACHE_NAME);

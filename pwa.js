@@ -4,7 +4,7 @@
 (function (rootScope) {
   'use strict';
 
-  const APP_VERSION = (typeof window !== 'undefined' && window.__PS_APP_VERSION__) || '6.3.1';
+  const APP_VERSION = (typeof window !== 'undefined' && window.__PS_APP_VERSION__) || '6.3.2';
   const SAVE_SCHEMA = 1;
   const MAX_IMPORT_BYTES = 512 * 1024;
   const CHECK_INTERVAL_MS = 5 * 60 * 1000;
@@ -183,6 +183,7 @@
   let swReg = null;
   let waitingWorker = null;
   let pendingUpdateInfo = null;
+  let remoteNewVersion = null;
   let updateDismissed = false;
   let reloadingForUpdate = false;
   let deferredInstallPrompt = null;
@@ -190,6 +191,10 @@
   let cacheReady = false;
   let offlineBannerWasShown = false;
   let pendingImportResult = null;
+  let updateStatusText = '';
+  let updateStatusKind = '';
+  let isCheckingUpdate = false;
+  let isForceUpdating = false;
 
   const isLanMode = document.documentElement.dataset.frontLan === '1';
   const isStandalone = () =>
@@ -339,11 +344,54 @@
     }
   }
 
+  function isNewerVersion(remoteVer, localVer) {
+    if (!remoteVer || typeof remoteVer !== 'string') return false;
+    if (remoteVer === localVer) return false;
+    const a = remoteVer.split('.').map((n) => parseInt(n, 10));
+    const b = String(localVer || '').split('.').map((n) => parseInt(n, 10));
+    if (a.some(Number.isNaN) || b.some(Number.isNaN)) return remoteVer !== localVer;
+    const len = Math.max(a.length, b.length);
+    for (let i = 0; i < len; i++) {
+      const av = a[i] || 0;
+      const bv = b[i] || 0;
+      if (av !== bv) return av > bv;
+    }
+    return false;
+  }
+
+  function isManagerOpen() {
+    const dlg = document.getElementById('ps-pwa-modal');
+    return !!(dlg && dlg.open);
+  }
+
+  function refreshManagerIfOpen() {
+    if (!isManagerOpen()) return;
+    const prevTa = document.getElementById('ps-import-text');
+    const draftText = prevTa ? prevTa.value : '';
+    renderManagerModal();
+    if (draftText) {
+      const nextTa = document.getElementById('ps-import-text');
+      if (nextTa) nextTa.value = draftText;
+    }
+  }
+
+  function setUpdateStatus(text, kind) {
+    updateStatusText = text || '';
+    updateStatusKind = kind || '';
+    const el = document.getElementById('ps-update-status');
+    if (el) {
+      el.textContent = updateStatusText;
+      el.className = 'ps-update-status' + (updateStatusKind ? ' is-' + updateStatusKind : '');
+      el.hidden = !updateStatusText;
+    }
+  }
+
   function syncToolbarBadge() {
+    const hasNotice = !!(waitingWorker || remoteNewVersion);
     const btns = document.querySelectorAll('[data-f="pwa"]');
     btns.forEach((btn) => {
-      btn.classList.toggle('ps-has-update', !!waitingWorker);
-      btn.title = waitingWorker ? '发现新版本 · 点击查看更新与离线管理' : '离线、安装与存档管理';
+      btn.classList.toggle('ps-has-update', hasNotice);
+      btn.title = hasNotice ? '发现新版本 · 点击查看更新与离线管理' : '离线、安装与存档管理';
     });
   }
 
@@ -404,31 +452,48 @@
   }
 
   // ==================== Service Worker Lifecycle ====================
-  async function fetchRemoteVersionMeta() {
-    if (!navigator.onLine) return null;
+  async function fetchRemoteVersionMeta(timeoutMs = 9000) {
+    if (!navigator.onLine) return { meta: null, error: 'offline' };
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
     try {
-      const res = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
-      if (!res.ok) return null;
+      const res = await fetch('./version.json?t=' + Date.now(), {
+        cache: 'no-store',
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      if (timer) clearTimeout(timer);
+      if (!res.ok) return { meta: null, error: 'http_' + res.status };
       const meta = await res.json();
       if (meta && typeof meta.version === 'string') {
         pendingUpdateInfo = meta;
-        return meta;
+        if (isNewerVersion(meta.version, APP_VERSION)) {
+          remoteNewVersion = meta;
+        } else {
+          remoteNewVersion = null;
+        }
+        syncToolbarBadge();
+        return { meta, error: null };
       }
-    } catch {
-      // Ignore offline/network failures
+      return { meta: null, error: 'invalid_json' };
+    } catch (err) {
+      if (timer) clearTimeout(timer);
+      return { meta: null, error: err && err.name === 'AbortError' ? 'timeout' : 'network' };
     }
-    return null;
   }
 
   function trackInstallingWorker(worker) {
-    if (!worker) return;
+    if (!worker || worker._psTracked) return;
+    worker._psTracked = true;
     worker.addEventListener('statechange', () => {
       if (worker.state === 'installed') {
         if (navigator.serviceWorker.controller) {
           // Existing controller means this is a background update — new cache is 100% downloaded & ready
           waitingWorker = worker;
+          updateDismissed = false;
+          setUpdateStatus('新版本已下载完成，点击下方按钮即可立即切换。', 'ok');
           fetchRemoteVersionMeta().finally(() => {
             renderUpdateBanner();
+            refreshManagerIfOpen();
             if (isInActiveBattle()) {
               showCachePill('新版本已下载完成，本局结束后可更新', null, true, false);
             }
@@ -437,42 +502,132 @@
           // First-time install completed
           cacheReady = true;
           showCachePill('离线资源已就绪，断网也可游玩', 100, true, false);
+          refreshManagerIfOpen();
         }
+      } else if (worker.state === 'redundant' && navigator.serviceWorker.controller && !waitingWorker) {
+        setUpdateStatus('新版本下载中断（直连超时或丢包），已安全保留旧版，可重试或使用强制更新。', 'err');
+        refreshManagerIfOpen();
       }
     });
   }
 
-  async function checkForUpdates(manual) {
-    if (!swReg) {
-      if (manual) showCachePill(isLanMode ? '局域网 HTTP 模式下无需检查在线更新' : '当前环境不支持后台离线更新', null, false, true);
+  async function forceClearAndReload() {
+    if (isForceUpdating) return;
+    if (isInActiveBattle()) {
+      setUpdateStatus('当前处于对局中，为避免进度丢失已锁定刷新。请返回标题页后再试。', 'warn');
+      showCachePill('当前正在对局中，请返回标题页后再更新', null, false, true);
       return;
     }
     if (!navigator.onLine) {
-      if (manual) showCachePill('当前处于离线状态，联网后可检查更新', null, false, true);
+      setUpdateStatus('当前处于离线状态，无法拉取新版本，已保留现有离线缓存。', 'err');
+      return;
+    }
+
+    isForceUpdating = true;
+    setUpdateStatus('正在检测网络连通性（不会清除本地存档）…', 'info');
+    refreshManagerIfOpen();
+
+    // Verify server reachability BEFORE wiping caches so offline/blocked users never lose their working local cache
+    const probe = await fetchRemoteVersionMeta(10000);
+    if (!probe.meta) {
+      isForceUpdating = false;
+      setUpdateStatus('无法连接到服务器（手机无加速器直连 GitHub 可能超时），已安全保留现有离线缓存。', 'err');
+      refreshManagerIfOpen();
+      return;
+    }
+
+    try {
+      setUpdateStatus('已连上服务器（v' + probe.meta.version + '），正在清理旧缓存并重载…', 'ok');
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister().catch(() => {})));
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(
+          keys
+            .filter((k) => k.startsWith('pulse-strike-v'))
+            .map((k) => caches.delete(k).catch(() => {}))
+        );
+      }
+      // Prime fresh index.html into HTTP cache before reloading so browser doesn't serve stale HTML
+      await fetch('./index.html', { cache: 'reload', credentials: 'same-origin' }).catch(() => {});
+      reloadingForUpdate = true;
+      window.location.reload();
+    } catch {
+      isForceUpdating = false;
+      setUpdateStatus('清理旧缓存失败，请稍后重试。', 'err');
+      refreshManagerIfOpen();
+    }
+  }
+
+  async function checkForUpdates(manual) {
+    if (!swReg) {
+      const msg = isLanMode ? '局域网 HTTP 模式下无需检查在线更新' : '当前环境不支持后台离线更新';
+      if (manual) {
+        setUpdateStatus(msg, 'warn');
+        if (!isManagerOpen()) showCachePill(msg, null, false, true);
+      }
+      return;
+    }
+    if (!navigator.onLine) {
+      const msg = '当前处于离线状态，联网后可检查更新';
+      if (manual) {
+        setUpdateStatus(msg, 'warn');
+        if (!isManagerOpen()) showCachePill(msg, null, false, true);
+      }
       return;
     }
     const now = Date.now();
     if (!manual && now - lastUpdateCheck < CHECK_INTERVAL_MS) return;
+    if (isCheckingUpdate) return;
     lastUpdateCheck = now;
+    isCheckingUpdate = true;
 
     try {
-      if (manual) showCachePill('正在后台检查新版本…', null, false, false);
-      await swReg.update();
-      await fetchRemoteVersionMeta();
+      if (manual) {
+        setUpdateStatus('正在连接服务器检查新版本…', 'info');
+        if (!isManagerOpen()) showCachePill('正在后台检查新版本…', null, false, false);
+        refreshManagerIfOpen();
+      }
+
+      const [metaRes, swUpdateRes] = await Promise.all([
+        fetchRemoteVersionMeta(9000),
+        swReg.update().then(() => ({ ok: true })).catch((err) => ({ ok: false, err }))
+      ]);
 
       if (swReg.waiting) {
         waitingWorker = swReg.waiting;
         updateDismissed = false;
         renderUpdateBanner();
-        if (manual) showCachePill('新版本已下载就绪，可点击立即更新', null, true, false);
+        const verTag = (metaRes.meta && metaRes.meta.version) ? ' v' + metaRes.meta.version : '';
+        setUpdateStatus('新版本' + verTag + ' 已下载就绪，点击下方按钮立即切换。', 'ok');
+        if (manual && !isManagerOpen()) showCachePill('新版本已下载就绪，可点击立即更新', null, true, false);
       } else if (swReg.installing) {
         trackInstallingWorker(swReg.installing);
-        if (manual) showCachePill('检测到新版本，正在后台静默下载…', null, false, false);
+        setUpdateStatus('检测到新版本，正在后台下载核心文件…', 'info');
+        if (manual && !isManagerOpen()) showCachePill('检测到新版本，正在后台静默下载…', null, false, false);
+      } else if (metaRes.meta && isNewerVersion(metaRes.meta.version, APP_VERSION)) {
+        remoteNewVersion = metaRes.meta;
+        syncToolbarBadge();
+        const msg = '发现远端新版本 v' + metaRes.meta.version + '，但浏览器缓存尚未同步，可点击下方「强制清理旧缓存并更新」（不丢存档）。';
+        setUpdateStatus(msg, 'warn');
+        if (manual && !isManagerOpen()) showCachePill('发现远端新版本 v' + metaRes.meta.version + '，请打开管理面板更新', null, false, true);
+      } else if (metaRes.error || !swUpdateRes.ok) {
+        const msg = '连接更新服务器超时或失败（手机无加速器直连 GitHub 可能受限），已保留当前版本。';
+        if (manual) {
+          setUpdateStatus(msg, 'err');
+          if (!isManagerOpen()) showCachePill('连接更新服务器超时，已继续使用当前版本', null, false, true);
+        }
       } else if (manual) {
-        showCachePill('当前已是最新版本 v' + APP_VERSION, null, true, false);
+        remoteNewVersion = null;
+        syncToolbarBadge();
+        setUpdateStatus('当前已是最新版本 v' + APP_VERSION, 'ok');
+        if (!isManagerOpen()) showCachePill('当前已是最新版本 v' + APP_VERSION, null, true, false);
       }
-    } catch {
-      if (manual) showCachePill('检查更新失败，已继续使用当前本地版本', null, false, true);
+    } finally {
+      isCheckingUpdate = false;
+      refreshManagerIfOpen();
     }
   }
 
@@ -489,14 +644,23 @@
       if (msg.status === 'downloading') {
         if (!isUpdate) {
           showCachePill('正在缓存离线资源', pct, false, false);
+        } else {
+          setUpdateStatus('正在后台下载新版本资源（' + msg.loaded + '/' + msg.total + '）…', 'info');
         }
       } else if (msg.status === 'ready') {
         cacheReady = true;
         if (!isUpdate) {
           showCachePill('已支持完全离线运行', 100, true, false);
+        } else {
+          setUpdateStatus('新版本资源已下载完成，准备切换…', 'ok');
         }
       } else if (msg.status === 'failed') {
-        showCachePill(isUpdate ? '新版本下载中断，已安全保留旧版' : '离线缓存未完成，联网刷新将自动重试', null, false, true);
+        if (isUpdate) {
+          setUpdateStatus('新版本下载中断（直连超时），已安全保留旧版，可重试或使用强制更新。', 'err');
+        }
+        if (!isManagerOpen()) {
+          showCachePill(isUpdate ? '新版本下载中断，已安全保留旧版' : '离线缓存未完成，联网刷新将自动重试', null, false, true);
+        }
       }
     });
 
@@ -608,6 +772,12 @@
           ? '<div class="ps-guide-box"><strong>iPhone / iPad 安装步骤（Safari）</strong><ol><li>点击浏览器底部的「分享」按钮（方框带向上箭头）</li><li>向下滑动并点击「添加到主屏幕」</li><li>点击右上角「添加」，即可从桌面独立窗口启动</li></ol></div>'
           : '<div class="ps-guide-box"><strong>桌面 / 手机安装指引</strong><p>点击浏览器地址栏右侧的安装图标，或在浏览器右上角菜单中选择「安装焦土战线 / 添加到主屏幕」即可独立窗口运行。</p></div>';
 
+    const statusLine = '<div id="ps-update-status" class="ps-update-status' +
+      (updateStatusKind ? ' is-' + updateStatusKind : '') + '"' +
+      (updateStatusText ? '' : ' hidden') + '>' +
+      escapeHtml(updateStatusText) +
+      '</div>';
+
     const updateBlock = waitingWorker
       ? '<div class="ps-update-box"><strong>发现新版本' +
         (pendingUpdateInfo?.version ? ' v' + escapeHtml(pendingUpdateInfo.version) : '') +
@@ -616,8 +786,23 @@
         (inBattle
           ? '<p class="ps-warn-text">当前处于对局中，为避免进度丢失已锁定刷新。请返回标题页后再点击更新。</p>'
           : '<button type="button" class="ps-btn-gold ps-full" data-pwa="apply-update">立即切换到新版本</button>') +
-        '</div>'
-      : '<button type="button" class="ps-btn-sec ps-full" data-pwa="check-update">后台检查新版本</button>';
+        '</div>' + statusLine
+      : remoteNewVersion
+        ? '<div class="ps-update-box"><strong>检测到远端新版本 v' +
+          escapeHtml(remoteNewVersion.version) +
+          '</strong>' +
+          (remoteNewVersion.notes ? '<p>' + escapeHtml(remoteNewVersion.notes) + '</p>' : '') +
+          (inBattle
+            ? '<p class="ps-warn-text">当前处于对局中，请返回标题页后再执行更新。</p>'
+            : '<div class="ps-row">' +
+              '<button type="button" class="ps-btn-sec" data-pwa="check-update"' + (isCheckingUpdate ? ' disabled' : '') + '>' + (isCheckingUpdate ? '检查中…' : '重试后台下载') + '</button>' +
+              '<button type="button" class="ps-btn-gold" data-pwa="force-update"' + (isForceUpdating ? ' disabled' : '') + '>' + (isForceUpdating ? '清理中…' : '强制清理旧缓存并更新') + '</button>' +
+              '</div>') +
+          '</div>' + statusLine
+        : '<div class="ps-row">' +
+          '<button type="button" class="ps-btn-sec" data-pwa="check-update"' + (isCheckingUpdate ? ' disabled' : '') + '>' + (isCheckingUpdate ? '检查中…' : '后台检查新版本') + '</button>' +
+          '<button type="button" class="ps-btn-ghost" data-pwa="force-update"' + (isForceUpdating || inBattle ? ' disabled' : '') + '>清理缓存强刷（保留存档）</button>' +
+          '</div>' + statusLine;
 
     const importPreviewHtml = pendingImportResult
       ? '<div class="ps-import-preview">' +
@@ -764,6 +949,8 @@
       renderUpdateBanner();
     } else if (act === 'check-update') {
       checkForUpdates(true);
+    } else if (act === 'force-update') {
+      forceClearAndReload();
     } else if (act === 'install-now') {
       triggerInstall();
     } else if (act === 'export-file') {
