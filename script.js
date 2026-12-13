@@ -171,6 +171,22 @@ let currentUser = { uid: "", username: "", title: "初阶特工", avatar: "", si
 
 function originalLogin() {
   const msg = document.getElementById('auth-msg');
+  // 6.7：优先使用 account.js 的共享账号（REST 登录态，与焦土战线新界面同一账号）
+  if (window.PSAccount) {
+    PSAccount.whenReady().then(function () {
+      if (PSAccount.isLoggedIn()) {
+        if (!backendAvailable) {
+          if (msg) msg.innerText = '在线服务暂不可用，你仍可使用“游客离线测试”进入游戏。';
+          return;
+        }
+        applyAccountToLegacy(PSAccount.profile());
+        enterAfterCommunityCheck();
+      } else if (!backendAvailable && msg) {
+        msg.innerText = '在线服务暂不可用，你仍可使用“游客离线测试”进入游戏。';
+      }
+    });
+    return;
+  }
   if (!backendAvailable) {
     if (msg) msg.innerText = '在线服务暂不可用，你仍可使用“游客离线测试”进入游戏。';
     return;
@@ -250,6 +266,7 @@ function selectCommunity(community) {
 
   db.ref('users/' + currentUser.uid + '/community').set(community).then(function() {
     currentUser.community = community;
+    if (window.PSAccount) PSAccount.refresh();
     document.getElementById('community-overlay').style.display = 'none';
     setupPresence();
     showHub();
@@ -288,7 +305,55 @@ function updateMyPresence(status, roomId, round) {
    db.ref('users/' + currentUser.uid + '/roomRound').set(round || 0);
 }
 
+// ==================== 6.7 共享账号入口（复用 account.js） ====================
+function applyAccountToLegacy(p) {
+  if (!p) return false;
+  isGuestMode = false;
+  currentUser = Object.assign({}, p);
+  delete currentUser.password;
+  if (!currentUser.stats) currentUser.stats = { total: 0, wins: 0 };
+  if (!currentUser.factions) currentUser.factions = { angel: {total:0, wins:0, history:{}}, demon: {total:0, wins:0, history:{}}, heretic: {total:0, wins:0, history:{}} };
+  if (!currentUser.friends) currentUser.friends = {};
+  if (!currentUser.title) currentUser.title = "初阶特工";
+  if (!currentUser.nickname) currentUser.nickname = currentUser.username || "特工";
+  if (!currentUser.avatar) currentUser.avatar = window.PSAccount ? PSAccount.DEFAULT_AVATAR : "";
+  return true;
+}
+
+function registerWithAccount() {
+  const user = document.getElementById('auth-username').value.trim();
+  const pass = document.getElementById('auth-password').value.trim();
+  const msg = document.getElementById('auth-msg');
+  if (user.length < 2 || pass.length < 3) { msg.innerText = "账号至少2位，密码至少3位。"; return; }
+  if (!backendAvailable) { msg.innerText = '在线服务暂不可用，你仍可使用“游客离线测试”进入游戏。'; return; }
+  msg.innerText = '正在注册…';
+  PSAccount.register({ username: user, password: pass, confirm: pass }).then(function (p) {
+    applyAccountToLegacy(p);
+    msg.innerText = '';
+    enterAfterCommunityCheck();
+  }).catch(function (err) {
+    msg.innerText = (err && err.message) || '注册失败，请重试。';
+  });
+}
+
+function loginWithAccount() {
+  const user = document.getElementById('auth-username').value.trim();
+  const pass = document.getElementById('auth-password').value.trim();
+  const msg = document.getElementById('auth-msg');
+  if (!user || !pass) { msg.innerText = '请完整输入。'; return; }
+  if (!backendAvailable) { msg.innerText = '在线服务暂不可用，你仍可使用“游客离线测试”进入游戏。'; return; }
+  msg.innerText = '正在登录…';
+  PSAccount.login(user, pass).then(function (p) {
+    applyAccountToLegacy(p);
+    msg.innerText = '';
+    enterAfterCommunityCheck();
+  }).catch(function (err) {
+    msg.innerText = (err && err.message) || '登录失败，请重试。';
+  });
+}
+
 function handleRegister() {
+  if (window.PSAccount) { registerWithAccount(); return; }
   if (!requireBackend('注册账号')) return;
   const user = document.getElementById('auth-username').value.trim();
   const pass = document.getElementById('auth-password').value.trim();
@@ -310,6 +375,7 @@ function handleRegister() {
 }
 
 function handleLogin() {
+  if (window.PSAccount) { loginWithAccount(); return; }
   if (!requireBackend('账号登录')) return;
   const user = document.getElementById('auth-username').value.trim();
   const pass = document.getElementById('auth-password').value.trim();
@@ -336,6 +402,9 @@ function handleLogin() {
 }
 
 function handleLogout() {
+  if (window.PSAccount && PSAccount.isLoggedIn()) {
+    try { PSAccount.logout(); } catch (e) {}
+  }
   if (!isGuestMode && backendAvailable && db && currentUser.uid) {
       db.ref('users/' + currentUser.uid + '/online').set(false);
       updateMyPresence('idle', '', 0);
@@ -349,6 +418,19 @@ function handleAvatarUpload(event) {
     const file = event.target.files[0];
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) return alert("图片过大，请选择 5MB 以内的图片！");
+
+    // 6.7：登录账号统一走 account.js（128×128 压缩 + 云端同步）
+    if (window.PSAccount && PSAccount.isLoggedIn()) {
+        PSAccount.updateAvatar(file).then(function (dataUrl) {
+            currentUser.avatar = dataUrl;
+            const avatarEl = document.getElementById('hub-avatar');
+            if (avatarEl) avatarEl.src = dataUrl;
+            alert("头像同步至终端成功！");
+        }).catch(function (err) {
+            alert(err && err.message || "头像上传失败");
+        });
+        return;
+    }
 
     const reader = new FileReader();
     reader.onload = function(e) {
@@ -396,7 +478,7 @@ function showHub() {
   document.getElementById('chat-modal').style.display = 'none';
   document.getElementById('hub-overlay').style.display = 'flex';
   document.getElementById('hub-title').innerText = isGuestMode ? `[${currentUser.title} · 游客]` : `[${currentUser.title}]`;
-  document.getElementById('hub-username').innerText = currentUser.username;
+  document.getElementById('hub-username').innerText = currentUser.nickname || currentUser.username;
   document.getElementById('hub-uid').innerText = currentUser.uid;
   document.getElementById('hub-avatar').src = currentUser.avatar;
 
@@ -431,6 +513,17 @@ function showHub() {
 function updateCustomTitle() {
   const newTitle = document.getElementById('new-title-input').value.trim();
   if (!newTitle) return alert("称号不能为空！");
+  if (window.PSAccount && PSAccount.isLoggedIn()) {
+    PSAccount.updateTitle(newTitle).then(function () {
+      currentUser.title = newTitle;
+      document.getElementById('hub-title').innerText = `[${newTitle}]`;
+      document.getElementById('new-title-input').value = "";
+      alert("称号更新成功！");
+    }).catch(function (err) {
+      alert(err && err.message || "称号更新失败");
+    });
+    return;
+  }
   if (isGuestMode || !backendAvailable || !db) {
     currentUser.title = newTitle;
     document.getElementById('hub-title').innerText = `[${newTitle} · 游客]`;
@@ -4403,12 +4496,12 @@ const Frontier=(()=>{
  function discover(g,p){const v=visible(g,p);p.knownMap??={};for(const k of v)p.knownMap[k]=g.map[k];p.seen=[...new Set(p.seen.concat(v))]}
  const botNames=['白昼','长夜','天穹','墨羽','潮汐','微光'];
  const clean=x=>String(x||'').replace(/[^\u4e00-\u9fffA-Za-z0-9_-]/g,'').slice(0,10)||'旅者';
- function seat(g,name,token,ai=false){
-  const id=[1,2,3,4,5,6].find(i=>!at(g,i));
-  guard(id&&g.units.length<(g.mode==='coop'?3:6),'席位已满，房主可先移除 AI');
-  const side=g.mode==='coop'?1:g.mode==='team'?g.units.filter(x=>x.side===1).length<=g.units.filter(x=>x.side===2).length?1:2:id;
-  g.units.push({id,name:ai?botNames[id-1]:clean(name),token,ai,side,ready:ai||id===1})
- }
+  function seat(g,name,token,ai=false,uid=''){
+   const id=[1,2,3,4,5,6].find(i=>!at(g,i));
+   guard(id&&g.units.length<(g.mode==='coop'?3:6),'席位已满，房主可先移除 AI');
+   const side=g.mode==='coop'?1:g.mode==='team'?g.units.filter(x=>x.side===1).length<=g.units.filter(x=>x.side===2).length?1:2:id;
+   g.units.push({id,name:ai?botNames[id-1]:clean(name),token,ai,side,ready:ai||id===1,uid:/^\d{6}$/.test(String(uid||''))?String(uid):''})
+  }
  // V5 · Public forecasts are generated by the host, once per turn.
  const defaults={pace:'hunt',stamina:false,area:true,shade:true,reach:true,intercept:true,precise:true,spread:false,snare:false,sentry:false,zone:'roam',size:'auto',fog:true,sky:true,woods:true,burn:true,renew:true,scan:true,core:'random',tracks:true,blood:true};
  const prizes={holy:'神圣',mana:'魔能',eye:'洞察',fate:'命运'};
@@ -4529,11 +4622,11 @@ const Frontier=(()=>{
    id:p.id,pos:p.pos,hp:p.hp,ap:p.ap,shadows:shadows(g,p),vis:visible(g,p).map(k=>cells.indexOf(k)),see:all.filter(x=>canSee(g,p,x)).map(x=>x.id),a:p.order.a
   }))}
  }
- function create(mode,name,token){
-  guard(['free','team','coop'].includes(mode),'模式无效');
-  const g={rules:{...defaults},protocol:65,mode,units:[],state:'lobby',version:0,round:0,session:0};
-  seat(g,name,token);return g
- }
+  function create(mode,name,token,uid){
+   guard(['free','team','coop'].includes(mode),'模式无效');
+   const g={rules:{...defaults},protocol:65,mode,units:[],state:'lobby',version:0,round:0,session:0};
+   seat(g,name,token,false,uid);return g
+  }
  function start(g){
   guard(g.units.length>=2,'请添加 AI 或邀请好友');
   guard(g.units.every(p=>p.ready),'等待其他玩家准备');
@@ -4937,7 +5030,7 @@ const Frontier=(()=>{
  function apply(g,token,c){
   guard(g,'房间不存在或已解散');
   const me=g.units.find(x=>x.token===token&&!x.ai),host=me?.id===1,wait=g.state==='lobby';
-  if(c.type==='join'&&!me){guard(wait,'已经开战');seat(g,c.name,token)}
+  if(c.type==='join'&&!me){guard(wait,'已经开战');seat(g,c.name,token,false,c.uid)}
   else{
    guard(me,'不在本房间');
    if(c.type==='join')return g;
@@ -4967,7 +5060,7 @@ const Frontier=(()=>{
     else if(c.type==='start')start(g);
     else throw Error('大厅已变更')
    }else if(c.type==='reset'){
-    guard(g.state==='end','本局还未结束');g.result='';g.units=g.units.filter(x=>!x.foe).map(({id,name,side,ai,token})=>({id,name,side,ai,token,ready:id===1||ai}));g.state='lobby';g.round=0;delete g.map;delete g.history;delete g.base;
+    guard(g.state==='end','本局还未结束');g.result='';g.units=g.units.filter(x=>!x.foe).map(({id,name,side,ai,token,uid})=>({id,name,side,ai,token,uid:uid||'',ready:id===1||ai}));g.state='lobby';g.round=0;delete g.map;delete g.history;delete g.base;
    }else if(c.type==='replace'||c.type==='leave'){
     let p=c.type==='leave'?me:at(g,c.id);guard(p&&p.id!==1&&!p.ai,'不可替换');
     p.ai=true;p.token='';p.order=null;advance(g)
@@ -5004,7 +5097,7 @@ const Frontier=(()=>{
    }
    for(const k of p.seen)out.map[k]=vis.includes(k)?g.map[k]:p.knownMap?.[k]||g.map[k];for(const k of vis)if(g.readyAt[k])out.readyAt[k]=g.readyAt[k];out.lit=g.lit.filter(k=>vis.includes(k))}
   out.units=g.units.map(u=>{
-   let row={id:u.id,name:u.name,side:u.side,ai:u.ai,ready:u.ready,boss:u.boss,dead:u.hp===0,done:!!u.order};
+    let row={id:u.id,name:u.name,side:u.side,ai:u.ai,ready:u.ready,boss:u.boss,dead:u.hp===0,done:!!u.order,uid:u.uid||''};
    row.pending=!!u.offer;if(u.ai)row.style=u.style;
    if(u===p)Object.assign(row,{predictAt:p.predictAt||0,beam:p.beam,focused:p.focused,silent:p.silent,watchCell:p.watchCell,grade:p.grade,track:p.track,charged:p.charged,sky:p.sky,scan:p.scan,scanAt:p.scanAt,memory:p.memory,signals:p.signals,hidden:p.hidden,evade:p.evade,escapeCD:p.escapeCD,watch:p.watch,steps:p.steps,dealt:p.dealt,kills:p.kills,favorite:p.favorite,prayer:p.prayer,offer:p.offer,respec:p.respec,blind:p.blind,scout:p.scout,revived:p.revived});
    const shown=!lobby&&(u===p||vis.includes(u.pos)&&canSee(g,p,u));
@@ -5072,7 +5165,7 @@ if(typeof module!=='undefined'&&module.exports){
      let g=rooms.get(id);
      if(c.type==='create'){
       if(g||rooms.size>200)throw Error('请重新创建');
-      g=Frontier.create(c.mode,c.name,token);g.bless=c.bless!==false
+      g=Frontier.create(c.mode,c.name,token,c.uid);g.bless=c.bless!==false
      }else if(c.type!=='poll')g=Frontier.apply(g,token,c);
      else if(!g)throw Error('房间不存在或已解散');
      if(g){g.active=Date.now();rooms.set(id,g)}else rooms.delete(id);
@@ -5140,7 +5233,26 @@ if(typeof document!=='undefined')(()=>{
  function toast(t){$('fnotice').textContent=t;clearTimeout(notice);notice=setTimeout(()=>$('fnotice').textContent='',3800)}
  function dialog(title,html){pop.innerHTML='<div class="frow"><h2>'+title+'</h2>'+tool('close','cross','关闭')+'</div>'+html;if(!pop.open)pop.showModal();pop.scrollTop=0}
  const brand='<div class="fbrand">'+icon('crest')+'<span>圣魔机缘<small>PULSE STRIKE</small></span></div>';
- const tools=()=>'<div class="fgroup">'+tool('pwa','pwa','离线、安装与存档管理')+tool('guide','book','玩法说明')+tool('sound',sfx?'sound':'mute','切换音效')+(document.fullscreenEnabled?tool('full','full','全屏'):'')+'</div>';
+ // 6.7 账号胶囊：未登录显示「登录」，已登录显示头像 + 昵称（点击打开账号面板）
+ const accountChip=()=>{
+  const A=window.PSAccount;
+  if(!A)return '';
+  if(A.isLoggedIn())return '<button data-f="account" class="faccount-btn" title="账号与资料"><img class="faccount-avatar" alt="" src="'+A.avatar()+'"><span class="faccount-name">'+F.clean(A.nickname())+'</span></button>';
+  return '<button data-f="account" class="faccount-btn" title="登录 / 注册"><span class="faccount-login">👤 登录</span></button>';
+ };
+ const av=uid=>{const A=window.PSAccount;return A&&uid&&/^\d{6}$/.test(String(uid))?'<img class="fav" alt="" src="'+A.avatarFor(String(uid))+'">' : ''};
+ const avatarFetching=new Set();
+ // 头像只按 uid 懒加载，避免把 base64 塞进每 1.35 秒轮询的房间 JSON
+ function hydrateAvatars(units){
+  const A=window.PSAccount;if(!A)return;
+  for(const u of (units||[])){
+   const id=u&&u.uid?String(u.uid):'';
+   if(!/^\d{6}$/.test(id)||A.avatarCached(id)||avatarFetching.has(id))continue;
+   avatarFetching.add(id);
+   A.loadAvatar(id).then(()=>{avatarFetching.delete(id);if(menu==='lobby')lobby();else if(menu==='game'&&!playing)board()}).catch(()=>avatarFetching.delete(id));
+  }
+ }
+ const tools=()=>'<div class="fgroup">'+accountChip()+tool('pwa','pwa','离线、安装与存档管理')+tool('guide','book','玩法说明')+tool('sound',sfx?'sound':'mute','切换音效')+(document.fullscreenEnabled?tool('full','full','全屏'):'')+'</div>';
  // Isometric hex tiles, SVG artwork shared between the board and the tactical inset.
  const center=k=>{const [q,r]=F.xy(k);return [87*(q+r/2),59*r]};
  const hex='0,-39.5 43.5,-19.7 43.5,19.7 0,39.5 -43.5,19.7 -43.5,-19.7';
@@ -5255,7 +5367,7 @@ if(typeof document!=='undefined')(()=>{
  }
  function speedLabel(){return ['关闭','标准','快速'][speed]}
  function config(){
-  dialog('战场设置',b('hub66','反馈问题 · DevHub','fsecondary')+(!state?b('gallery','✦　演出试映 · 看击杀与复活','fprimary'):'')+'<h3>结算动画</h3><div class="fmodes">'+['关闭','标准','快速'].map((v,i)=>b('speed:'+i,v,i===speed?'sel':'')).join('')+'<p>普通回合约 1.7 秒，快速减半。决胜演出可跳过。关闭后直接显示结果。</p><div class="fmodes">'+b('dust:0','轻量粒子',!density?'sel':'')+b('dust:1','丰富粒子',density?'sel':'')+b('shake',shake?'震屏开':'震屏关',shake?'sel':'')+'</div>'+b('sound',sfx?'关闭音效':'开启音效','fsecondary')+b('pwa','离线、安装与存档迁移','fsecondary')+b('guide','纯文字教程','fsecondary')+b('roster','参战者与机缘','fsecondary'))
+   dialog('战场设置',b('account','账号与资料','fsecondary')+b('hub66','反馈问题 · 云端 DevHub','fsecondary')+(!state?b('gallery','✦　演出试映 · 看击杀与复活','fprimary'):'')+'<h3>结算动画</h3><div class="fmodes">'+['关闭','标准','快速'].map((v,i)=>b('speed:'+i,v,i===speed?'sel':'')).join('')+'<p>普通回合约 1.7 秒，快速减半。决胜演出可跳过。关闭后直接显示结果。</p><div class="fmodes">'+b('dust:0','轻量粒子',!density?'sel':'')+b('dust:1','丰富粒子',density?'sel':'')+b('shake',shake?'震屏开':'震屏关',shake?'sel':'')+'</div>'+b('sound',sfx?'关闭音效':'开启音效','fsecondary')+b('pwa','离线、安装与存档迁移','fsecondary')+b('guide','纯文字教程','fsecondary')+b('roster','参战者与机缘','fsecondary'))
  }
  // Use real orders for both sides. The advanced entry replays the first four turns.
  const course=[
@@ -5759,17 +5871,19 @@ if(typeof document!=='undefined')(()=>{
   clearAwakening();
   $('fnotice').textContent='';clearTimeout(notice);  halt();root.classList.add('isHome');clearAim();hideTip();opening=false;clearTimeout(introTimer);pin=blindCell='';cellAim=false;training=false;cast=false;queued=null;sequence++;playing=false;root.classList.remove('fbusiness');root.classList.toggle('fxoff',!speed);
   clearTimeout(timer);serial++;pop.close();menu='home';state=null;code='';frame='';solo=null;
-  const back=load('resume'),local=load('solo'),appVer=window.__PS_APP_VERSION__||'6.6.0';
+  const back=load('resume'),local=load('solo'),appVer=window.__PS_APP_VERSION__||'6.7.0';
   field.innerHTML='<div class="fhome">'+art()+'<header>'+brand+tools()+'</header><div class="fhero"><section><div class="fkicker">PULSE STRIKE　 /　 V'+appVer+'</div><h1>焦土战线</h1><p>循声辨影，穿过雾中的猎场。与好友交锋，<br>或三人并肩，讨伐深渊领主。</p><div class="fstack">'+
    b('academy',icon('book')+'新手训练 · 实操与图鉴','flesson')+b('solo',icon('map')+'单机演练','fprimary')+b('online',icon('users')+'联机大厅','fsecondary')+
    (back?b('resume','重连房间 '+back.id,'fresume'):'')+(local?b('continue','继续单机 · '+modes[local.g.mode],'fresume'):'')+
    '<div class="frow">'+b('classic','经典模式')+b('config','设置与手册')+b('hub66','测试反馈')+'</div></div></section></div><footer>圣魔机缘　 /　 战术测试版 <span>'+(lan?'局域网主机':'V'+appVer+'　·　战场回响')+'</span></footer></div>';
   window.dispatchEvent(new CustomEvent('ps:screen-change',{detail:{menu:'home'}}))
  }
- function setup(){
-  root.classList.remove('isHome');menu='setup';
-  const nickname=F.clean($('fname')?.value||load('name','旅者'));
-  field.innerHTML='<div class="fsetup"><header>'+brand+tools()+'</header><section class="fbox"><div class="frow"><h2>'+(multiplayer?'联机大厅':'单机演练')+'</h2>'+b('home','返回')+'</div><label>你的代号<input id="fname" maxlength="10" value="'+nickname+'"></label>'+
+  function setup(){
+   root.classList.remove('isHome');menu='setup';
+   const acct=(window.PSAccount&&PSAccount.isLoggedIn())?PSAccount.profile():null;
+   const nickname=acct?F.clean(acct.nickname||acct.username):F.clean($('fname')?.value||load('name','旅者'));
+   const nameField=acct?'<div class="faccount-inline"><img src="'+PSAccount.avatar()+'" alt=""><strong>'+nickname+'</strong><small>UID '+PSAccount.uid()+'</small><button type="button" class="fswitch" data-f="account">切换账号</button></div>':'<label>你的代号<input id="fname" maxlength="10" value="'+nickname+'"></label>';
+   field.innerHTML='<div class="fsetup"><header>'+brand+tools()+'</header><section class="fbox"><div class="frow"><h2>'+(multiplayer?'联机大厅':'单机演练')+'</h2>'+b('home','返回')+'</div>'+nameField+
    (multiplayer?'<div class="fjoin"><input aria-label="房间号" id="fcode" maxlength="6" placeholder="六位房间号">'+b('join','加入房间','fsecondary')+'</div>':'')+
    '<h3>选择战场</h3><div class="fmodes">'+Object.keys(modes).map((k,i)=>b('mode:'+k,icon(['focus','users','crest'][i])+modes[k],mode===k?'sel':'')).join('')+'</div><p>'+explanation[mode]+'</p>'+b('create',multiplayer?'创建房间':'进入战前大厅','fprimary')+
    (multiplayer?'<small>'+(lan?'本机局域网房间。所有人打开房主电脑显示的同一网址。':'好友测试房使用原项目 Firebase，进房后共享房间数据。请使用游戏代号，仅邀请可信好友。')+'</small>'+b('lan','如何用同一 Wi-Fi 联机？','fresume'):'')+'</section></div>'
@@ -5791,7 +5905,7 @@ if(typeof document!=='undefined')(()=>{
    if(g&&g.protocol!==65&&c.type!=='create')throw Error('请用同一版本新建房间');if(c.type==='poll')return F.view(g,secret);
    if(c.type==='create'){
     if(g&&Date.now()-g.active<86400000)throw Error('房号冲突，请重试');
-    g=F.create(c.mode,c.name,secret);g.bless=true
+     g=F.create(c.mode,c.name,secret,c.uid);g.bless=true
    }else g=F.apply(g,secret,c);
    if(g)g.active=Date.now();
    const etag=r.headers.get('etag');if(!etag)throw Error('无法保护同步，请使用局域网模式');
@@ -5823,8 +5937,10 @@ if(typeof document!=='undefined')(()=>{
  }
  function pending(v){busy=v;root.classList.toggle('fpending',v)}
  async function enter(type){
-  if(busy)return;
-  const name=F.clean($('fname')?.value||load('name'));save('name',name);
+   if(busy)return;
+   const acct=(window.PSAccount&&PSAccount.isLoggedIn())?PSAccount.profile():null;
+   const name=acct?F.clean(acct.nickname||acct.username):F.clean($('fname')?.value||load('name'));
+   if(!acct)save('name',name);
   const old=load('resume');
   const id=type==='resume'?old.id:type==='join'?$('fcode').value.trim().toUpperCase():random(3).toUpperCase();
   if(!/^[A-Z0-9]{6}$/.test(id))return toast('请输入六位房间号');
@@ -5836,12 +5952,12 @@ if(typeof document!=='undefined')(()=>{
     const saved=load('solo');
     if(type==='continue'){solo=saved.g;solo.rules={...F.defaults,pace:'quick',area:false,shade:false,...solo.rules};solo.clues??=[];solo.seasons??=[];token=saved.token}
     else{
-     solo=F.create(mode,name,token);solo.bless=true;Object.assign(solo.units[0],load('pref',{}));
+      solo=F.create(mode,name,token,acct?String(acct.uid):'');solo.bless=true;Object.assign(solo.units[0],load('pref',{}));
      for(let i=0;i<(mode==='team'?3:2);i++)F.apply(solo,token,{type:'bot'})
     }
     code='';save('solo',{g:solo,token});refresh(F.view(solo,token))
    }else{
-    let data=await exchange(id,secret,{type:type==='resume'?'poll':type,mode,name});
+    let data=await exchange(id,secret,{type:type==='resume'?'poll':type,mode,name,uid:acct?String(acct.uid):''});
     code=id;save('resume',{id,token});refresh(data);if(type!=='resume'&&data.state==='lobby'&&load('pref')){data=await exchange(id,secret,{type:'preference',...load('pref')});refresh(data)}
    }
   }catch(e){
@@ -5932,14 +6048,15 @@ if(typeof document!=='undefined')(()=>{
  function lobby(){
   const g=state,host=g.me===1,p=F.at(g,g.me),size=g.mode==='coop'?3:6;
   field.innerHTML='<div class="fsetup"><header>'+brand+tools()+'</header><section class="fbox"><div class="frow"><h2>'+modes[g.mode]+'</h2><div class="fgroup">'+roomInfo()+'</div></div><p>'+explanation[g.mode]+'</p>'+(g.mode==='coop'?'':'<div class="fAtlas"><label>战场<select id="fLayout" '+(host?'':'disabled')+'>'+F.fields.map(([title],i)=>'<option value="'+i+'" '+(g.layout===i?'selected':'')+'>'+title+'</option>').join('')+'</select></label><small>'+F.fields[g.layout][1]+' 每局重绘四片连续地形，中央据点补弹，特殊建筑可在防御时激活。</small></div>')+'<div class="fseats">'+
-   g.units.map(u=>'<div><i class="fnum">P'+u.id+'</i><strong>'+F.clean(u.name)+'</strong><small>'+(u.id===1?'房主':u.ai?'AI':u.ready?'已就绪':'未准备')+'</small>'+
+    g.units.map(u=>'<div>'+av(u.uid)+'<i class="fnum">P'+u.id+'</i><strong>'+F.clean(u.name)+'</strong><small>'+(u.id===1?'房主':u.ai?'AI':u.ready?'已就绪':'未准备')+'</small>'+
    (g.mode==='team'?b('side:'+u.id,u.side===1?'青队':'红队',u.side===1?'aqua':'coral',!host):'')+(host&&u.id!==1?tool('rm:'+u.id,'cross','移除 '+F.clean(u.name)):'')+'</div>').join('')+'</div>'+
    (host&&g.units.length<size?b('bot',icon('plus')+'添加 AI','fsecondary'):'')+
    (g.mode==='team'&&host?'<small>点击队名换队，换队后真人队员需要重新准备。</small>':'')+
    '<div class="fbless">'+(host?b('bless','机缘 '+(g.bless?'开':'关'),g.bless?'sel':''):'<small>机缘'+(g.bless?'已开启':'已关闭')+'</small>')+(g.bless?b('prayer','命运祈祷 · '+(F.gifts[p.favorite]?.[0]||clans[p.prayer]||'随缘')):'')+'</div>'+
    b('rules',(F.hunt(g)?'雾中猎场':'快速局')+' · '+(1+3*F.radiusFor(g)*(F.radiusFor(g)+1))+' 格　配置规则','fsecondary')+(host?b('start','开始战斗','fprimary'):b('ready',p.ready?'取消准备':'准备就绪','fprimary'))+
-   b('exit',host&&code?'解散房间':'离开大厅','fresume')+'</section></div>'
- }
+    b('exit',host&&code?'解散房间':'离开大厅','fresume')+'</section></div>';
+   hydrateAvatars(g.units)
+  }
  let blood=false,replayIndex=0,replaySeat=0;
  const zones={roam:'十九格巡游',arc:'环形巡游',slow:'缓慢横移',fast:'快速横移',offset:'偏移停驻',fixed:'固定中心'};
  const ruleNames={pace:'节奏',stamina:'长局 · 10 点生命',area:'区域预判 · 中心和相邻六格，只打 1 人',shade:'暗幕降临 · 半径 2 格（关闭为 1 格）',reach:'预判中心最远 3 格（关闭为 2 格）',intercept:'路径拦截',precise:'中心命中 +1',spread:'实验 · 分配弹药',snare:'实验 · 地刺绊阻',sentry:'实验 · 两轮警戒',zone:'安全区',size:'地图',core:'巡游核心',fog:'穿行雾潮',sky:'圣辉与长夜（长局含暴雨、灵能风暴）',woods:'松林蔓延',burn:'林中射击清障',renew:'建筑复苏',scan:'主动侦察',tracks:'活动踪迹',blood:'嗜血命中返还'};
@@ -6393,7 +6510,7 @@ if(typeof document!=='undefined')(()=>{
   let tile=g.map[focus],visible=g.vis.includes(focus),detail=!tile?'未探索':!visible?'地形记忆 · '+F.terrains[tile][0]:F.terrains[tile][0]+'　'+(tile==='peak'?'不可达':F.entry(g,p,p.pos,focus)+' AP');
   let live=g.units.filter(u=>!u.ai&&!u.dead),locked=live.filter(u=>u.done).length;
   let goal=big?(g.litCount>=2?'封印解除 · 击败东部领主':'点亮封印塔　'+g.litCount+' / 2'):(g.round>=(F.hunt(g)?60:27)?'全域衰竭 · 每回合扣血':g.round<(F.hunt(g)?20:12)?(F.hunt(g)?'第 20 轮开始收束':'第 12 回合开始缩圈'):'安全半径 '+F.safe(g)+' 格 · 预报');
-  const roster=g.units.map(u=>'<div class="funit '+(u.dead?'fdead':'')+'"><i style="color:'+alignColor(u)+'">P'+u.id+'</i><span>'+(g.mode==='team'?(u.side===1?'青 · ':'红 · '):'')+F.clean(u.name)+(u.id===p.id?' · 你':u.ai?' · '+F.styles[u.style]:'')+'</span><small>'+(u.dead?'退场':u.pos&&u.hp==null?'已目击':u.pos?'♥ '+u.hp+'　弹 '+u.ammo+'　盾 '+u.shield:'视野外')+'</small></div>').join('');
+   const roster=g.units.map(u=>'<div class="funit '+(u.dead?'fdead':'')+'">'+av(u.uid)+'<i style="color:'+alignColor(u)+'">P'+u.id+'</i><span>'+(g.mode==='team'?(u.side===1?'青 · ':'红 · '):'')+F.clean(u.name)+(u.id===p.id?' · 你':u.ai?' · '+F.styles[u.style]:'')+'</span><small>'+(u.dead?'退场':u.pos&&u.hp==null?'已目击':u.pos?'♥ '+u.hp+'　弹 '+u.ammo+'　盾 '+u.shield:'视野外')+'</small></div>').join('');
   const cards=Object.entries(F.skills).filter(([a])=>!tactics.includes(a)).map(([id,[name,max,txt]])=>{
    const off=!active||F.locked(g,p,id)||id==='heal'&&(p.shield<F.healCost(p)||p.hp===p.max||p.cd)||id==='shoot'&&!p.ammo;
    return b('act:'+id,icon(id)+'<span>'+name+'<small>'+(F.locked(g,p,id)?'教廷禁令':id==='heal'&&p.cd?'冷却 '+p.cd:txt)+'</small></span>',action===id?'sel':'',!!off)
@@ -6415,7 +6532,7 @@ if(typeof document!=='undefined')(()=>{
     '<section class="fdock"><div class="fintel">'+b('log',active?feedback(g,p):p.news[0]||'查看战报')+(p.core!=null?b('profile:'+p.id,'◆ '+giftName(p)+(p.branches.length?' +'+p.branches.length:''),'fcore'):'')+'</div><div class="fstats">'+meters(g,p,paths[dest],active)+(p.charged?'<small>强化 '+p.charged+'</small>':p.heat?'<small>热 '+p.heat+'</small>':'')+enhancement(p)+'</div>'+
     '<div class="fcmds">'+cards+'</div><div class="forder"><div>'+(active&&!aimed?'<span>'+F.skills[action][0]+' · '+(dest===p.pos?F.moveLimit(p,action)?'可点亮边格移动':'原地行动':'移动 '+paths[dest].path.length+' 格')+'</span>':p.order?'等待其他玩家　'+locked+'/'+live.length:g.choosing?'命运抉择':g.state==='end'?'本局结束':'')+(active&&action==='reload'&&F.has(p,3)?b('blood',p.skillCD?'嗜血 '+p.skillCD:blood?'嗜血 ✓':'嗜血',blood?'sel':'',!!p.skillCD||p.hp<=1&&!F.up(p,3,2)||p.ammo>=4):'')+(active?aim:'')+'</div><div>'+status+'</div></div></section></div>';
   if(awakeningPause)mountAwakening();
-  setCam();lessonCue(g,p);root.scrollTop=oldScroll
+   setCam();lessonCue(g,p);root.scrollTop=oldScroll;hydrateAvatars(g.units)
  }
  function cell(k,mini){
   const p=F.at(state,state.me);if(march)halt();focus=k;
@@ -6486,6 +6603,7 @@ if(typeof document!=='undefined')(()=>{
  function command(cmd){
   if(march&&cmd!=='halt')halt();
   const [id,arg]=cmd.split(':'),u=state&&F.at(state,state.me);
+  if(id==='account'){pop.close();if(window.PSAccount)PSAccount.openPanel();return}
   if(id==='readTile63'){shelf=0;needle='';scrollBook=0;entry63(arg)}if(id==='intel')intel();
   if(id==='hunter')hunterLesson();
   if(id==='beam'){pop.close();send({type:'scan',dir:+arg})}
@@ -6529,9 +6647,11 @@ if(typeof document!=='undefined')(()=>{
   if(id==='setpref'){const favorite=+$('ffav').value,prayer=+$('fclan').value;save('pref',{prayer,favorite});pop.close();send({type:'preference',favorite,prayer})}
   if(id==='bless')send({type:'bless',value:!state.bless});
   if(id==='hub66'){
-   const context={version:'6.6.0'};
+   const acct=(window.PSAccount&&PSAccount.isLoggedIn())?PSAccount.profile():null;
+   const who=acct?(acct.nickname||acct.username):F.clean($('fname')?.value||load('name',''));
+   const context={version:'6.7.0',who:who,uid:acct?String(acct.uid):''};
    if(state&&state.state!=='lobby'&&u)Object.assign(context,{round:state.round,mode:modes[state.mode],map:F.fields[state.field]?.[0]||'合作讨伐',seat:u.id,hp:u.hp,ammo:u.ammo,shield:u.shield,ap:u.ap,log:(u.news||[]).slice(0,5)});
-   const hash='#report='+encodeURIComponent(JSON.stringify(context));
+   const hash='#cloud=1&who='+encodeURIComponent(who)+'&uid='+encodeURIComponent(acct?String(acct.uid):'')+'&report='+encodeURIComponent(JSON.stringify(context));
    window.open('./devhub.html'+hash,'_blank','noopener');
   }
   if(id==='choice')showChoice();
@@ -6590,5 +6710,6 @@ if(typeof document!=='undefined')(()=>{
   else if(code&&state&&!busy)poll();
  });
  window.__psGetFrontierState=()=>({menu,inBattle:!!(state&&(state.state==='fight'||state.choosing||state.state==='lobby'))||!!training||!!playing,training:!!training,playing:!!playing,hasRoom:!!code});
+ window.addEventListener('ps:account-change',()=>{if(menu==='home')home();else if(menu==='setup')setup()});
  home()
-})();
+ })();

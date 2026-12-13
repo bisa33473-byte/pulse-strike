@@ -2040,3 +2040,65 @@ dialog.ps-pwa-modal::backdrop {
 #front .contact66 .danger66,#front .tAlert{background:#64152aef;color:#fff0ed;border-color:#ff6973}
 #front .tAlert{top:37%;animation:notice66 2.6s both}
 @keyframes notice66{0%,100%{opacity:0}10%,83%{opacity:1}}
+
+/* ===== 6.7 账号系统：首页胶囊 / 联机头像 / 账号面板 ===== */
+#front .faccount-btn{display:flex;align-items:center;gap:7px;padding:4px 10px 4px 5px;min-height:42px;border:1px solid #456073;border-radius:999px;background:#0c1c2d99;color:#e7f2f7;font-size:13px;line-height:1.2;max-width:190px;flex:none}
+#front .faccount-btn:hover{border-color:#7ce6d3;background:#12314a}
+#front .faccount-btn .faccount-avatar{width:30px;height:30px;border-radius:50%;object-fit:cover;border:1px solid #7ce6d3;background:#132a40;flex:none;display:block}
+#front .faccount-btn .faccount-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:104px;font-weight:650}
+#front .faccount-btn .faccount-login{font-weight:650;color:#ffe4ac;letter-spacing:.04em;padding:0 3px;white-space:nowrap}
+#front .faccount-inline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#0a1826;border:1px solid #43596b;border-radius:10px;padding:9px 12px;margin-top:6px}
+#front .faccount-inline img{width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid #7ce6d3;background:#132a40;flex:none}
+#front .faccount-inline strong{font-size:16px;color:#fff1c6}
+#front .faccount-inline small{font-size:12px;color:#9fb6c4}
+#front .faccount-inline .fswitch{margin-left:auto;font-size:13px;padding:6px 10px;border:1px solid #5a7488;color:#cfe3ec}
+#front .fav{width:28px;height:28px;border-radius:50%;object-fit:cover;border:1px solid #5a7488;background:#132a40;flex:none;display:inline-block;vertical-align:middle;margin-right:6px}
+#front .fseats .fav{width:32px;height:32px}
+#front .funit .fav{width:22px;height:22px;margin-right:5px}
+
+.ps-account-overlay{position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;padding:16px;background:#030b14cc;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif;color:#e7f2f7}
+.ps-account-overlay[hidden]{display:none!important}
+.ps-account-panel{width:min(96vw,430px);max-height:92dvh;overflow:auto;background:linear-gradient(135deg,#132a40f7,#06121ff5);border:1px solid #897958;border-radius:16px;box-shadow:0 28px 90px #0009;padding:20px 20px 16px}
+.ps-account-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.ps-account-head h2{margin:0;font-size:20px;color:#ffe4ac;letter-spacing:.08em}
+.ps-account-x{width:34px;height:34px;border-radius:50%;border:1px solid #43596b;background:#0a1826;color:#d5ebe9;font-size:20px;line-height:1;cursor:pointer;padding:0}
+.ps-account-x:hover{border-color:#7ce6d3}
+.ps-account-tip{color:#b8ccd8;font-size:13px;line-height:1.6;margin:0 0 10px}
+.ps-account-note{color:#8fa7b6;font-size:12px;line-height:1.55;margin:12px 0 0}
+.ps-account-tabs{display:flex;gap:8px;margin:4px 0 12px}
+.ps-account-tabs button{flex:1;padding:9px 6px;border:1px solid #43596b;border-radius:9px;background:#0a1826;color:#b9cfdb;font:inherit;cursor:pointer}
+.ps-account-tabs button.is-on{background:linear-gradient(105deg,#e4ae61,#ffe7aa 52%,#f4bc6b);border-color:#ffedb5;color:#251908;font-weight:700}
+.ps-account-body form{display:flex;flex-direction:column;gap:10px}
+.ps-account-body label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:#b8ccd8}
+.ps-account-body input{width:100%;padding:11px 12px;border-radius:9px;border:1px solid #43596b;background:#0a1826;color:#eef7fb;font:inherit;outline:none}
+.ps-account-body input:focus{border-color:#7ce6d3;box-shadow:0 0 0 3px #7ce6d322}
+.ps-account-body form>button,.ps-account-body details button{width:100%;padding:11px;border-radius:9px;border:1px solid #4169e8;background:#355cdd;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.ps-account-body form>button:disabled{opacity:.55;cursor:default}
+.ps-account-primary{background:linear-gradient(105deg,#e4ae61,#ffe7aa 52%,#f4bc6b)!important;border-color:#ffedb5!important;color:#251908!important}
+.ps-account-card{display:flex;align-items:center;gap:13px;background:#0a1826;border:1px solid #43596b;border-radius:12px;padding:12px;margin-bottom:14px}
+.ps-account-avatar{position:relative;width:66px;height:66px;border-radius:50%;padding:0;border:2px solid #7ce6d3;background:#132a40;cursor:pointer;overflow:hidden;flex:none}
+.ps-account-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.ps-account-avatar span{position:absolute;left:0;right:0;bottom:0;padding:2px 0;font-size:11px;text-align:center;background:#000000b8;color:#fff;opacity:0;transition:.15s}
+.ps-account-avatar:hover span{opacity:1}
+.ps-account-meta{display:flex;flex-direction:column;gap:3px;min-width:0}
+.ps-account-meta strong{font-size:17px;color:#fff1c6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ps-account-meta small{font-size:12px;color:#9fb6c4}
+.ps-account-pass{margin-top:12px;border:1px solid #344c5f;border-radius:10px;padding:10px 12px;background:#08121ecc}
+.ps-account-pass summary{cursor:pointer;color:#cfe3ec;font-size:13px;font-weight:650}
+.ps-account-pass form{margin-top:10px}
+.ps-account-body details button{margin-top:2px;background:#2a4460;border-color:#557a94}
+.ps-account-logout{width:100%;margin-top:14px;padding:10px;border-radius:9px;border:1px solid #7a3c46;background:#3a1620;color:#ffd9d5;font:inherit;font-weight:650;cursor:pointer}
+.ps-account-logout:hover{border-color:#ff6973}
+.ps-account-msg{min-height:20px;margin:8px 0 0;font-size:13px;color:#b8ccd8}
+.ps-account-msg.is-ok{color:#8df3c8}
+.ps-account-msg.is-error{color:#ff9b8f}
+.ps-account-msg.is-info{color:#a9c7ff}
+@media(max-width:720px){
+  #front .faccount-btn{min-height:36px;padding:3px 7px 3px 4px;max-width:132px}
+  #front .faccount-btn .faccount-avatar{width:26px;height:26px}
+  #front .faccount-btn .faccount-name{display:none}
+  .ps-account-overlay{padding:10px}
+  .ps-account-panel{padding:16px;border-radius:14px}
+  .ps-account-card{padding:10px;gap:10px}
+  .ps-account-avatar{width:56px;height:56px}
+}
