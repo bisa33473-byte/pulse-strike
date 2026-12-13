@@ -9,16 +9,16 @@ function section(from, to) {
 }
 const definitions = [
   section('const course=', 'function lessonTip('),
-  section('const tideSteps=', 'function academy('),
+  section('const workshops=', 'function academy('),
   section('function tideLesson(', 'const shelves='),
   section('const hunterCourse=', 'function intel('),
   section('const drill=', 'function why'),
 ].join('\n');
-const {manual, archive, checks, lessonNotes, chapters, current} = new Function('F', `
+const {manual, archive, checks, lessonNotes, workshops, workshopStart, workshopTurn, chapters, current} = new Function('F', `
   let solo, token, training;
   function home() {} function refresh() {}
   ${definitions}
-  return {manual,archive,checks,lessonNotes,current:()=>solo,chapters:[
+  return {workshops,workshopStart,workshopTurn,manual,archive,checks,lessonNotes,current:()=>solo,chapters:[
     [lesson,course,teach],[tideLesson,tideSteps,tideTeach],
     [drillStart,drill,drillTeach],[hunterLesson,hunterCourse,hunterTeach]
   ]}`)(F);
@@ -63,6 +63,34 @@ for (const [start,steps,teach] of chapters) {
   }
 }
 assert.equal(index,lessonNotes.length);
+for (const [id,lab] of Object.entries(workshops)) {
+  workshopStart(id);
+  const g=current(), p=g.units[0];
+  for (const [a,to,,tip] of lab.steps) {
+    assert(manual.flat().includes(tip));
+    const cmd={type:'order',session:g.session,round:g.round};
+    assert.throws(()=>workshopTurn({...cmd,order:{a:'dash',to}}),{message:tip});
+    assert(!g.units[1].order);
+    const view=F.view(g,'student');
+    F.check(view,view.units[0],{a,to});
+    workshopTurn({...cmd,order:{a,to}});
+    const i=cmd.round-1;
+    if(id==='aid') {
+      assert.equal(p.shield,[1,2,0,0,1,2,0][i]);
+      assert.equal(p.hp,p.max-[2,2,1,1,1,1,0][i]);
+      assert.equal(p.cd,[0,0,2,1,0,0,2][i]);
+      if(i===3) assert(p.dodged);
+    } else {
+      assert.equal(p.heat,[2,0,2,0,0][i]);
+      assert.equal(p.ammo,[2,2,4,4,4][i]);
+      assert.equal(p.hp,p.max);
+      assert.equal(p.shield,i>=3?1:0);
+    }
+    index++;
+  }
+  assert.equal(F.view(g,'student').state,'end');
+  assert.equal(g.history.length,lab.steps.length);
+}
 // Advance the same map through the default roaming threshold for each pace.
 for (const [pace,shrink,roam] of [['quick',16,20],['hunt',44,52]]) {
   const g=F.create('free','P1','student');
@@ -84,3 +112,43 @@ for (const [pace,shrink,roam] of [['quick',16,20],['hunt',44,52]]) {
   assert.equal(F.detect(g,t,p),2);
 }
 console.log(`${manual.length} sections, ${archive.length} entries, ${checks.length} questions, ${index} steps OK`);
+
+// Check the same release data used by the homepage and the full log.
+const fs=require('node:fs');
+const path=require('node:path');
+const file=name=>path.join(__dirname,'..',name);
+const read=name=>fs.readFileSync(file(name),'utf8');
+const {version}=JSON.parse(read('version.json'));
+const logs=new Function('devlogRemote',section('const DEVLOG_SEED=', 'let devlogRemote=')+
+  section('function devlogEntries(', 'function devlogMissingAi(')+'return devlogCurrentEntries()');
+const bundled=logs(null);
+assert.equal(bundled[0].version,version);
+assert.equal(new Set(bundled.map(e=>e.id)).size,bundled.length);
+assert.equal(logs({entries:bundled.slice(2)})[0].version,version);
+const edited={...bundled[0],title:'人工修订'};
+assert.equal(logs([edited])[0].title,edited.title);
+assert(logs([edited]).some(e=>e.version==='6.7.6'));
+assert(!logs({entries:{new:{id:edited.id,deleted:true}}}).some(e=>e.id===edited.id));
+for(const name of ['README.md','devhub.html','index.html','sw.js','account.js','pwa.js'])assert(read(name).includes(version),name);
+
+// Regenerate the printable guide from the in-game definitions, keeping the standalone appendix.
+const guide='Pulse-Strike-V6.7-Guide.txt';
+if(process.argv.includes('--write-guide')){
+  const old=read(guide), start=old.indexOf('【账号、世界频道'), end=old.indexOf('\n终局地貌与风暴眼裂隙',start);
+  assert(start>0 && end>start);
+  const notes=new Function(section('const referenceNotes=', 'function entry63(')+'return referenceNotes')();
+  const names=Object.fromEntries(archive.map(([id,name])=>[id,name]));
+  const letter=i=>String.fromCharCode(65+i);
+  const parts=[`圣魔机缘 · 焦土战线  V${version}`,`文字教程 ${manual.length} 节　实操 ${chapters.length+1+Object.keys(workshops).length} 章 ${index} 步　图鉴 ${archive.length} 项　练习 ${checks.length} 题`,
+    ...manual.flat(),'战场图鉴',
+    ...archive.map(([id,name,tag,rule,example,tip,links,group,,more])=>[
+      `【${group}】${name}　${tag}`,rule,'举例：'+example,'限制：'+tip,notes[id],
+      ...(more||[]).map(([title,desc])=>title+'：'+desc),'关联：'+links.split(' ').map(k=>names[k]).join('、')
+    ].filter(Boolean).join('\n')),'练习题',
+    ...checks.map(([q,options],i)=>`${i+1}. ${q}\n`+options.map((x,j)=>letter(j)+'　'+x).join('　 ')),
+    '答案与解析',...checks.map(([,,answer,why,id],i)=>`${i+1}. ${letter(answer)}　${why}　详见「${names[id]}」`),
+    old.slice(start,end).trim(),'终局地貌与风暴眼裂隙请参阅第 24 节，开发日志请参阅第 25 节。'];
+  fs.writeFileSync(file(guide),parts.join('\n\n').replace(/\r?\n/g,'\r\n')+'\r\n');
+}
+assert(read(guide).startsWith('圣魔机缘 · 焦土战线  V'+version+'\r\n')||read(guide).startsWith('圣魔机缘 · 焦土战线  V'+version+'\n'));
+console.log(`V${version} release notes and guide OK`);
