@@ -5334,6 +5334,11 @@ if(typeof document!=='undefined')(()=>{
   const DEVLOG_KINDS=['更新','修复','说明'];
   const DEVLOG_SEED=[
    {
+    id:'ai-67610-hub-safe-area',version:'6.7.6.10',kind:'修复',title:'修复手机反馈页与系统状态栏重叠',
+    body:'DevHub 顶栏为手机时间、信号和电量区域留出空间，横屏时避开屏幕缺口。提交反馈和选择空间时，关闭按钮固定在表单顶部。调整输入框、底部操作条和键盘弹出时的可用高度。',
+    authorType:'ai',authorName:'AI',createdAt:Date.UTC(2026,11,13,14),updatedAt:Date.UTC(2026,11,13,14)
+   },
+   {
     id:'ai-6769-rooms',version:'6.7.6.9',kind:'更新',title:'手机战场适配、好友直达和房间聊天',
     body:'修复多人参战者条撑宽手机战场的问题。地图、行动点、八个动作及锁定键按屏幕宽度布局。\n\n联机大厅可邀请在线好友。特工通讯显示房号，好友等待时可直接加入。大厅、战局和等待界面共用房间聊天。\n\n锁定后全屏显示等待进度，可查看战场、聊天或撤回。修复旧请求覆盖新状态、规则修改后旧准备指令仍生效，以及关闭动画时聊天窗口挡住下回合的问题。',
     authorType:'ai',authorName:'AI',createdAt:Date.UTC(2026,11,13,13),updatedAt:Date.UTC(2026,11,13,13)
@@ -6279,7 +6284,7 @@ if(typeof document!=='undefined')(()=>{
   clearAwakening();
   $('fnotice').textContent='';clearTimeout(notice);  halt();root.classList.add('isHome');clearAim();hideTip();opening=false;clearTimeout(introTimer);pin=blindCell='';cellAim=false;training=false;cast=false;queued=null;sequence++;playing=false;root.classList.remove('fbusiness');root.classList.toggle('fxoff',!speed);
   clearTimeout(timer);serial++;pop.close();menu='home';state=null;code='';frame='';solo=null;
-  const back=load('resume'),local=load('solo'),appVer=window.__PS_APP_VERSION__||'6.7.6.9';
+  const back=load('resume'),local=load('solo'),appVer=window.__PS_APP_VERSION__||'6.7.6.10';
   field.innerHTML='<div class="fhome">'+art()+'<header>'+brand+tools()+'</header><div class="fhero"><section><div class="fkicker">PULSE STRIKE　 /　 V'+appVer+'</div><h1>焦土战线</h1><p>循声辨影，穿过雾中的猎场。与好友交锋，<br>或三人并肩，讨伐深渊领主。</p><div class="fstack">'+
    b('academy',icon('book')+'新手训练 · 实操与图鉴','flesson')+b('solo',icon('map')+'单机演练','fprimary')+b('online',icon('users')+'联机大厅','fsecondary')+b('chat',icon('chat')+'世界聊天','fsecondary')+
    (back?b('resume','重连房间 '+back.id,'fresume'):'')+(local?b('continue','继续单机 · '+modes[local.g.mode],'fresume'):'')+
@@ -7270,7 +7275,7 @@ if(typeof document!=='undefined')(()=>{
   if(id==='hub66'){
    const acct=(window.PSAccount&&PSAccount.isLoggedIn())?PSAccount.profile():null;
    const who=acct?(acct.nickname||acct.username):F.clean($('fname')?.value||load('name',''));
-   const context={version:'6.7.6.9',who:who,uid:acct?String(acct.uid):''};
+   const context={version:window.__PS_APP_VERSION__||'6.7.6.10',who:who,uid:acct?String(acct.uid):''};
    if(state&&state.state!=='lobby'&&u)Object.assign(context,{round:state.round,mode:modes[state.mode],map:F.fields[state.field]?.[0]||'合作讨伐',seat:u.id,hp:u.hp,ammo:u.ammo,shield:u.shield,ap:u.ap,log:(u.news||[]).slice(0,5)});
    const hash='#cloud=1&who='+encodeURIComponent(who)+'&uid='+encodeURIComponent(acct?String(acct.uid):'')+'&report='+encodeURIComponent(JSON.stringify(context));
    window.open('./devhub.html'+hash,'_blank','noopener');
