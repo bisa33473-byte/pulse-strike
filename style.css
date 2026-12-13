@@ -2140,7 +2140,6 @@ dialog.ps-pwa-modal::backdrop {
 .ps-soc-avatar{width:38px;height:38px;border-radius:50%;object-fit:cover;border:2px solid #7ce6d3;background:#132a40;flex:none}
 .ps-soc-avatar.big{width:46px;height:46px}
 .ps-soc-avatar.xl{width:76px;height:76px;border-width:3px}
-.ps-online-dot{width:9px;height:9px;border-radius:50%;background:#5ce0a0;box-shadow:0 0 8px #5ce0a0;margin-left:auto;flex:none}
 .ps-add-row{display:flex;gap:8px}
 .ps-add-row input{flex:1;min-width:0;padding:10px 12px;border-radius:9px;border:1px solid #43596b;background:#0a1826;color:#eef7fb;font:inherit;outline:none}
 .ps-add-row input:focus{border-color:#7ce6d3}
@@ -2150,7 +2149,7 @@ dialog.ps-pwa-modal::backdrop {
 .ps-soc-sub{margin:4px 0 0;font-size:14px;color:#cfe3ec;letter-spacing:.08em}
 .ps-friend-list{display:flex;flex-direction:column;gap:7px;flex:1;min-height:0;max-height:min(48dvh,440px);overflow-y:auto}
 .ps-friend{display:flex;align-items:center;gap:10px;background:#0a1826;border:1px solid #354e62;border-radius:11px;padding:9px 11px}
-.ps-friend.is-offline{opacity:.68}
+
 .ps-friend.is-request{border-color:#c6a45b}
 .ps-friend-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .ps-friend-main b{font-size:14px;color:#fff1c6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2307,4 +2306,71 @@ dialog.ps-pwa-modal::backdrop {
   #front .fdevlogEntry h3{font-size:15px}
   #front .fdevlogEntry p{font-size:12px}
   #front .fdevlogEntry time{margin-left:0;width:100%}
+}
+
+/* 6.7.6.8 · 通讯状态与手机安全区。面板的边框和内边距计入可用高度。 */
+.ps-chat-overlay,.ps-social-overlay,.ps-account-overlay,#chat-modal{
+  box-sizing:border-box;
+  padding:max(12px,calc(env(safe-area-inset-top,0px) + 8px))
+          max(10px,calc(env(safe-area-inset-right,0px) + 8px))
+          max(10px,calc(env(safe-area-inset-bottom,0px) + 8px))
+          max(10px,calc(env(safe-area-inset-left,0px) + 8px));
+}
+.ps-chat-panel,.ps-social-panel,.ps-account-panel,#chat-modal .modal-content{
+  box-sizing:border-box;max-width:100%;max-height:100%;min-width:0;min-height:0;overscroll-behavior:contain;
+}
+.ps-chat-panel{overflow:auto}
+.ps-chat-head,.ps-social-head,.ps-account-head{flex:none;align-items:center}
+.ps-social-head h2,.ps-account-head h2{min-width:0;overflow-wrap:anywhere}
+.ps-chat-x,.ps-social-x,.ps-account-x{box-sizing:border-box;width:44px;height:44px;flex:none;touch-action:manipulation;font-size:24px}
+.ps-chat-form{flex:none;align-items:stretch}
+.ps-chat-form .ps-chat-exit{background:#11293a;border-color:#618397;color:#daf4ff}
+.ps-chat-form button{min-height:44px;white-space:nowrap}
+.ps-chat-list{min-height:48px}
+.ps-chat-overlay{container-type:size}
+.ps-invite-banner{top:calc(env(safe-area-inset-top,0px) + 10px);box-sizing:border-box}
+.ps-presence{display:inline-flex;align-items:center;align-self:flex-start;gap:6px;flex:none;line-height:1.45;font-size:13px;font-weight:700;border-radius:20px;padding:2px 9px;border:1px solid;white-space:nowrap;margin:2px 0}
+.ps-presence::before{content:'';box-sizing:border-box;width:9px;height:9px;border-radius:50%;border:2px solid currentColor}
+.ps-presence.online{color:#80ffcc;background:#0c392f;border-color:#318365}
+.ps-presence.online::before{background:currentColor;box-shadow:0 0 7px #60ffbd99}
+.ps-presence.offline{color:#d4deec;background:#233245;border-color:#526780}
+.ps-presence.unknown{color:#ffdb94;background:#372e20;border-color:#80653b}
+.ps-me-card .ps-presence{align-self:center}
+.ps-profile-status .ps-room-detail{margin-left:8px}
+.ps-room-detail{overflow-wrap:anywhere}
+.ps-friend.is-online{border-left:3px solid #59e5af;background:linear-gradient(100deg,#103235,#0a1826 70%)}
+.ps-friend.is-offline .ps-soc-avatar{border-color:#708597;filter:saturate(.45)}
+.ps-friend.is-offline b{color:#bdcbd9}
+#ps-online-count{display:inline-block;color:#80ffcc;margin-left:6px;letter-spacing:normal;font-size:13px}
+.ps-friend-list{min-height:92px}
+.ps-friend-actions{max-width:43%}
+.ps-profile-head>div{min-width:0;overflow-wrap:anywhere}
+@media(max-width:720px),(max-height:520px){
+  .ps-chat-overlay,.ps-social-overlay,.ps-account-overlay,#chat-modal{padding-top:max(32px,calc(env(safe-area-inset-top,0px) + 8px))}
+  .ps-chat-panel,.ps-social-panel:not(.ps-profile-panel){height:100%}
+  .ps-social-head,.ps-account-head,.ps-chat-head{position:sticky;top:0;z-index:1;background:#11273b}
+  .ps-social-panel>*,.ps-account-head{flex-shrink:0}
+  .ps-friend-list{flex:1 0 100px;max-height:none}
+  .ps-chat-form input,.ps-add-row input,#chat-input{font-size:16px;min-width:0}
+  .ps-chat-form button{padding:8px 12px}
+  .ps-friend-actions button{min-height:40px}
+  .ps-friend{gap:7px;padding:8px}
+  .ps-soc-note{margin:0}
+  #chat-modal .modal-content{overflow:auto}
+  #chat-modal .close-modal{position:sticky;bottom:0;min-height:44px}
+}
+@media(max-width:400px){
+  .ps-friend-actions{max-width:64px}
+  .ps-chat-form{gap:5px}
+  .ps-chat-form button{padding:7px 9px;font-size:14px}
+}
+@media(max-height:520px){
+  .ps-social-panel,.ps-chat-panel{padding:8px}
+  .ps-friend-list{flex:auto;overflow:visible}
+  .ps-chat-note,.ps-chat-sub,.ps-chat-head small{display:none}
+}
+@container (max-height:420px){
+  .ps-chat-note,.ps-chat-sub,.ps-chat-head small{display:none}
+  .ps-chat-panel{padding:6px}
+  .ps-chat-status:empty{display:none}
 }

@@ -912,6 +912,7 @@
       '<div class="ps-chat-list" id="ps-chat-list"></div>' +
       '<p class="ps-chat-status" id="ps-chat-status" aria-live="polite"></p>' +
       '<form class="ps-chat-form" id="ps-chat-form">' +
+      '<button type="button" class="ps-chat-exit" data-chat="close" aria-label="退出世界聊天">退出</button>' +
       '<input type="text" id="ps-chat-input" maxlength="30" autocomplete="off" placeholder="输入广播内容（最多 30 字）">' +
       '<button type="submit" id="ps-chat-send">发送</button></form>' +
       '<p class="ps-chat-note">请文明交流，不要发送真实姓名、住址等隐私信息；广播所有人可见。</p>' +
@@ -970,9 +971,25 @@
     });
   }
 
+  // Mobile keyboards can shrink and pan the visible viewport without resizing the page.
+  function fitChatViewport() {
+    var view = window.visualViewport;
+    if (!view || view.scale !== 1) {
+      chatOverlay.style.removeProperty('height');
+      chatOverlay.style.removeProperty('top');
+      return;
+    }
+    chatOverlay.style.height = view.height + 'px';
+    chatOverlay.style.top = view.offsetTop + 'px';
+  }
   function chatOpen() {
     chatEnsureOverlay();
     chatOverlay.removeAttribute('hidden');
+    fitChatViewport();
+    if (window.visualViewport) {
+      visualViewport.addEventListener('resize', fitChatViewport);
+      visualViewport.addEventListener('scroll', fitChatViewport);
+    }
     chatSyncForm();
     chatLast = null;
     var list = document.getElementById('ps-chat-list');
@@ -986,6 +1003,10 @@
   }
 
   function chatClose() {
+    if (window.visualViewport) {
+      visualViewport.removeEventListener('resize', fitChatViewport);
+      visualViewport.removeEventListener('scroll', fitChatViewport);
+    }
     if (chatTimer) { clearInterval(chatTimer); chatTimer = null; }
     if (chatOverlay) chatOverlay.setAttribute('hidden', '');
   }
@@ -1039,7 +1060,7 @@
   }
 
   window.PSAccount = {
-    version: '6.7.6.7',
+    version: '6.7.6.8',
     initCache: initCache,
     isSupported: isSupported,
     isLoggedIn: function () { return !!profile; },
