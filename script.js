@@ -5084,13 +5084,24 @@ if(typeof document!=='undefined')(()=>{
  function load(k,f=null){try{return JSON.parse(localStorage.getItem((['resume','solo'].includes(k)?'ps.front5.':'ps.front2.')+k))??f}catch{return f}}
  function save(k,v){try{localStorage.setItem((['resume','solo'].includes(k)?'ps.front5.':'ps.front2.')+k,JSON.stringify(v))}catch{}}
  const random=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('');
- let state,solo,token='',code='',mode='free',multiplayer=false,busy=false,serial=0,timer,sfx=load('sound',true),audio,notice;
- let action='reload',dest='',focus='',target=0,count=1,zoom=1,pan=[0,0],frame='',drag,skip=false,menu='home';
+ let state,solo,token='',code='',mode='free',multiplayer=false,busy=false,serial=0,timer,sfx=load('sound',true),audio,audioIdle,notice;
+ let action='reload',dest='',focus='',target=0,count=1,zoom=1,pan=[0,0],frame='',drag,skip=false,menu='home',camRaf=0;
+ function suspendAudio(){clearTimeout(audioIdle);if(audio&&audio.state==='running')audio.suspend().catch(()=>{})}
  function tone(freq=560){
-  if(!sfx||!window.AudioContext)return;
-  try{audio||=new AudioContext();const o=audio.createOscillator(),v=audio.createGain(),t=audio.currentTime;
-  o.frequency.value=freq;o.frequency.exponentialRampToValueAtTime(freq*.65,t+.2);
-  v.gain.setValueAtTime(.04,t);v.gain.exponentialRampToValueAtTime(.0001,t+.28);o.connect(v).connect(audio.destination);o.start();o.stop(t+.3)}catch{}
+  if(!sfx||!window.AudioContext||document.hidden)return;
+  try{
+   audio||=new AudioContext();
+   clearTimeout(audioIdle);
+   const fire=()=>{
+    const o=audio.createOscillator(),v=audio.createGain(),t=audio.currentTime;
+    o.frequency.value=freq;o.frequency.exponentialRampToValueAtTime(freq*.65,t+.2);
+    v.gain.setValueAtTime(.04,t);v.gain.exponentialRampToValueAtTime(.0001,t+.28);
+    o.connect(v).connect(audio.destination);o.start();o.stop(t+.3);
+    audioIdle=setTimeout(suspendAudio,5000);
+   };
+   if(audio.state==='suspended')audio.resume().then(fire).catch(()=>{});
+   else fire();
+  }catch{}
  }
  function toast(t){$('fnotice').textContent=t;clearTimeout(notice);notice=setTimeout(()=>$('fnotice').textContent='',3800)}
  function dialog(title,html){pop.innerHTML='<div class="frow"><h2>'+title+'</h2>'+tool('close','cross','关闭')+'</div>'+html;if(!pop.open)pop.showModal();pop.scrollTop=0}
@@ -5274,6 +5285,18 @@ if(typeof document!=='undefined')(()=>{
    [0,1,2,3].map((i)=>'<circle class="fmote" style="animation-delay:-'+i*.61+'s" cx="'+(-24+i*15)+'" cy="'+(9-i*3)+'" r="'+(i%2+1.4)+'" fill="'+tint+'"/>').join('')+'</g>'
  }
  let density=load('dust',1),shake=load('shake',!matchMedia('(prefers-reduced-motion: reduce)').matches),demo='';
+ const glowSprites=new Map();
+ function glowSprite(c){
+  let s=glowSprites.get(c);
+  if(s)return s;
+  s=document.createElement('canvas');s.width=s.height=128;
+  const gctx=s.getContext('2d'),g=gctx.createRadialGradient(64,64,0,64,64,64);
+  g.addColorStop(0,c);g.addColorStop(.33,c+'85');g.addColorStop(1,c+'00');
+  gctx.fillStyle=g;gctx.fillRect(0,0,128,128);
+  if(glowSprites.size>24)glowSprites.clear();
+  glowSprites.set(c,s);
+  return s;
+ }
  const wonBy=(g,p)=>g.mode==='coop'?g.result==='讨伐成功':!g.units.some(u=>!u.dead&&u.side!==p.side)&&g.units.some(u=>!u.dead&&u.side===p.side);
  function sparkStage(host,svg,prev,data,fallen,final){
   const cv=document.createElement('canvas'),ctx=cv.getContext('2d'),pi=Math.PI,tau=2*pi,cos=Math.cos,sin=Math.sin;
@@ -5292,8 +5315,8 @@ if(typeof document!=='undefined')(()=>{
    ctx.beginPath();ctx.ellipse(x,y,r,r*aspect,0,a,b);ctx.strokeStyle=col;ctx.lineWidth=w;ctx.stroke()
   }
   function glow(x,y,r,c){
-   const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,c);g.addColorStop(.33,c+'85');g.addColorStop(1,c+'00');
-   ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r)
+   if(r<=.5)return;
+   ctx.drawImage(glowSprite(c),x-r,y-r,2*r,2*r)
   }
   function gem(x,y,r,c,a=0){
    ctx.save();ctx.translate(x,y);ctx.rotate(a);
@@ -5700,10 +5723,10 @@ if(typeof document!=='undefined')(()=>{
  }
  const readable=e=>/fetch|network|timeout|aborted|failed/i.test(e.message)?'连接失败，可重试或改用局域网房间。':e.message;
  function poll(){
-  clearTimeout(timer);if(!code||!state)return;
+  clearTimeout(timer);if(!code||!state||document.hidden)return;
   const stamp=serial;
   timer=setTimeout(async()=>{
-   if(stamp!==serial||busy)return;
+   if(stamp!==serial||busy||document.hidden)return;
    try{
     const data=await exchange(code,token,{type:'poll'});
     if(stamp!==serial||busy)return;
@@ -6013,9 +6036,14 @@ if(typeof document!=='undefined')(()=>{
   return [x+(w-width)/2+pan[0],y+(h-height)/2+pan[1],width,height]
  }
  function setCam(){
+  if(camRaf){cancelAnimationFrame(camRaf);camRaf=0}
   const c=camera(),map=$('fbig'),rect=$('fcam');
   if(map)map.setAttribute('viewBox',c.join(' '));
   if(rect)['x','y','width','height'].forEach((a,i)=>rect.setAttribute(a,c[i]))
+ }
+ function scheduleCam(){
+  if(camRaf)return;
+  camRaf=requestAnimationFrame(()=>{camRaf=0;if(state)setCam()})
  }
  function atlas(){
   hideTip();const p=F.at(state,state.me),can=!p.dead&&!state.choosing&&!p.order&&state.state==='fight';
@@ -6062,7 +6090,7 @@ if(typeof document!=='undefined')(()=>{
     (!mini&&light?'<polygon points="'+hex+'" fill="url(#ft-shade)"/>':'')+'</g>';
    if(!mini){
     const border=active?'#ffdc82':mark?'#fff':road.includes(k)?'#f8d285':reachable?'#a4fff1':'';
-    over+=at+outline+(light?'<g data-fresh="'+k+'">'+decor(t,i+j*3)+biome(t,i+j*3,k,g)+(speed&&density&&g.weather==='rain'&&(i+j)%2===0?'<ellipse class="pxRain" rx="10" ry="4" cy="14" fill="none" stroke="#ddffff" stroke-width="1.8" style="animation-delay:-'+Math.abs((i*3+j)%8)*.23+'s"/>':'')+'</g>':seen?'<polygon points="'+hex+'" transform="scale(.8)" fill="'+col+'" opacity=".22" filter="url(#ffog)"/>':'')+
+    over+=at+outline+(light?'<g data-fresh="'+k+'">'+decor(t,i+j*3)+biome(t,i+j*3,k,g)+(speed&&density&&g.weather==='rain'&&(i+j)%2===0?'<ellipse class="pxRain" rx="10" ry="4" cy="14" fill="none" stroke="#ddffff" stroke-width="1.8" style="animation-delay:-'+Math.abs((i*3+j)%8)*.23+'s"/>':'')+'</g>':seen?'<polygon points="'+hex+'" transform="scale(.86)" fill="'+col+'" opacity=".14"/><polygon points="'+hex+'" transform="scale(.66)" fill="'+col+'" opacity=".12"/>':'')+
     (unsafe?'<polygon points="'+hex+'" fill="#ee60443d" stroke="#ff7b69" stroke-width="2"/>':'')+
     (border?'<polygon points="'+hex+'" transform="scale(.92)" fill="'+(active?'#ffee8033':'none')+'" stroke="'+border+'" stroke-width="'+(active?4:2.5)+'"/>':'')+
     (light&&g.lit.includes(k)?'<text y="-20" text-anchor="middle" fill="#fff" font-size="25">✓</text>':'')+'</g>';
@@ -6090,7 +6118,7 @@ if(typeof document!=='undefined')(()=>{
    hits+=at+'<polygon data-cell="'+k+'" data-mini="'+Number(mini)+'" points="'+hex+'" fill="transparent"></polygon></g>'
   }
   const path=road.length&&!mini?'<polyline points="'+[p.pos,...road].map(k=>center(k).join(',')).join(' ')+'" stroke="#ffe8a4" fill="none" stroke-dasharray="7 5" stroke-width="4"/>':'';
-  return '<svg class="'+(mini?'fmini':'fbig')+'" id="'+(mini?'fmini':'fbig')+'" viewBox="'+view.join(' ')+'" aria-label="'+(mini?'个人小地图':'六角战场')+'">'+(mini?'':defs+'<defs><filter id="ffog"><feGaussianBlur stdDeviation="4"/></filter></defs>')+land+over+path+actors+(mini?'<rect id="fcam" fill="none" stroke="#fff" stroke-width="6" opacity=".7"/>':'')+hits+'</svg>'
+  return '<svg class="'+(mini?'fmini':'fbig')+'" id="'+(mini?'fmini':'fbig')+'" viewBox="'+view.join(' ')+'" aria-label="'+(mini?'个人小地图':'六角战场')+'">'+(mini?'':defs)+land+over+path+actors+(mini?'<rect id="fcam" fill="none" stroke="#fff" stroke-width="6" opacity=".7"/>':'')+hits+'</svg>'
  }
   const skies={mist:'雾潮',rain:'暴雨',storm:'灵能风暴',day:'圣辉',night:'长夜'};
  const arrows=['→','↘','↙','←','↖','↗'];
@@ -6295,7 +6323,7 @@ if(typeof document!=='undefined')(()=>{
   }
   board()
  }
- function changeZoom(f){zoom=Math.max(1,Math.min(3.5,zoom*f));setCam()}
+ function changeZoom(f){zoom=Math.max(1,Math.min(3.5,zoom*f));scheduleCam()}
  root.addEventListener('wheel',e=>{if(!playing&&!pop.open&&e.target.closest('#fbig')){e.preventDefault();changeZoom(e.deltaY<0?1.15:1/1.15)}},{passive:false});
  let holdTimer,held=false,startPress,touches=new Map(),pinch=0;
  function span(){const [a,b]=Array.from(touches.values());return Math.hypot(a.x-b.x,a.y-b.y)}
@@ -6320,7 +6348,7 @@ if(typeof document!=='undefined')(()=>{
   if(touches.size===2){let now=span();if(pinch>0)changeZoom(now/pinch);pinch=now;return}
   if(!drag||drag.id!==e.pointerId)return;
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-  if(Math.hypot(dx,dy)>5){skip=true;pan=[drag.pan[0]-dx/drag.scale,drag.pan[1]-dy/drag.scale];setCam()}
+  if(Math.hypot(dx,dy)>5){skip=true;pan=[drag.pan[0]-dx/drag.scale,drag.pan[1]-dy/drag.scale];scheduleCam()}
  });
  for(const e of ['pointerup','pointercancel'])window.addEventListener(e,ev=>{clearTimeout(holdTimer);touches.delete(ev.pointerId);drag=null;if(held)setTimeout(()=>{held=false;hideTip()},650)});
  root.addEventListener('change',e=>{
@@ -6392,7 +6420,7 @@ if(typeof document!=='undefined')(()=>{
   if(id==='answer63')answer63(arg);
   if(id==='guide')guide();if(id==='learnAll'||id==='learnFold')pop.querySelectorAll('#learnBody details:not([hidden])').forEach(d=>d.open=id==='learnAll');
   if(id==='full')document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
-  if(id==='sound'){sfx=!sfx;save('sound',sfx);root.querySelectorAll('[data-f=sound]').forEach(x=>x.innerHTML=icon(sfx?'sound':'mute'));if(pop.open)config();else toast(sfx?'音效已开启':'音效已关闭')}
+  if(id==='sound'){sfx=!sfx;save('sound',sfx);if(!sfx)suspendAudio();root.querySelectorAll('[data-f=sound]').forEach(x=>x.innerHTML=icon(sfx?'sound':'mute'));if(pop.open)config();else toast(sfx?'音效已开启':'音效已关闭')}
   if(id==='solo'||id==='online'){multiplayer=id==='online';setup()}
   if(id==='mode'){const tmp=$('fcode')?.value;mode=arg;setup();if(tmp)$('fcode').value=tmp}
   if(id==='classic')dialog('经典模式','<p>原版单机、机缘图鉴与联机大厅。</p>'+b('guest','游客进入','fprimary')+b('account','账号登录','fsecondary'));
@@ -6425,6 +6453,12 @@ if(typeof document!=='undefined')(()=>{
   if(busy||playing||held)return;
   if(tile){if(!skip)cell(tile.dataset.cell,+tile.dataset.mini);return}
   if(key){command(key);tone()}
+ });
+ document.addEventListener('visibilitychange',()=>{
+  const hidden=document.hidden;
+  root.classList.toggle('ps-bg-paused',hidden);
+  if(hidden)suspendAudio();
+  else if(code&&state&&!busy)poll();
  });
  window.__psGetFrontierState=()=>({menu,inBattle:!!(state&&(state.state==='fight'||state.choosing||state.state==='lobby'))||!!training||!!playing,training:!!training,playing:!!playing,hasRoom:!!code});
  home()
