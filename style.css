@@ -2019,3 +2019,17 @@ dialog.ps-pwa-modal::backdrop {
 .case63{border-inline-start:3px solid #e2b776;background:#ffcd7510;padding:10px 14px 1px;border-radius:0 10px 10px 0;color:#fce7c2;margin:12px 0}
 #front #fpop .cod63 b{color:#ffd591}
 @media(max-width:380px){#front #fpop:has(.cod63){padding:12px}#front #fpop .cod63 #tabs63 button{font-size:12px}}
+/* V6.5 • public zone timing, static overlays */
+#front .fviewport .zChip{position:absolute;top:5px;right:6px;max-width:calc(100% - clamp(95px,26vw,148px));z-index:3;min-height:30px;padding:5px 9px;background:#061e2af5;border:1px solid #63dfcb;color:#abfff1;font-size:clamp(11px,3vw,14px);line-height:1.35;font-weight:750;border-radius:9px;box-shadow:0 2px 9px #0006}
+#front .fviewport .zHot{background:#6a1024;color:white;border-color:#ff8793}
+#front .fviewport .zSoon{background:#402912;color:#ffe489;border-color:#ffcc49}
+.zPair{display:grid;grid-template-columns:1fr 1fr;gap:7px;text-align:center}
+.zPair section{background:#091924;border:1px solid #468d87;color:#93ffea;border-radius:13px;padding:8px 3px;min-width:0}
+.zPair section+section{color:#ffdc75;border-color:#b6883c}
+.zPair svg{display:block;width:100%;margin:6px auto;max-height:185px}
+.zPair strong,.zPair small{display:block;font-size:13px}.zPair small{color:#ffbdbf;margin-top:4px}
+
+#front .awakeningBreak{pointer-events:none;position:absolute;z-index:5;left:50%;bottom:12%;transform:translateX(-50%);background:linear-gradient(110deg,#0a2035fa,#102b3bf7);border:1px solid #e8c888ab;border-radius:13px;box-shadow:0 6px 24px #02101c99;padding:11px 14px;display:grid;gap:5px;text-align:center;width:max-content;max-width:90%;color:#f9f3dc;font-size:15px;line-height:1.4}
+#front .awakeningBreak span{font-size:13px;color:#a5f3dd}
+#front .awakeningBreak small,.awakeningStage{font-size:13px;color:#ffdc91;border-top:1px solid #ecd59844;padding-top:6px}
+.awakeningStage{margin-top:9px;font-weight:700}
