@@ -244,8 +244,11 @@ function enterGameHub() {
   showHub();
 }
 
+let legacyPresenceBound = false, legacyFriendReqBound = false, legacyInvitesBound = false, legacyJoinReqBound = false;
 function setupPresence() {
   if (isGuestMode || !backendAvailable || !db) return;
+  if (legacyPresenceBound) return;
+  legacyPresenceBound = true;
   const connectedRef = db.ref(".info/connected");
   connectedRef.on("value", function(snap) {
     if (snap.val() === true && currentUser.uid) {
@@ -468,6 +471,18 @@ function showHub() {
 
   if (!isGuestMode && backendAvailable && db) listenToFriendRequests();
   updateMyPresence('idle', '', 0);
+}
+
+// 6.7.3：从圣魔机缘（经典模式）回到焦土战线，不刷新页面、不丢登录态
+function returnToFrontier() {
+  try { stopGlobalChat(); } catch (e) {}
+  ['auth-overlay','hub-overlay','mode-overlay','chat-modal','friends-modal','leaderboard-modal','profile-modal','rules-modal','codex-modal','game-container','waiting-room'].forEach(function(id) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  });
+  const frontEl = document.getElementById('front');
+  if (frontEl) frontEl.hidden = false;
+  if (window.__psShowHome) window.__psShowHome();
 }
 
 function updateCustomTitle() {
@@ -854,6 +869,8 @@ function sendFriendRequest() {
 
 function listenToFriendRequests() {
   if (isGuestMode || !backendAvailable || !db) return;
+  if (legacyFriendReqBound) return;
+  legacyFriendReqBound = true;
   db.ref('friend_requests/' + currentUser.uid).on('value', function(snap) {
     const data = snap.val();
     const area = document.getElementById('friend-requests-area');
@@ -913,11 +930,19 @@ function renderFriendsList() {
 
       if (isOnline) {
           if (fUser.roomStatus === 'playing') {
-              statusDot = `<span style='color:var(--red);'>🔴 激战中 (第${fUser.roomRound || 1}回合)</span>`;
-              actionBtn = `<button class="setup-btn host-btn" style="padding:4px 8px; font-size:0.7em;" onclick="spectateRoom('${fUser.currentRoomId}')">隐匿观战</button>`;
+              if (fUser.roomGame === 'frontier') {
+                  statusDot = `<span style='color:var(--red);'>🔴 焦土战线对局中 (第${fUser.roomRound || 1}回合)</span>`;
+              } else {
+                  statusDot = `<span style='color:var(--red);'>🔴 激战中 (第${fUser.roomRound || 1}回合)</span>`;
+                  actionBtn = `<button class="setup-btn host-btn" style="padding:4px 8px; font-size:0.7em;" onclick="spectateRoom('${fUser.currentRoomId}')">隐匿观战</button>`;
+              }
           } else if (fUser.roomStatus === 'waiting') {
-              statusDot = `<span style='color:var(--gold);'>🟡 房间 ${fUser.currentRoomId} 中</span>`;
-              actionBtn = `<button class="setup-btn join-btn" style="padding:4px 8px; font-size:0.7em;" onclick="requestJoinRoom('${fUser.currentRoomId}', '${fUid}')">申请跃迁</button>`;
+              if (fUser.roomGame === 'frontier') {
+                  statusDot = `<span style='color:var(--gold);'>🟡 焦土战线房间 ${fUser.currentRoomId} 中</span>`;
+              } else {
+                  statusDot = `<span style='color:var(--gold);'>🟡 房间 ${fUser.currentRoomId} 中</span>`;
+                  actionBtn = `<button class="setup-btn join-btn" style="padding:4px 8px; font-size:0.7em;" onclick="requestJoinRoom('${fUser.currentRoomId}', '${fUid}')">申请跃迁</button>`;
+              }
           } else {
               statusDot = `<span style='color:var(--green);'>🟢 大厅闲置</span>`;
               if (gameState && gameState.status === 'waiting' && myRole !== 'spectator' && currentRoomId !== "") {
@@ -953,6 +978,8 @@ function sendRoomInvite(friendUid) {
 }
 
 function listenToInvites() {
+  if (legacyInvitesBound) return;
+  legacyInvitesBound = true;
   db.ref('invites/' + currentUser.uid).on('value', function(snap) {
     const data = snap.val(); if (!data) return;
     if (Date.now() - data.timestamp > 60000) { db.ref('invites/' + currentUser.uid).remove(); return; }
@@ -5158,6 +5185,7 @@ if(typeof document!=='undefined')(()=>{
  const random=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('');
  let state,solo,token='',code='',mode='free',multiplayer=false,busy=false,serial=0,timer,sfx=load('sound',true),audio,audioIdle,notice;
  let action='reload',dest='',focus='',target=0,count=1,zoom=1,pan=[0,0],frame='',drag,skip=false,menu='home',camRaf=0;
+ let spectateCode='',spectateTimer=null,spectateCache=null;
  function suspendAudio(){clearTimeout(audioIdle);if(audio&&audio.state==='running')audio.suspend().catch(()=>{})}
  function tone(freq=560){
   if(!sfx||!window.AudioContext||document.hidden)return;
@@ -5225,7 +5253,7 @@ if(typeof document!=='undefined')(()=>{
    const id=u&&u.uid?String(u.uid):'';
    if(!/^\d{6}$/.test(id)||A.avatarCached(id)||avatarFetching.has(id))continue;
    avatarFetching.add(id);
-   A.loadAvatar(id).then(()=>{avatarFetching.delete(id);if(menu==='lobby')lobby();else if(menu==='game'&&!playing)board()}).catch(()=>avatarFetching.delete(id));
+   A.loadAvatar(id).then(()=>{avatarFetching.delete(id);if(menu==='lobby')lobby();else if(menu==='game'&&!playing)board();else if(menu==='spectate')spectateRender()}).catch(()=>avatarFetching.delete(id));
   }
  }
  const tools=()=>'<div class="fgroup">'+accountChip()+tool('pwa','pwa','离线、安装与存档管理')+tool('guide','book','玩法说明')+tool('sound',sfx?'sound':'mute','切换音效')+(document.fullscreenEnabled?tool('full','full','全屏'):'')+'</div>';
@@ -5344,7 +5372,7 @@ if(typeof document!=='undefined')(()=>{
  }
  function speedLabel(){return ['关闭','标准','快速'][speed]}
  function config(){
-   dialog('战场设置',b('accountpanel','账号与资料','fsecondary')+b('chat','世界聊天','fsecondary')+b('hub66','反馈问题 · 云端 DevHub','fsecondary')+(!state?b('gallery','✦　演出试映 · 看击杀与复活','fprimary'):'')+'<h3>结算动画</h3><div class="fmodes">'+['关闭','标准','快速'].map((v,i)=>b('speed:'+i,v,i===speed?'sel':'')).join('')+'<p>普通回合约 1.7 秒，快速减半。决胜演出可跳过。关闭后直接显示结果。</p><div class="fmodes">'+b('dust:0','轻量粒子',!density?'sel':'')+b('dust:1','丰富粒子',density?'sel':'')+b('shake',shake?'震屏开':'震屏关',shake?'sel':'')+'</div>'+b('sound',sfx?'关闭音效':'开启音效','fsecondary')+b('pwa','离线、安装与存档迁移','fsecondary')+b('guide','纯文字教程','fsecondary')+b('roster','参战者与机缘','fsecondary'))
+   dialog('战场设置',b('accountpanel','账号与资料','fsecondary')+b('friends','特工通讯','fsecondary')+b('chat','世界聊天','fsecondary')+b('hub66','反馈问题 · 云端 DevHub','fsecondary')+(!state?b('gallery','✦　演出试映 · 看击杀与复活','fprimary'):'')+'<h3>结算动画</h3><div class="fmodes">'+['关闭','标准','快速'].map((v,i)=>b('speed:'+i,v,i===speed?'sel':'')).join('')+'<p>普通回合约 1.7 秒，快速减半。决胜演出可跳过。关闭后直接显示结果。</p><div class="fmodes">'+b('dust:0','轻量粒子',!density?'sel':'')+b('dust:1','丰富粒子',density?'sel':'')+b('shake',shake?'震屏开':'震屏关',shake?'sel':'')+'</div>'+b('sound',sfx?'关闭音效':'开启音效','fsecondary')+b('pwa','离线、安装与存档迁移','fsecondary')+b('guide','纯文字教程','fsecondary')+b('roster','参战者与机缘','fsecondary'))
  }
  // Use real orders for both sides. The advanced entry replays the first four turns.
  const course=[
@@ -5844,15 +5872,73 @@ if(typeof document!=='undefined')(()=>{
   }
   tick(start)
  }
+ // ==================== 6.7.3 好友观战：读取 frontier_v5 房间公开快照 ====================
+ function spectateStop(){if(spectateTimer){clearInterval(spectateTimer);spectateTimer=null}spectateCode='';spectateCache=null}
+ function spectateFetch(code){
+  const url=firebaseConfig.databaseURL.replace(/\/$/,'')+'/frontier_v5/'+encodeURIComponent(code)+'.json';
+  return fetch(url,{cache:'no-store',signal:AbortSignal.timeout(9000)}).then(function(r){
+   if(!r.ok)throw Error('房间读取失败，请检查网络');
+   return r.text().then(function(t){
+    if(!t||t==='null')throw Error('房间不存在或已解散');
+    let v=JSON.parse(t);
+    if(typeof v==='string')v=JSON.parse(v); // 房间实际存的是 JSON 字符串
+    if(!v||!v.units)throw Error('房间数据异常');
+    return v
+   })
+  })
+ }
+ function spectateOpen(code){
+  code=String(code||'').trim().toUpperCase();
+  if(!/^[A-Z0-9]{6}$/.test(code))return toast('房间号无效');
+  if(state||training)return toast('请先离开当前对局，再观看好友');
+  spectateStop();spectateCode=code;menu='spectate';root.classList.remove('isHome');pop.close();
+  field.innerHTML='<div class="fspectate"><p class="fspectate-load">正在连接观战房间 '+code+'…</p></div>';
+  spectateTick(true);
+  spectateTimer=setInterval(function(){if(!document.hidden)spectateTick(false)},1500)
+ }
+ function spectateTick(first){
+  if(menu!=='spectate'||!spectateCode)return;
+  spectateFetch(spectateCode).then(function(g){
+   if(menu!=='spectate'||!spectateCode)return;
+   spectateCache=g;spectateRender()
+  }).catch(function(e){
+   if(menu!=='spectate')return;
+   if(first){spectateStop();toast('观战失败：'+(e&&e.message||'房间不可用'));home()}
+   else{const el=field.querySelector('.fspectate-status');if(el)el.textContent='观战连接中断，正在重试…'}
+  })
+ }
+ function spectateRender(){
+  const g=spectateCache;if(!g||menu!=='spectate')return;
+  const units=g.units.map(function(u){return Object.assign({},u,{dead:u.hp===0||!!u.dead,uid:u.uid||'',ai:!!u.ai,max:u.max||8})});
+  const keys=Object.keys(g.map||{});
+  const started=(g.state==='fight'||g.state==='end')&&g.map;
+  const fakeP={id:0,pos:keys.indexOf('0,0')>=0?'0,0':(keys[0]||'0,0'),seen:keys,side:1,dead:false,memory:{}};
+  g.vis=keys;g.me=0;g.shadows=g.shadows||[];g.clues=g.clues||[];
+  state=g;dest='';focus='';action='reload';cellAim=false;volley=[];target=0;pin='';march='';playing=false;training=false;
+  const modesText={free:'自由混战',team:'分队对抗',coop:'三人讨伐'}[g.mode]||g.mode;
+  const fieldName=(F.fields[g.field]&&F.fields[g.field][0])||'';
+  const roster=units.map(function(u){
+   return '<div class="funit '+(u.dead?'fdead':'')+'">'+av(u)+'<i style="color:'+alignColor(u)+'">P'+u.id+'</i><span>'+F.clean(u.name)+(u.ai?' · AI':'')+'</span><small>'+(u.dead?'退场':'♥ '+u.hp+'　弹 '+u.ammo+'　盾 '+u.shield)+'</small></div>'
+  }).join('');
+  const mapHtml=started?'<div class="fviewport">'+tileMap(g,fakeP,false,{})+'<div class="fspectate-badge">观战 · 第 '+g.round+' 回合</div></div>':'<div class="fspectate-lobby"><b>房间尚未开战</b><p>模式　'+modesText+'　·　房主 '+(units[0]?F.clean(units[0].name):'—')+'</p><p class="fspectate-status">等待房主开始战斗…</p></div>';
+  field.innerHTML='<div class="fgame fspectate">'+
+   '<header><div class="fgroup">'+tool('specExit','back','退出观战')+'<strong>观战 · '+spectateCode+'</strong><span class="fspectate-live">实时</span></div><div class="fgroup"><span class="fspectate-room">'+(started?'第 '+g.round+' 回合':'战前大厅')+'　·　'+modesText+'</span></div></header>'+
+   '<div class="fplay"><section class="fmap"><div class="frow fbrief"><b>'+(started?'战场快照':'等待开战')+'</b><span class="fspectate-status">'+((fieldName?fieldName+'　·　':'')+'每 1.5 秒自动刷新')+'</span></div>'+crewStrip(g,fakeP)+mapHtml+'</section>'+
+   '<aside><div class="frow"><strong>参战者</strong><small>观战</small></div>'+roster+'<div class="frecent">观战不会暴露你的位置，也不能操作或聊天。</div></aside></div>'+
+   '<section class="fdock fspectate-dock"><span>观战模式 · 数据来自房间公开快照</span>'+b('specExit','返回大厅','fprimary')+'</section></div>'
+ }
  function home(){
+  spectateStop();
+  if(window.PSSocial)PSSocial.clearRoom();
+  const frontEl=document.getElementById('front');if(frontEl)frontEl.hidden=false;
   clearAwakening();
   $('fnotice').textContent='';clearTimeout(notice);  halt();root.classList.add('isHome');clearAim();hideTip();opening=false;clearTimeout(introTimer);pin=blindCell='';cellAim=false;training=false;cast=false;queued=null;sequence++;playing=false;root.classList.remove('fbusiness');root.classList.toggle('fxoff',!speed);
   clearTimeout(timer);serial++;pop.close();menu='home';state=null;code='';frame='';solo=null;
-  const back=load('resume'),local=load('solo'),appVer=window.__PS_APP_VERSION__||'6.7.2';
+  const back=load('resume'),local=load('solo'),appVer=window.__PS_APP_VERSION__||'6.7.3';
   field.innerHTML='<div class="fhome">'+art()+'<header>'+brand+tools()+'</header><div class="fhero"><section><div class="fkicker">PULSE STRIKE　 /　 V'+appVer+'</div><h1>焦土战线</h1><p>循声辨影，穿过雾中的猎场。与好友交锋，<br>或三人并肩，讨伐深渊领主。</p><div class="fstack">'+
    b('academy',icon('book')+'新手训练 · 实操与图鉴','flesson')+b('solo',icon('map')+'单机演练','fprimary')+b('online',icon('users')+'联机大厅','fsecondary')+b('chat',icon('chat')+'世界聊天','fsecondary')+
    (back?b('resume','重连房间 '+back.id,'fresume'):'')+(local?b('continue','继续单机 · '+modes[local.g.mode],'fresume'):'')+
-   '<div class="frow">'+b('classic','经典模式')+b('config','设置')+b('hub66','测试反馈')+'</div></div></section></div><footer>圣魔机缘　 /　 战术测试版 <span>'+(lan?'局域网主机':'V'+appVer+'　·　战场回响')+'</span></footer></div>';
+   '<div class="frow">'+b('classic','经典模式')+b('friends','特工通讯<span id="ps-friend-badge" class="fBadge" hidden></span>')+b('config','设置')+b('hub66','测试反馈')+'</div></div></section></div><footer>圣魔机缘　 /　 战术测试版 <span>'+(lan?'局域网主机':'V'+appVer+'　·　战场回响')+'</span></footer></div>';
   window.dispatchEvent(new CustomEvent('ps:screen-change',{detail:{menu:'home'}}))
  }
   function setup(){
@@ -5963,6 +6049,7 @@ if(typeof document!=='undefined')(()=>{
   }
   if(awakeningPause&&(data.state!=='fight'||data.session!==awakeningPause.session||data.round!==awakeningPause.round||!F.at(data,data.me)?.offer))clearAwakening();
   state=data;if(prev?.state!==data.state)pop.close();
+  if(window.PSSocial){if(code&&!training)PSSocial.setRoom({code:code,status:data.state==='lobby'?'waiting':'playing',round:data.round,mode:data.mode});else PSSocial.clearRoom()}
   if(data.state==='lobby'){menu='lobby';frame='';lobby();return}
   const next=data.session+'/'+data.round;
   if(next!==frame||data.state==='end'){
@@ -6221,7 +6308,7 @@ if(typeof document!=='undefined')(()=>{
  }
 
  const colors=['#72f2e0','#ff9a81','#f5cd74','#bc9bff','#92d7ff','#fa7799'];
- function alignColor(u){return u.id===state.me?'#73f7dd':u.side===F.at(state,state.me).side?'#95cfff':['#ffb958','#ff8b74','#edcf85','#bc9bff','#92d7ff','#fa7799'][u.id-1]}
+ function alignColor(u){return u.id===state.me?'#73f7dd':u.side===(F.at(state,state.me)?.side)?'#95cfff':['#ffb958','#ff8b74','#edcf85','#bc9bff','#92d7ff','#fa7799'][u.id-1]}
  let blindCell='',cellAim=false,pin='',introTimer,opening=false;
  const tip=document.createElement('div');tip.className='fBubble';root.append(tip);
  function inspect(k){
@@ -6580,7 +6667,9 @@ if(typeof document!=='undefined')(()=>{
  function command(cmd){
   if(march&&cmd!=='halt')halt();
   const [id,arg]=cmd.split(':'),u=state&&F.at(state,state.me);
-   if(id==='accountpanel'){pop.close();if(window.PSAccount)PSAccount.openPanel();return}
+  if(id==='accountpanel'){pop.close();if(window.PSAccount)PSAccount.openPanel();return}
+  if(id==='friends'){pop.close();if(window.PSSocial)PSSocial.openFriends();return}
+  if(id==='specExit'){spectateStop();state=null;home();return}
    if(id==='chat'){pop.close();if(window.PSChat)PSChat.open();return}
   if(id==='readTile63'){shelf=0;needle='';scrollBook=0;entry63(arg)}if(id==='intel')intel();
   if(id==='hunter')hunterLesson();
@@ -6627,7 +6716,7 @@ if(typeof document!=='undefined')(()=>{
   if(id==='hub66'){
    const acct=(window.PSAccount&&PSAccount.isLoggedIn())?PSAccount.profile():null;
    const who=acct?(acct.nickname||acct.username):F.clean($('fname')?.value||load('name',''));
-   const context={version:'6.7.2',who:who,uid:acct?String(acct.uid):''};
+   const context={version:'6.7.3',who:who,uid:acct?String(acct.uid):''};
    if(state&&state.state!=='lobby'&&u)Object.assign(context,{round:state.round,mode:modes[state.mode],map:F.fields[state.field]?.[0]||'合作讨伐',seat:u.id,hp:u.hp,ammo:u.ammo,shield:u.shield,ap:u.ap,log:(u.news||[]).slice(0,5)});
    const hash='#cloud=1&who='+encodeURIComponent(who)+'&uid='+encodeURIComponent(acct?String(acct.uid):'')+'&report='+encodeURIComponent(JSON.stringify(context));
    window.open('./devhub.html'+hash,'_blank','noopener');
@@ -6688,6 +6777,26 @@ if(typeof document!=='undefined')(()=>{
   else if(code&&state&&!busy)poll();
  });
  window.__psGetFrontierState=()=>({menu,inBattle:!!(state&&(state.state==='fight'||state.choosing||state.state==='lobby'))||!!training||!!playing,training:!!training,playing:!!playing,hasRoom:!!code});
- window.addEventListener('ps:account-change',()=>{if(menu==='home')home();else if(menu==='setup')setup()});
+ window.__psShowHome=function(){const frontEl=document.getElementById('front');if(frontEl)frontEl.hidden=false;home()};
+ window.__psSpectate=function(roomCode){spectateOpen(roomCode)};
+ window.__psCurrentRoomInfo=function(){if(!code||!state)return null;return {code:code,status:state.state==='lobby'?'waiting':'playing',round:state.round||0,mode:state.mode||'free'}};
+ window.__psJoinRoom=function(roomCode){
+  const rid=String(roomCode||'').trim().toUpperCase();
+  if(!/^[A-Z0-9]{6}$/.test(rid)){toast('房间号无效');return}
+  if(state||training){toast('请先离开当前对局，再加入好友房间');return}
+  if(code===rid){toast('已经在这个房间');return}
+  if(window.PSSocial)PSSocial.closeFriends();
+  spectateStop();state=null;
+  const frontEl=document.getElementById('front');if(frontEl)frontEl.hidden=false;
+  ['auth-overlay','hub-overlay','mode-overlay','chat-modal','friends-modal','leaderboard-modal','profile-modal','rules-modal','codex-modal'].forEach(function(x){const el=document.getElementById(x);if(el)el.style.display='none'});
+  multiplayer=true;mode='free';setup();
+  const inp=$('fcode');if(inp)inp.value=rid;
+  enter('join');
+ };
+ window.addEventListener('ps:account-change',()=>{
+  if(menu==='home')home();
+  else if(menu==='setup')setup();
+  else if(state&&code&&window.PSSocial)PSSocial.setRoom({code:code,status:state.state==='lobby'?'waiting':'playing',round:state.round||0,mode:state.mode});
+ });
  home()
  })();

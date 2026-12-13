@@ -1143,7 +1143,8 @@ body.briefing-open{overflow:hidden}
 #front .fprimary,#front .fprimary:enabled:hover{color:#0b2b32;background:linear-gradient(110deg,#9ff5dc,#5aced1);border-color:#97fff2;box-shadow:0 5px 24px #46daba15}
 #front .fsecondary{background:#162e41;border-color:#456177;color:#d9eaf3}
 #front .fstack>.fprimary,#front .fstack>.fsecondary{min-height:58px;font-size:19px;letter-spacing:.16em}
-#front .fstack .frow button{flex:1;font-size:15px;color:#c9d9df}
+#front .fstack .frow{gap:6px}
+#front .fstack .frow button{flex:1;font-size:13px;color:#c9d9df;padding-left:2px;padding-right:2px;white-space:nowrap;letter-spacing:0}
 #front .fstack .frow:before{content:'';height:16px;width:1px;background:#41586d;order:1}
 .fstack .frow button:last-child{order:2}
 #front .fresume{color:var(--mint);display:block;margin:4px auto;font-size:14px}
@@ -2121,4 +2122,85 @@ dialog.ps-pwa-modal::backdrop {
   #front .fcrewItem small{font-size:10px}
   #front .fcrewItem .fav{width:21px;height:21px}
   #front .vDossier .fav{width:40px;height:40px}
+}
+
+/* ===== 6.7.3 特工通讯 / 好友档案 / 观战 / 邀请 ===== */
+#front .fBadge{display:inline-block;min-width:16px;height:16px;line-height:16px;padding:0 4px;margin-left:5px;border-radius:999px;background:#ff5f6d;color:#fff;font-size:11px;font-weight:700;text-align:center;vertical-align:middle}
+#front .fBadge[hidden]{display:none}
+.ps-chat-avatar,.ps-chat-name{cursor:pointer}
+.ps-social-overlay{position:fixed;inset:0;z-index:2050;display:flex;align-items:center;justify-content:center;padding:16px;background:#030b14cc;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif;color:#e7f2f7}
+.ps-social-overlay[hidden]{display:none!important}
+.ps-social-panel{width:min(96vw,600px);height:auto;max-height:88dvh;overflow:auto;display:flex;flex-direction:column;gap:10px;background:linear-gradient(135deg,#132a40f7,#06121ff5);border:1px solid #897958;border-radius:16px;box-shadow:0 28px 90px #0009;padding:18px}
+.ps-profile-panel{height:auto;max-height:88dvh;width:min(94vw,460px)}
+.ps-social-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ps-social-head h2{margin:0;font-size:20px;color:#ffe4ac;letter-spacing:.06em}
+.ps-social-x{width:34px;height:34px;border-radius:50%;border:1px solid #43596b;background:#0a1826;color:#d5ebe9;font-size:20px;line-height:1;cursor:pointer;padding:0;flex:none}
+.ps-social-x:hover{border-color:#7ce6d3}
+.ps-me-card{display:flex;align-items:center;gap:10px;background:#0a1826;border:1px solid #43596b;border-radius:12px;padding:10px 12px;flex:none}
+.ps-soc-avatar{width:38px;height:38px;border-radius:50%;object-fit:cover;border:2px solid #7ce6d3;background:#132a40;flex:none}
+.ps-soc-avatar.big{width:46px;height:46px}
+.ps-soc-avatar.xl{width:76px;height:76px;border-width:3px}
+.ps-online-dot{width:9px;height:9px;border-radius:50%;background:#5ce0a0;box-shadow:0 0 8px #5ce0a0;margin-left:auto;flex:none}
+.ps-add-row{display:flex;gap:8px}
+.ps-add-row input{flex:1;min-width:0;padding:10px 12px;border-radius:9px;border:1px solid #43596b;background:#0a1826;color:#eef7fb;font:inherit;outline:none}
+.ps-add-row input:focus{border-color:#7ce6d3}
+.ps-add-row button,.ps-friend-actions button,.ps-profile-actions button{padding:8px 12px;border-radius:8px;border:1px solid #5a7488;background:#122334;color:#d7e9f2;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.ps-add-row button:hover,.ps-friend-actions button:hover,.ps-profile-actions button:hover{border-color:#7ce6d3}
+.ps-friend-actions button.primary,.ps-profile-actions button.primary,.ps-invite-actions button.primary{background:linear-gradient(105deg,#e4ae61,#ffe7aa 52%,#f4bc6b);border-color:#ffedb5;color:#251908;font-weight:700}
+.ps-soc-sub{margin:4px 0 0;font-size:14px;color:#cfe3ec;letter-spacing:.08em}
+.ps-friend-list{display:flex;flex-direction:column;gap:7px;flex:1;min-height:0;max-height:min(48dvh,440px);overflow-y:auto}
+.ps-friend{display:flex;align-items:center;gap:10px;background:#0a1826;border:1px solid #354e62;border-radius:11px;padding:9px 11px}
+.ps-friend.is-offline{opacity:.68}
+.ps-friend.is-request{border-color:#c6a45b}
+.ps-friend-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.ps-friend-main b{font-size:14px;color:#fff1c6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ps-friend-main small{font-size:12px;color:#9fb6c4;line-height:1.4}
+.ps-friend-main .ps-uid{font-size:11px;color:#7f97a8;font-family:monospace}
+.ps-friend-actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;flex:none}
+.ps-soc-empty{color:#9fb6c4;text-align:center;margin:18px 0;font-size:13px}
+.ps-soc-note{font-size:11px;color:#8fa7b6;margin:0}
+.ps-profile-overlay .ps-social-panel{gap:8px}
+.ps-profile-head{display:flex;align-items:center;gap:14px}
+.ps-profile-head b{display:block;font-size:19px;color:#fff1c6}
+.ps-profile-head small{display:block;color:#9fb6c4;font-size:12px;line-height:1.5}
+.ps-profile-status{margin:4px 0 0;color:#9fdcff;font-size:13px}
+.ps-profile-sig{margin:0;color:#e4ae61;font-size:13px}
+.ps-profile-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.ps-tag{display:inline-block;padding:7px 11px;border-radius:8px;border:1px dashed #5a7488;color:#9fb6c4;font-size:12px}
+.ps-invite-banner{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:2150;display:flex;align-items:center;gap:14px;max-width:calc(100vw - 24px);padding:10px 14px;background:linear-gradient(110deg,#1a2a18f2,#0d1b14f8);border:1px solid #e8c888;border-radius:12px;box-shadow:0 10px 40px #000a;color:#f4f0dc;font:14px/1.45 system-ui,"Microsoft YaHei",sans-serif}
+.ps-invite-banner[hidden]{display:none!important}
+.ps-invite-text{min-width:0}
+.ps-invite-text b{color:#ffe4ac}
+.ps-invite-text code{font:bold 15px monospace;color:#8df3c1;letter-spacing:.08em;margin:0 3px}
+.ps-invite-text small{display:block;color:#9fb6c4;font-size:11px}
+.ps-invite-actions{display:flex;gap:6px;flex:none}
+.ps-invite-actions button{padding:7px 12px;border-radius:8px;border:1px solid #5a7488;background:#122334;color:#d7e9f2;font:inherit;font-size:13px;cursor:pointer}
+.ps-invite-actions button.primary{background:linear-gradient(105deg,#e4ae61,#ffe7aa 52%,#f4bc6b);border-color:#ffedb5;color:#251908;font-weight:700}
+#front .fgame.fspectate{width:min(96vw,1230px)}
+#front .fspectate .fplay{grid-template-columns:minmax(0,1fr) 260px}
+#front .fspectate .fmap{min-height:0}
+#front .fspectate .fviewport{height:calc(100dvh - 330px);min-height:300px}
+#front .fspectate-live{font-size:12px;color:#8df3c1;border:1px solid #5ce0a0;border-radius:999px;padding:2px 9px}
+#front .fspectate-room{font-size:13px;color:#9fb6c4}
+#front .fspectate-badge{position:absolute;left:10px;top:8px;z-index:3;padding:3px 9px;border-radius:999px;background:#061321d9;border:1px solid #63dfcb;color:#abfff1;font-size:12px;font-weight:700}
+#front .fspectate-lobby{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:radial-gradient(ellipse,#25435b,#081422 85%);min-height:300px;color:#cfe3ec}
+#front .fspectate-lobby b{font-size:19px;color:#ffe4ac}
+#front .fspectate-load{padding:60px 20px;text-align:center;color:#cfe3ec;font-size:16px}
+#front .fspectate-status{color:#9fb6c4;font-size:12px}
+#front .fspectate-dock{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 18px}
+#front .fspectate-dock span{font-size:12px;color:#9fb6c4}
+#front .fspectate-dock>button{margin:0;width:auto;min-height:38px;padding:0 18px}
+@media(max-width:720px){
+  .ps-social-overlay{padding:8px}
+.ps-social-panel{width:100%;height:94dvh;max-height:94dvh;padding:13px;border-radius:14px}
+  .ps-social-head h2{font-size:17px}
+  .ps-friend-actions button{padding:7px 9px;font-size:12px}
+  .ps-friend-main b{font-size:13px}
+  .ps-invite-banner{top:8px;padding:9px 11px;gap:9px;width:calc(100vw - 16px)}
+  .ps-invite-text code{font-size:13px}
+  .ps-invite-actions button{padding:7px 9px}
+  #front .fspectate .fplay{display:block}
+  #front .fspectate .fviewport{height:44svh;min-height:240px}
+  #front .fspectate-dock{flex-direction:column;align-items:stretch}
+  #front .fspectate-dock>button{width:100%}
 }

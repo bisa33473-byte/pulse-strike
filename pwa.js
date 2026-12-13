@@ -4,7 +4,7 @@
 (function (rootScope) {
   'use strict';
 
-  const APP_VERSION = (typeof window !== 'undefined' && window.__PS_APP_VERSION__) || '6.7.2';
+  const APP_VERSION = (typeof window !== 'undefined' && window.__PS_APP_VERSION__) || '6.7.3';
   const SAVE_SCHEMA = 1;
   const MAX_IMPORT_BYTES = 512 * 1024;
   const CHECK_INTERVAL_MS = 5 * 60 * 1000;

@@ -825,6 +825,10 @@
       avatar.alt = '';
       avatar.src = chatAvatarUrl(msg);
       avatar.onerror = function () { avatar.onerror = null; avatar.src = DEFAULT_AVATAR; };
+      avatar.title = '查看资料 / 加好友';
+      avatar.onclick = function () {
+        if (window.PSSocial && msg.uid && msg.uid !== 'GUEST') window.PSSocial.openProfile(msg.uid, { username: msg.username, title: msg.title, avatar: msg.avatar });
+      };
       var content = document.createElement('div');
       content.className = 'ps-chat-content';
       if (!self) {
@@ -836,6 +840,10 @@
         var name = document.createElement('span');
         name.className = 'ps-chat-name';
         name.textContent = msg.username || '未命名玩家';
+        name.title = '查看资料 / 加好友';
+        name.onclick = function () {
+          if (window.PSSocial && msg.uid && msg.uid !== 'GUEST') window.PSSocial.openProfile(msg.uid, { username: msg.username, title: msg.title, avatar: msg.avatar });
+        };
         head.appendChild(title);
         head.appendChild(name);
         content.appendChild(head);
@@ -1031,7 +1039,7 @@
   }
 
   window.PSAccount = {
-    version: '6.7.2',
+    version: '6.7.3',
     initCache: initCache,
     isSupported: isSupported,
     isLoggedIn: function () { return !!profile; },
