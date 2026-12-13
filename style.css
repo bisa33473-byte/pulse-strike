@@ -423,58 +423,6 @@ body {
   #prayer-options-container button span:first-child { margin-bottom: 0; margin-right: 15px; }
 }
 
-/* ==================== 关系网络身份选择 ==================== */
-#community-overlay {
-  z-index: 5000;
-}
-
-.community-select-box {
-  max-width: 520px;
-}
-
-.community-hint {
-  color: #8b949e;
-  font-size: 0.9em;
-  line-height: 1.6;
-  margin: 0 0 20px 0;
-}
-
-.community-btn {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  align-items: flex-start;
-  text-align: left;
-  padding: 16px 18px;
-}
-
-.community-btn.junior {
-  background: #1f6feb;
-}
-
-.community-btn.senior {
-  background: #238636;
-}
-
-.community-btn-title {
-  font-size: 1.05em;
-  font-weight: bold;
-}
-
-.community-btn small {
-  font-size: 0.75em;
-  font-weight: normal;
-  opacity: 0.85;
-  line-height: 1.4;
-}
-
-.community-warning {
-  color: var(--gold);
-  font-size: 0.78em;
-  line-height: 1.5;
-  margin: 15px 0 0 0;
-}
-
 /* ==================== 游客离线测试入口 ==================== */
 .guest-login-divider {
   display: flex;
@@ -2101,4 +2049,76 @@ dialog.ps-pwa-modal::backdrop {
   .ps-account-panel{padding:16px;border-radius:14px}
   .ps-account-card{padding:10px;gap:10px}
   .ps-account-avatar{width:56px;height:56px}
+}
+
+/* ===== 6.7.1 世界频道 ===== */
+.ps-chat-overlay{position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;padding:16px;background:#030b14cc;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif;color:#e7f2f7}
+.ps-chat-overlay[hidden]{display:none!important}
+.ps-chat-panel{width:min(96vw,580px);height:min(88dvh,720px);max-height:92dvh;display:flex;flex-direction:column;background:linear-gradient(135deg,#132a40f7,#06121ff5);border:1px solid #897958;border-radius:16px;box-shadow:0 28px 90px #0009;padding:18px}
+.ps-chat-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.ps-chat-head h2{margin:0;font-size:20px;color:#ffe4ac;letter-spacing:.06em}
+.ps-chat-head small{display:block;margin-top:2px;color:#9fb6c4;font-size:12px}
+.ps-chat-x{width:34px;height:34px;border-radius:50%;border:1px solid #43596b;background:#0a1826;color:#d5ebe9;font-size:20px;line-height:1;cursor:pointer;padding:0;flex:none}
+.ps-chat-x:hover{border-color:#7ce6d3}
+.ps-chat-sub{color:#8fa7b6;font-size:12px;margin:8px 0 10px}
+.ps-chat-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;background:#08121ee6;border:1px solid #354e62;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:10px}
+.ps-chat-time{align-self:center;font-size:11px;color:#8ea6b5;background:#13273a;border:1px solid #354e62;border-radius:999px;padding:2px 10px}
+.ps-chat-msg{display:flex;gap:8px;align-items:flex-start}
+.ps-chat-msg.self{flex-direction:row-reverse;text-align:right}
+.ps-chat-avatar{width:32px;height:32px;border-radius:50%;object-fit:cover;border:1px solid #5a7488;flex:none;background:#132a40}
+.ps-chat-content{min-width:0;max-width:78%}
+.ps-chat-meta{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;margin-bottom:3px;justify-content:flex-start}
+.ps-chat-title{color:#e4ae61;font-size:11px}
+.ps-chat-name{color:#9fdcff;font-size:12px}
+.ps-chat-text{background:#162e41;border:1px solid #456177;color:#e9f4fa;border-radius:10px;padding:7px 11px;word-break:break-word;white-space:pre-wrap;display:inline-block;text-align:left;max-width:100%}
+.ps-chat-msg.self .ps-chat-text{background:#15585b;border-color:#7ef9e2;color:#d9fff8}
+.ps-chat-status{min-height:18px;margin:6px 0 0;font-size:12px;color:#ffb08f}
+.ps-chat-form{display:flex;gap:8px;margin-top:4px}
+.ps-chat-form input{flex:1;min-width:0;padding:10px 12px;border-radius:9px;border:1px solid #43596b;background:#0a1826;color:#eef7fb;font:inherit;outline:none}
+.ps-chat-form input:focus{border-color:#7ce6d3;box-shadow:0 0 0 3px #7ce6d322}
+.ps-chat-form input:disabled{opacity:.65}
+.ps-chat-form button{padding:10px 18px;border-radius:9px;border:1px solid #ffedb5;background:linear-gradient(105deg,#e4ae61,#ffe7aa 52%,#f4bc6b);color:#251908;font:inherit;font-weight:700;cursor:pointer;flex:none}
+.ps-chat-form button:disabled{opacity:.5;cursor:default}
+.ps-chat-note{font-size:11px;color:#8fa7b6;margin:8px 0 0}
+.ps-chat-empty{color:#9fb6c4;text-align:center;margin:20px 0}
+@media(max-width:720px){
+  .ps-chat-overlay{padding:8px}
+  .ps-chat-panel{width:100%;height:94dvh;max-height:94dvh;padding:12px;border-radius:14px}
+  .ps-chat-head h2{font-size:17px}
+  .ps-chat-avatar{width:28px;height:28px}
+  .ps-chat-content{max-width:84%}
+  .ps-chat-text{font-size:14px;padding:6px 10px}
+}
+
+/* ===== 6.7.2 战局头像 / 昵称 / 参战者条 ===== */
+#front .fcrew{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;padding:5px 10px 6px;scrollbar-width:none;background:#0a1826a8;border-bottom:1px solid #2e4859;flex:none;z-index:2}
+#front .fcrew::-webkit-scrollbar{display:none}
+#front .fcrewItem{display:flex;align-items:center;gap:5px;flex:none;padding:2px 8px 2px 3px;border:1px solid #3d586b;border-radius:999px;background:#0a1624de;font-size:12px;line-height:1.1;color:#cfe3ec}
+#front .fcrewItem .fav{margin:0;width:24px;height:24px;border-width:1px}
+#front .fcrewItem b{font:600 11px monospace;color:var(--sun)}
+#front .fcrewItem em{font-style:normal;font-weight:650;max-width:86px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#eaf5fa}
+#front .fcrewItem small{color:#9fb6c4;font-size:11px;white-space:nowrap}
+#front .fcrewItem.self{border-color:#7ce6d3;box-shadow:inset 0 0 0 1px #7ce6d355}
+#front .fcrewItem.dead{opacity:.42}
+#front .fcrewItem.ai .fav{border-color:#b9a5ff}
+#front .fcrewItem.ai small{color:#c9b6ff}
+#front .fbig .fnameTag{pointer-events:none}
+.vRosterList{display:flex;flex-direction:column;gap:6px;text-align:left}
+.vRosterRow{display:flex;align-items:center;gap:10px;background:#0a1826;border:1px solid #354e62;border-radius:10px;padding:8px 10px}
+.vRosterRow.dead{opacity:.55}
+.vRosterRow .fav{margin:0;width:34px;height:34px}
+.vRosterMain{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.vRosterMain b{color:#fff1c6;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vRosterMain small{color:#9fb6c4;font-size:12px;line-height:1.4}
+#front .vRosterBtn{flex:none;padding:6px 10px!important;font-size:12px!important;border:1px solid #5a7488!important;color:#cfe3ec!important;background:#122334!important;min-height:0}
+#front .vDossier{display:flex;align-items:center;gap:12px;background:#0a1826;border:1px solid #354e62;border-radius:12px;padding:10px 12px;margin:0 0 12px;text-align:left}
+#front .vDossier .fav{margin:0;width:46px;height:46px;border-width:2px}
+#front .vDossier b{display:block;color:#fff1c6;font-size:17px;line-height:1.3}
+#front .vDossier small{color:#9fb6c4;font-size:12px;line-height:1.4}
+@media(max-width:720px){
+  #front .fcrew{padding:4px 7px 5px;gap:5px}
+  #front .fcrewItem em{max-width:64px}
+  #front .fcrewItem small{font-size:10px}
+  #front .fcrewItem .fav{width:21px;height:21px}
+  #front .vDossier .fav{width:40px;height:40px}
 }

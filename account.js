@@ -334,7 +334,6 @@
         heretic: { total: 0, wins: 0, history: {} }
       },
       friends: {},
-      community: '',
       createdAt: now,
       updatedAt: now
     };
@@ -480,6 +479,7 @@
 
   function avatarFor(uid6) {
     if (!uid6) return DEFAULT_AVATAR;
+    if (profile && String(profile.uid) === String(uid6)) return profile.avatar || DEFAULT_AVATAR;
     return avatarCache[String(uid6)] || DEFAULT_AVATAR;
   }
 
@@ -732,6 +732,268 @@
     try { window.dispatchEvent(new CustomEvent('ps:account-logout')); } catch (e) {}
   }
 
+  /* ------------------------ 世界频道（与经典模式 global_chat 互通） ------------------------ */
+  var chatOverlay = null, chatTimer = null, chatPending = false, chatSendBusy = false, chatLast = null;
+
+  function chatStatus(text) {
+    var el = document.getElementById('ps-chat-status');
+    if (el) el.textContent = text || '';
+  }
+
+  function chatDayKey(time) {
+    var d = new Date(time);
+    return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
+  }
+
+  function chatFormatTime(time) {
+    var d = new Date(time), n = new Date();
+    if (!isFinite(d.getTime())) return '时间未知';
+    var hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    var week = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'][d.getDay()];
+    var date = (d.getMonth() + 1) + '月' + d.getDate() + '日';
+    if (chatDayKey(time) === chatDayKey(n.getTime())) return hm;
+    var yesterday = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1);
+    if (chatDayKey(time) === chatDayKey(yesterday.getTime())) return '昨天 ' + date + ' ' + hm;
+    var days = (Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) - Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000;
+    if (days > 1 && days < 7) return week + ' ' + date + ' ' + hm;
+    return (d.getFullYear() === n.getFullYear() ? '' : d.getFullYear() + '年') + date + ' ' + hm;
+  }
+
+  function chatShowTime(prev, cur) {
+    return prev === null || !isFinite(Number(prev)) || chatDayKey(prev) !== chatDayKey(cur) || cur - prev > 120000;
+  }
+
+  function chatFetch(query, opts) {
+    if (!isOnline()) return Promise.reject(new Error('当前处于离线状态，请联网后重试'));
+    var init = Object.assign({}, opts || {}, { cache: 'no-store' });
+    if (init.body !== undefined) init.headers = { 'Content-Type': 'application/json' };
+    var sig = timeoutSignal(15000);
+    if (sig) init.signal = sig;
+    return fetch(DB + '/global_chat.json' + (query || ''), init).then(function (res) {
+      if (!res.ok) throw new Error('世界频道请求失败（' + res.status + '）');
+      return res.json();
+    });
+  }
+
+  function chatNormalize(data) {
+    var list = [];
+    Object.keys(data || {}).forEach(function (id) {
+      var m = data[id];
+      if (!m || typeof m.text !== 'string' || m.uid == null) return;
+      list.push({
+        id: id,
+        uid: String(m.uid),
+        username: String(m.username || ''),
+        title: String(m.title || '特工'),
+        avatar: typeof m.avatar === 'string' ? m.avatar : '',
+        text: m.text,
+        timestamp: isFinite(Number(m.timestamp)) && Number(m.timestamp) > 0 ? Number(m.timestamp) : null
+      });
+    });
+    list.sort(function (a, b) { return (a.timestamp || 0) - (b.timestamp || 0) || a.id.localeCompare(b.id); });
+    return list;
+  }
+
+  function chatLoad() {
+    return chatFetch('?orderBy=' + encodeURIComponent('"$key"') + '&limitToLast=100').then(chatNormalize);
+  }
+
+  function chatAvatarUrl(msg) {
+    return msg && typeof msg.avatar === 'string' && /^(https?:\/\/|data:image\/)/i.test(msg.avatar) ? msg.avatar : DEFAULT_AVATAR;
+  }
+
+  function chatRender(messages) {
+    var list = document.getElementById('ps-chat-list');
+    if (!list) return;
+    var atBottom = !chatLast || list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+    var oldScroll = list.scrollTop;
+    var frag = document.createDocumentFragment();
+    var prev = null, shown = 0;
+    messages.forEach(function (msg) {
+      if (msg.timestamp === null || chatShowTime(prev, msg.timestamp)) {
+        var divider = document.createElement('div');
+        divider.className = 'ps-chat-time';
+        divider.textContent = msg.timestamp === null ? '时间未知' : chatFormatTime(msg.timestamp);
+        frag.appendChild(divider);
+      }
+      prev = msg.timestamp;
+      var self = !!profile && msg.uid === String(profile.uid);
+      var row = document.createElement('div');
+      row.className = 'ps-chat-msg' + (self ? ' self' : '');
+      var avatar = document.createElement('img');
+      avatar.className = 'ps-chat-avatar';
+      avatar.alt = '';
+      avatar.src = chatAvatarUrl(msg);
+      avatar.onerror = function () { avatar.onerror = null; avatar.src = DEFAULT_AVATAR; };
+      var content = document.createElement('div');
+      content.className = 'ps-chat-content';
+      if (!self) {
+        var head = document.createElement('div');
+        head.className = 'ps-chat-meta';
+        var title = document.createElement('span');
+        title.className = 'ps-chat-title';
+        title.textContent = '[' + msg.title + ']';
+        var name = document.createElement('span');
+        name.className = 'ps-chat-name';
+        name.textContent = msg.username || '未命名玩家';
+        head.appendChild(title);
+        head.appendChild(name);
+        content.appendChild(head);
+      }
+      var bubble = document.createElement('div');
+      bubble.className = 'ps-chat-text';
+      bubble.textContent = msg.text;
+      content.appendChild(bubble);
+      row.appendChild(avatar);
+      row.appendChild(content);
+      frag.appendChild(row);
+      shown++;
+    });
+    if (!shown) {
+      var empty = document.createElement('p');
+      empty.className = 'ps-chat-empty';
+      empty.textContent = '还没有广播，来打个招呼吧。';
+      frag.appendChild(empty);
+    }
+    list.replaceChildren(frag);
+    list.scrollTop = atBottom ? list.scrollHeight : oldScroll;
+    chatLast = messages;
+  }
+
+  function chatRefresh(initial) {
+    if (chatPending) return Promise.resolve();
+    chatPending = true;
+    if (initial) chatStatus('正在加载广播…');
+    return chatLoad().then(function (messages) {
+      chatRender(messages);
+      if (!chatSendBusy) chatStatus('');
+      return messages;
+    }).catch(function (err) {
+      chatStatus('广播加载失败：' + (err && err.message || '请检查网络') + '（可关闭后重试）');
+      return null;
+    }).then(function (v) {
+      chatPending = false;
+      return v;
+    }, function (e) {
+      chatPending = false;
+      throw e;
+    });
+  }
+
+  function chatSyncForm() {
+    var input = document.getElementById('ps-chat-input');
+    var button = document.getElementById('ps-chat-send');
+    if (!input || !button) return;
+    var on = !!profile;
+    input.disabled = !on;
+    button.disabled = !on || chatSendBusy;
+    input.placeholder = on ? '输入广播内容（最多 30 字）' : '登录后可发言，先看大家说什么';
+  }
+
+  function chatEnsureOverlay() {
+    if (chatOverlay) return;
+    chatOverlay = document.createElement('div');
+    chatOverlay.className = 'ps-chat-overlay';
+    chatOverlay.id = 'ps-chat-overlay';
+    chatOverlay.setAttribute('hidden', '');
+    chatOverlay.innerHTML =
+      '<div class="ps-chat-panel" role="dialog" aria-modal="true" aria-labelledby="ps-chat-title">' +
+      '<div class="ps-chat-head"><div><h2 id="ps-chat-title">🌐 终端广播</h2><small>世界频道 · 与经典模式互通</small></div>' +
+      '<button type="button" class="ps-chat-x" data-chat="close" aria-label="关闭">×</button></div>' +
+      '<p class="ps-chat-sub">显示最近 100 条广播 · 消息不会因间隔或条数自动清空</p>' +
+      '<div class="ps-chat-list" id="ps-chat-list"></div>' +
+      '<p class="ps-chat-status" id="ps-chat-status" aria-live="polite"></p>' +
+      '<form class="ps-chat-form" id="ps-chat-form">' +
+      '<input type="text" id="ps-chat-input" maxlength="30" autocomplete="off" placeholder="输入广播内容（最多 30 字）">' +
+      '<button type="submit" id="ps-chat-send">发送</button></form>' +
+      '<p class="ps-chat-note">请文明交流，不要发送真实姓名、住址等隐私信息；广播所有人可见。</p>' +
+      '</div>';
+    document.body.appendChild(chatOverlay);
+    chatOverlay.addEventListener('click', function (e) {
+      if (e.target === chatOverlay) { chatClose(); return; }
+      var act = e.target.closest ? e.target.closest('[data-chat]') : null;
+      if (act && act.getAttribute('data-chat') === 'close') chatClose();
+    });
+    var form = chatOverlay.querySelector('#ps-chat-form');
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var input = document.getElementById('ps-chat-input');
+      var draft = input.value;
+      chatSend(draft).then(function (sent) {
+        if (sent && input.value === draft) input.value = '';
+      }).catch(function (err) {
+        chatStatus(err && err.message || '发送失败，请重试');
+      });
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && chatOverlay && !chatOverlay.hasAttribute('hidden')) chatClose();
+    });
+  }
+
+  function chatSend(text) {
+    if (chatSendBusy) return Promise.reject(new Error('正在发送，请稍候'));
+    if (!profile) return Promise.reject(new Error('登录后才能发言，可点右上角账号登录'));
+    text = String(text || '').trim();
+    if (!text) return Promise.resolve(false);
+    if (text.length > 30) return Promise.reject(new Error('单条广播不能超过 30 字符'));
+    chatSendBusy = true;
+    chatSyncForm();
+    chatStatus('正在发送…');
+    var body = {
+      uid: String(profile.uid),
+      username: profile.username,
+      title: profile.title || '初阶特工',
+      avatar: profile.avatar || '',
+      community: 'junior', // 6.7.2 取消关系网络分类；保留字段以兼容旧缓存客户端
+      text: text,
+      timestamp: { '.sv': 'timestamp' }
+    };
+    return chatFetch('', { method: 'POST', body: JSON.stringify(body) }).then(function () {
+      return chatRefresh(true);
+    }).then(function () {
+      chatSendBusy = false;
+      chatSyncForm();
+      chatStatus('');
+      return true;
+    }, function (err) {
+      chatSendBusy = false;
+      chatSyncForm();
+      throw err;
+    });
+  }
+
+  function chatOpen() {
+    chatEnsureOverlay();
+    chatOverlay.removeAttribute('hidden');
+    chatSyncForm();
+    chatLast = null;
+    var list = document.getElementById('ps-chat-list');
+    if (list) list.innerHTML = '<p class="ps-chat-empty">正在加载广播…</p>';
+    chatRefresh(true);
+    if (!chatTimer) {
+      chatTimer = setInterval(function () {
+        if (!document.hidden) chatRefresh(false);
+      }, 3500);
+    }
+  }
+
+  function chatClose() {
+    if (chatTimer) { clearInterval(chatTimer); chatTimer = null; }
+    if (chatOverlay) chatOverlay.setAttribute('hidden', '');
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('ps:account-change', function () {
+      if (chatOverlay && !chatOverlay.hasAttribute('hidden')) chatSyncForm();
+    });
+    window.PSChat = {
+      open: chatOpen,
+      close: chatClose,
+      refresh: function () { return chatRefresh(true); },
+      send: chatSend
+    };
+  }
+
   /* ------------------------------ 初始化 ------------------------------ */
 
   function initCache() {
@@ -769,7 +1031,7 @@
   }
 
   window.PSAccount = {
-    version: '6.7.0',
+    version: '6.7.2',
     initCache: initCache,
     isSupported: isSupported,
     isLoggedIn: function () { return !!profile; },

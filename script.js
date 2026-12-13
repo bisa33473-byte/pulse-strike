@@ -167,7 +167,7 @@ function publishDeveloperAnnouncement() {
 }
 
 // ==================== 用户认证与缓存 ====================
-let currentUser = { uid: "", username: "", title: "初阶特工", avatar: "", signatureTalent: "", community: "", stats: { total: 0, wins: 0 }, factions: { angel: {total:0, wins:0, history:{}}, demon: {total:0, wins:0, history:{}}, heretic: {total:0, wins:0, history:{}} }, friends: {} };
+let currentUser = { uid: "", username: "", title: "初阶特工", avatar: "", signatureTalent: "", stats: { total: 0, wins: 0 }, factions: { angel: {total:0, wins:0, history:{}}, demon: {total:0, wins:0, history:{}}, heretic: {total:0, wins:0, history:{}} }, friends: {} };
 
 function originalLogin() {
   const msg = document.getElementById('auth-msg');
@@ -180,7 +180,7 @@ function originalLogin() {
           return;
         }
         applyAccountToLegacy(PSAccount.profile());
-        enterAfterCommunityCheck();
+        enterGameHub();
       } else if (!backendAvailable && msg) {
         msg.innerText = '在线服务暂不可用，你仍可使用“游客离线测试”进入游戏。';
       }
@@ -202,7 +202,7 @@ function originalLogin() {
         if (!currentUser.friends) currentUser.friends = {};
         if (!currentUser.title) currentUser.title = "初阶特工";
         if (!currentUser.avatar) currentUser.avatar = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='50' fill='%2330363d'/><text x='50' y='50' font-size='40' text-anchor='middle' dy='.3em' fill='%23fff'>?</text></svg>";
-        enterAfterCommunityCheck();
+        enterGameHub();
       } else { localStorage.removeItem('pulse_uid'); }
     }).catch(function(err) {
       console.error('自动登录失败:', err);
@@ -226,61 +226,22 @@ function handleGuestLogin() {
     title: '离线访客',
     avatar: defaultAvatar,
     signatureTalent: '',
-    community: 'guest',
     stats: { total: 0, wins: 0 },
     factions: { angel: {total:0, wins:0, history:{}}, demon: {total:0, wins:0, history:{}}, heretic: {total:0, wins:0, history:{}} },
     friends: {}
   };
-  document.getElementById('community-overlay').style.display = 'none';
-  showHub();
+  enterGameHub();
   const msg = document.getElementById('auth-msg');
   if (msg) msg.innerText = '';
 }
 
 
-// ==================== 初/高中关系网络隔离 ====================
-function isJuniorCommunity() {
-  return currentUser && currentUser.community === 'junior';
-}
-
-function enterAfterCommunityCheck() {
+// ==================== 进入主城（6.7.2 取消初中/高中关系网络分类，所有人同一网络） ====================
+function enterGameHub() {
   if (!currentUser || !currentUser.uid) return;
-  if (currentUser.community !== 'junior' && currentUser.community !== 'senior') {
-    document.getElementById('auth-overlay').style.display = 'none';
-    document.getElementById('hub-overlay').style.display = 'none';
-    document.getElementById('community-overlay').style.display = 'flex';
-    return;
-  }
-  document.getElementById('community-overlay').style.display = 'none';
+  document.getElementById('auth-overlay').style.display = 'none';
   setupPresence();
   showHub();
-}
-
-function selectCommunity(community) {
-  if (!currentUser || !currentUser.uid) return;
-  if (currentUser.community === 'junior' || currentUser.community === 'senior') return;
-  if (community !== 'junior' && community !== 'senior') return;
-
-  const buttons = document.querySelectorAll('#community-overlay button');
-  buttons.forEach(btn => btn.disabled = true);
-
-  db.ref('users/' + currentUser.uid + '/community').set(community).then(function() {
-    currentUser.community = community;
-    if (window.PSAccount) PSAccount.refresh();
-    document.getElementById('community-overlay').style.display = 'none';
-    setupPresence();
-    showHub();
-  }).catch(function(err) {
-    console.error('community save failed:', err);
-    alert('身份网络写入失败，请检查网络后重试。');
-    buttons.forEach(btn => btn.disabled = false);
-  });
-}
-
-function requireJuniorSocial() {
-  if (isJuniorCommunity()) return true;
-  alert('高中体验网络暂未开放好友、世界频道与排行榜。');
-  return false;
 }
 
 function setupPresence() {
@@ -330,7 +291,7 @@ function registerWithAccount() {
   PSAccount.register({ username: user, password: pass, confirm: pass }).then(function (p) {
     applyAccountToLegacy(p);
     msg.innerText = '';
-    enterAfterCommunityCheck();
+    enterGameHub();
   }).catch(function (err) {
     msg.innerText = (err && err.message) || '注册失败，请重试。';
   });
@@ -346,7 +307,7 @@ function loginWithAccount() {
   PSAccount.login(user, pass).then(function (p) {
     applyAccountToLegacy(p);
     msg.innerText = '';
-    enterAfterCommunityCheck();
+    enterGameHub();
   }).catch(function (err) {
     msg.innerText = (err && err.message) || '登录失败，请重试。';
   });
@@ -368,7 +329,7 @@ function handleRegister() {
       const newUserObj = { uid: newUid, username: user, password: pass, title: "初阶特工", avatar: defaultAvatar, signatureTalent: "", stats: { total: 0, wins: 0 }, factions: { angel: {total:0, wins:0, history:{}}, demon: {total:0, wins:0, history:{}}, heretic: {total:0, wins:0, history:{}} }, online: true, roomStatus: 'idle' };
       db.ref('users/' + newUid).set(newUserObj).then(function() {
         currentUser = newUserObj; localStorage.setItem('pulse_uid', newUid);
-        enterAfterCommunityCheck();
+        enterGameHub();
       });
     }
   });
@@ -397,7 +358,7 @@ function handleLogin() {
         localStorage.setItem('pulse_uid', currentUser.uid); found = true;
       }
     });
-    if (found) { enterAfterCommunityCheck(); } else { msg.innerText = "密码错误！"; }
+    if (found) { enterGameHub(); } else { msg.innerText = "密码错误！"; }
   });
 }
 
@@ -487,11 +448,10 @@ function showHub() {
   renderDeveloperAnnouncement(currentAnnouncement);
   updateDeveloperControls();
 
-  // 高中体验网络隐藏会暴露其他玩家昵称的全局社交入口
-  const juniorOnly = isJuniorCommunity();
+  // 游客/离线模式没有账号网络，隐藏需要 Firebase 的社交入口（登录账号后全部显示）
   ['hub-friends-btn', 'hub-chat-btn', 'hub-leaderboard-btn', 'lobby-direct-invite'].forEach(function(id) {
     const el = document.getElementById(id);
-    if (el) el.style.display = juniorOnly ? '' : 'none';
+    if (el) el.style.display = isGuestMode ? 'none' : '';
   });
 
   // 填充本命机缘下拉框
@@ -506,7 +466,7 @@ function showHub() {
       sigSelect.appendChild(opt);
   });
 
-  if (isJuniorCommunity()) listenToFriendRequests();
+  if (!isGuestMode && backendAvailable && db) listenToFriendRequests();
   updateMyPresence('idle', '', 0);
 }
 
@@ -687,13 +647,13 @@ function stopGlobalChat() {
     globalChatRefreshTimer = null;
 }
 function openGlobalChat() {
-    if (!requireJuniorSocial() || !requireBackend('世界频道')) return;
+    if (!requireBackend('世界频道')) return;
     document.getElementById('hub-overlay').style.display = 'none';
     document.getElementById('chat-modal').style.display = 'flex';
     listenToGlobalChat();
 }
 async function sendChatMessage() {
-    if (!requireJuniorSocial() || !requireBackend('世界频道') || globalChatSending) return;
+    if (!requireBackend('世界频道') || globalChatSending) return;
     const input = document.getElementById('chat-input');
     const draft = input.value, text = draft.trim();
     if (!text) return;
@@ -705,7 +665,8 @@ async function sendChatMessage() {
     try {
         await db.ref('global_chat').push({
             uid: currentUser.uid, username: currentUser.username, title: currentUser.title || '特工',
-            avatar: currentUser.avatar || '', community: currentUser.community,
+            /* 6.7.2 取消初中/高中分类；仍写入 junior 以兼容尚未更新的旧缓存客户端 */
+            avatar: currentUser.avatar || '', community: 'junior',
             text, timestamp: firebase.database.ServerValue.TIMESTAMP
         });
         // Do not erase a different draft typed while the request was in flight.
@@ -750,13 +711,10 @@ function normalizeChatMessages(data) {
 }
 function buildGlobalChat(messages, profiles) {
     const fragment = document.createDocumentFragment();
-    let previous = null, shown = 0, unresolved = 0;
+    let previous = null, shown = 0;
     const myFriends = Object.keys(currentUser.friends || {});
     for (const msg of messages) {
         const sender = profiles[msg.uid];
-        // Preserve the existing junior/senior separation. Legacy messages need profile evidence.
-        const community = sender?.community || msg.community;
-        if (community !== 'junior') { if (!community) unresolved++; continue; }
         if (msg.timestamp === null || shouldShowChatTime(previous,msg.timestamp)) {
             const divider = document.createElement('div'); divider.className = 'chat-time-divider';
             const time = document.createElement('button'); time.type = 'button'; time.className = 'chat-time-toggle';
@@ -793,12 +751,12 @@ function buildGlobalChat(messages, profiles) {
         const bubble=document.createElement('div');bubble.className='chat-text';bubble.textContent=msg.text;
         content.appendChild(bubble);row.append(avatar,content);fragment.appendChild(row);shown++;
     }
-    if (!shown) { const empty=document.createElement('p');empty.className='chat-empty';empty.textContent=unresolved?'部分旧消息缺少频道信息，暂无法显示。':'还没有广播，来打个招呼吧。';fragment.appendChild(empty); }
-    return {fragment,unresolved};
+    if (!shown) { const empty=document.createElement('p');empty.className='chat-empty';empty.textContent='还没有广播，来打个招呼吧。';fragment.appendChild(empty); }
+    return {fragment};
 }
 function listenToGlobalChat() {
     stopGlobalChat();
-    if (!isJuniorCommunity() || !db) return;
+    if (!db) return;
     const viewer=String(currentUser.uid), profileCache=new Map();
     let initial=true;
     chatStatus('正在加载广播…');
@@ -817,14 +775,14 @@ function listenToGlobalChat() {
                 }
                 profiles[uid]=await profileCache.get(uid);
             }));
-            if(revision!==globalChatRevision || String(currentUser.uid)!==viewer || !isJuniorCommunity())return;
+            if(revision!==globalChatRevision || String(currentUser.uid)!==viewer)return;
             const list=document.getElementById('chat-list');
             const atBottom=initial || list.scrollHeight-list.scrollTop-list.clientHeight<60;
             const oldScroll=list.scrollTop;
-            const {fragment,unresolved}=buildGlobalChat(messages,profiles);
+            const {fragment}=buildGlobalChat(messages,profiles);
             list.replaceChildren(fragment);
             list.scrollTop=atBottom?list.scrollHeight:oldScroll;initial=false;
-            if(!globalChatSending)chatStatus(unresolved?'部分旧消息缺少身份网络信息，已暂时隐藏。':'');
+            if(!globalChatSending)chatStatus('');
         } catch(error) {
             if(revision===globalChatRevision){console.error('广播加载失败',error);chatStatus('广播加载失败，请关闭后重试。');}
         }
@@ -843,9 +801,8 @@ function listenToGlobalChat() {
 
 
 function showProfile(uid) {
-    if (!requireJuniorSocial()) return;
     db.ref('users/' + uid).once('value', snap => {
-        const u = snap.val(); if(!u || u.community !== 'junior') return;
+        const u = snap.val(); if(!u) return;
         document.getElementById('profile-avatar').src = u.avatar || "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='50' fill='%2330363d'/></svg>";
         document.getElementById('profile-name').innerText = u.username;
         document.getElementById('profile-title').innerText = `[${u.title || '特工'}]`;
@@ -869,10 +826,9 @@ function showProfile(uid) {
 }
 
 function sendFriendRequestExplicit(targetUid, targetName) {
-    if (!requireJuniorSocial()) return;
     db.ref('users/' + targetUid).once('value', snap => {
       const target = snap.val();
-      if (!target || target.community !== 'junior') return alert('该玩家不在当前社交网络中。');
+      if (!target) return alert('找不到该玩家。');
       db.ref('friend_requests/' + targetUid + '/' + currentUser.uid).set(currentUser.username).then(() => {
           alert("申请已发送给 " + targetName + "！"); document.getElementById('profile-modal').style.display = 'none';
       });
@@ -880,16 +836,14 @@ function sendFriendRequestExplicit(targetUid, targetName) {
 }
 
 // ==================== 社交与好友状态追踪 ====================
-function openFriendsModal() { if (!requireJuniorSocial()) return; document.getElementById('friends-modal').style.display = 'flex'; renderFriendsList(); }
+function openFriendsModal() { if (!requireBackend('好友')) return; document.getElementById('friends-modal').style.display = 'flex'; renderFriendsList(); }
 
 function sendFriendRequest() {
-  if (!requireJuniorSocial()) return;
   const targetUid = document.getElementById('add-friend-uid').value.trim();
   if (targetUid === currentUser.uid) return alert("不能添加自己！");
   if (targetUid.length !== 6) return alert("UID 是6位数字！");
   db.ref('users/' + targetUid).once('value', function(snap) {
     if (!snap.exists()) alert("找不到该特工。");
-    else if (snap.val().community !== 'junior') alert("该玩家不在当前社交网络中。");
     else {
       db.ref('friend_requests/' + targetUid + '/' + currentUser.uid).set(currentUser.username).then(function() {
         alert("申请已发送！"); document.getElementById('add-friend-uid').value = "";
@@ -899,7 +853,7 @@ function sendFriendRequest() {
 }
 
 function listenToFriendRequests() {
-  if (!isJuniorCommunity()) return;
+  if (isGuestMode || !backendAvailable || !db) return;
   db.ref('friend_requests/' + currentUser.uid).on('value', function(snap) {
     const data = snap.val();
     const area = document.getElementById('friend-requests-area');
@@ -909,9 +863,7 @@ function listenToFriendRequests() {
 
     db.ref('users').once('value', function(userSnap) {
       const allUsers = userSnap.val() || {};
-      const requestKeys = Object.keys(data).filter(function(uid) {
-        return allUsers[uid] && allUsers[uid].community === 'junior';
-      });
+      const requestKeys = Object.keys(data);
       if (requestKeys.length === 0) { area.style.display = 'none'; return; }
 
       area.style.display = 'block';
@@ -927,13 +879,9 @@ function listenToFriendRequests() {
 }
 
 function acceptFriend(rUid, rName) {
-  if (!requireJuniorSocial()) return;
   db.ref('users/' + rUid).once('value', function(snap) {
     const target = snap.val();
-    if (!target || target.community !== 'junior') {
-      db.ref('friend_requests/' + currentUser.uid + '/' + rUid).remove();
-      return alert('该申请来自其他关系网络，已忽略。');
-    }
+    if (!target) { db.ref('friend_requests/' + currentUser.uid + '/' + rUid).remove(); return alert('该玩家已不存在，申请已忽略。'); }
     let updates = {};
     updates['users/' + currentUser.uid + '/friends/' + rUid] = rName;
     updates['users/' + rUid + '/friends/' + currentUser.uid] = currentUser.username;
@@ -946,7 +894,6 @@ function acceptFriend(rUid, rName) {
 }
 
 function renderFriendsList() {
-  if (!isJuniorCommunity()) return;
   const fList = document.getElementById('friends-list');
   fList.innerHTML = "<div style='color:#8b949e; text-align:center; font-size:0.85em;'>正在连接全网...</div>";
   if (!currentUser.friends || Object.keys(currentUser.friends).length === 0) {
@@ -958,7 +905,7 @@ function renderFriendsList() {
     for (let i = 0; i < fKeys.length; i++) {
       let fUid = fKeys[i]; let fName = currentUser.friends[fUid];
       let fUser = allUsers[fUid];
-      if (!fUser || fUser.community !== 'junior') continue;
+      if (!fUser) continue;
       let isOnline = fUser.online === true;
 
       let statusDot = "<span style='color:#8b949e;'>⚪ 离线</span>";
@@ -1070,13 +1017,12 @@ function spectateRoom(rid) {
 
 // ==================== 排行榜 (三系阵营与优势机缘) ====================
 function openLeaderboardModal() {
-  if (!requireJuniorSocial()) return;
+  if (!requireBackend('排行榜')) return;
   document.getElementById('leaderboard-modal').style.display = 'flex';
   switchLeaderboardTab(currentLeaderboardTab);
 }
 
 function switchLeaderboardTab(faction) {
-    if (!isJuniorCommunity()) return;
     currentLeaderboardTab = faction;
     document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
     document.querySelector(`.tab-btn.${faction}`).classList.add('active');
@@ -1090,7 +1036,6 @@ function switchLeaderboardTab(faction) {
 
         for (let i = 0; i < uKeys.length; i++) {
             let uData = data[uKeys[i]];
-            if (uData.community !== 'junior') continue;
             if (uData.factions && uData.factions[faction] && uData.factions[faction].total > 0) {
                 let fStats = uData.factions[faction];
                 let rate = (fStats.wins / fStats.total) * 100;
@@ -3606,12 +3551,11 @@ function toggleRules(show) {
 }
 
 function sendFriendRequestFromProfile() {
-  if (!requireJuniorSocial()) return;
   const targetUid = document.getElementById('profile-uid').innerText.trim();
   if (!targetUid || targetUid === currentUser.uid) return;
   db.ref('users/' + targetUid).once('value', function(snap) {
     const target = snap.val();
-    if (!target || target.community !== 'junior') return alert('该玩家不在当前社交网络中。');
+    if (!target) return alert('找不到该玩家。');
     db.ref('friend_requests/' + targetUid + '/' + currentUser.uid).set(currentUser.username).then(function() {
       alert("好友申请已发送！");
       document.getElementById('profile-modal').style.display = 'none';
@@ -5201,7 +5145,8 @@ if(typeof document!=='undefined')(()=>{
   users:'M9 12a4 4 0 1 0 0-8 4 4 0 1 0 0 8ZM2 21a7 7 0 1 1 14 0m0-17q7 4 0 8m2 3q4 1 4 6',
   sound:'M3 9h4l5-5v16l-5-5H3ZM15 8q4 4 0 8m3-11q7 7 0 14',
   mute:'M3 9h4l5-5v16l-5-5H3ZM16 9l6 6m0-6-6 6',
-  copy:'M8 8h13v13H8zM4 16H2V2h14v2',log:'M5 5h14M5 12h14M5 19h10',
+   copy:'M8 8h13v13H8zM4 16H2V2h14v2',log:'M5 5h14M5 12h14M5 19h10',
+   chat:'M4 5h16v11H9l-5 4V5Z',// 6.7.1 世界频道 / 6.7.2 战局头像
   full:'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6',
   pwa:'M12 3v11m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2'
  };
@@ -5237,10 +5182,41 @@ if(typeof document!=='undefined')(()=>{
  const accountChip=()=>{
   const A=window.PSAccount;
   if(!A)return '';
-  if(A.isLoggedIn())return '<button data-f="account" class="faccount-btn" title="账号与资料"><img class="faccount-avatar" alt="" src="'+A.avatar()+'"><span class="faccount-name">'+F.clean(A.nickname())+'</span></button>';
-  return '<button data-f="account" class="faccount-btn" title="登录 / 注册"><span class="faccount-login">👤 登录</span></button>';
+  if(A.isLoggedIn())return '<button data-f="accountpanel" class="faccount-btn" title="账号与资料"><img class="faccount-avatar" alt="" src="'+A.avatar()+'"><span class="faccount-name">'+F.clean(A.nickname())+'</span></button>';
+  return '<button data-f="accountpanel" class="faccount-btn" title="登录 / 注册"><span class="faccount-login">👤 登录</span></button>';
  };
- const av=uid=>{const A=window.PSAccount;return A&&uid&&/^\d{6}$/.test(String(uid))?'<img class="fav" alt="" src="'+A.avatarFor(String(uid))+'">' : ''};
+  // 6.7.2 战局头像：真人用账号头像；AI/游客生成稳定的图案头像
+  const AI_PALETTE=[['#ffc879','#3b2711'],['#7ce6d3','#082a28'],['#b9a5ff','#1d173f'],['#ff9b9b','#3b1515'],['#8ed5ff','#0c2337'],['#d9f28e','#25310c']];
+  const aiAvatarCache=new Map();
+  function generatedAvatar(id,name,seed){
+    const key=String(id)+'|'+String(name);
+    if(aiAvatarCache.has(key))return aiAvatarCache.get(key);
+    const pair=AI_PALETTE[Math.abs(Number(seed)||0)%AI_PALETTE.length],face=(F.clean(name)||'AI').slice(0,1);
+    const svg="<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='32' fill='"+pair[1]+"'/><circle cx='32' cy='32' r='29' fill='none' stroke='"+pair[0]+"' stroke-width='3' opacity='.85'/><text x='32' y='43' text-anchor='middle' font-family='sans-serif' font-size='30' font-weight='700' fill='"+pair[0]+"'>"+face+"</text></svg>";
+    const url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+    aiAvatarCache.set(key,url);return url;
+  }
+  function unitAvatar(u){
+    if(!u)return generatedAvatar(0,'?',0);
+    if(u.ai)return generatedAvatar(u.id,u.name,(Number(u.id)||1)+(u.style||0));
+    if(window.PSAccount&&u.uid)return PSAccount.avatarFor(String(u.uid));
+    return generatedAvatar(u.id||0,u.name||'',(Number(u.id)||1)+7);
+  }
+  const av=u=>'<img class="fav" alt="" src="'+unitAvatar(u)+'">';
+  const svgUrl=u=>String(unitAvatar(u)).replace(/&/g,'&amp;').replace(/"/g,'&quot;');
+  function nameTag(u){
+    const name=F.clean(u&&u.name);if(!name)return '';
+    const w=Math.max(30,Math.min(118,name.length*12+16));
+    return '<g class="fnameTag"><rect x="'+(-w/2)+'" y="32" width="'+w+'" height="16" rx="8" fill="#061321e6" stroke="'+alignColor(u)+'99" stroke-width="1.2"/><text y="44" text-anchor="middle" font-size="11" font-weight="650" fill="#eaf6fb">'+name+'</text></g>';
+  }
+  function crewStrip(g,p){
+    return '<div class="fcrew" aria-label="参战者">'+g.units.map(u=>{
+      const self=u.id===p.id;
+      const stateText=u.dead?'退场':u.done?'已锁定':self?'你':u.ai?'AI':u.pos&&u.hp==null?'已目击':u.pos?'':'视野外';
+      const hp=typeof u.hp==='number'&&u.pos?' ♥'+u.hp:'';
+      return '<span class="fcrewItem'+(self?' self':'')+(u.dead?' dead':'')+(u.ai?' ai':'')+'">'+av(u)+'<b>P'+u.id+'</b><em>'+F.clean(u.name)+'</em><small>'+stateText+hp+'</small></span>';
+    }).join('')+'</div>';
+  }
  const avatarFetching=new Set();
  // 头像只按 uid 懒加载，避免把 base64 塞进每 1.35 秒轮询的房间 JSON
  function hydrateAvatars(units){
@@ -5257,14 +5233,15 @@ if(typeof document!=='undefined')(()=>{
  const center=k=>{const [q,r]=F.xy(k);return [87*(q+r/2),59*r]};
  const hex='0,-39.5 43.5,-19.7 43.5,19.7 0,39.5 -43.5,19.7 -43.5,-19.7';
  const use=(id,x=0,y=0,s=1)=>'<use href="#ft-'+id+'" transform="translate('+x+' '+y+') scale('+s+')"/>';
- const defs='<defs>'+
+  const defs='<defs>'+
  '<linearGradient id="ft-shade" x2=".25" y2="1"><stop stop-color="#fff" stop-opacity=".21"/><stop offset="1" stop-color="#122e45" stop-opacity=".16"/></linearGradient>'+
  '<g id="ft-tree"><ellipse rx="14" ry="5" cx="4" fill="#0d3348" opacity=".35"/><path fill="#543d34" d="M-2 1v-12h4V1Z"/><path fill="#123f44" d="M0-44 -14-5 0-1 14-5Z"/><path fill="#1d6454" d="M0-40 -14-5 0-1Z"/><path fill="#2e8b64" d="M0-44 -12-14 0-10 12-14Z"/><path fill="#186056" d="M0-44 0-10 12-14Z"/><path fill="#81c687" d="M0-44 -9-23 0-20Z"/></g>'+
  '<g id="ft-hill"><path fill="#425363" d="M-28 0 -7-36 8-25 26 2 0 10Z"/><path fill="#94a4a4" d="M-28 0 -7-36 0 10Z"/><path fill="#677780" d="M-7-36 8-25 13 4 0 10Z"/><path fill="#e2f1e8" d="M-7-36 8-25 12-17 2-22 -1-15 -6-22 -17-18Z"/></g>'+
  '<g id="ft-block"><path d="M-10-6 0-11 10-6V9L0 14-10 9Z" fill="#877e72"/><path d="M-10-6 0-1V14L-10 9Z" fill="#c9b998"/><path fill="#fbe9bd" d="M-10-6 0-11 10-6 0-1Z"/></g>'+
  '<g id="ft-spire"><path d="M-8 0v-25H8V0L0 4Z" fill="#adb4b3"/><path fill="#fff0c8" d="M-8 0v-25l8 3V4Z"/><path fill="#244457" d="M-3-16h3v8h-3zM3-18h2v9H3z"/><path fill="currentColor" d="M0-48 -12-23 0-19 12-23Z"/><path fill="#102339" opacity=".46" d="M0-48v29l12-4Z"/></g>'+
  '<g id="ft-castle"><ellipse rx="36" ry="12" fill="#0b202c66"/>'+use('block',0,-6,1.9)+use('spire',0,-13,1.38)+use('spire',-20,0,.84)+use('spire',19,1,.85)+use('block',0,5,1.2)+'<path fill="#24364a" d="M-5 19V9a5 5 0 0 1 10 0v10L0 22Z"/><path d="M0-76v-24" stroke="#ffd699" stroke-width="2"/><path fill="currentColor" d="M1-99 31-94 24-89 32-84 1-85Z"/></g>'+
- '<g id="ft-crystal"><ellipse rx="20" ry="7" fill="#09243466"/><path fill="currentColor" d="M0-50 13-24 0 2-13-24Z"/><path fill="white" opacity=".65" d="M0-50v27l-13-1Z"/><path fill="#172c4e" opacity=".45" d="M0-23 13-24 0 2Z"/></g></defs>';
+  '<g id="ft-crystal"><ellipse rx="20" ry="7" fill="#09243466"/><path fill="currentColor" d="M0-50 13-24 0 2-13-24Z"/><path fill="white" opacity=".65" d="M0-50v27l-13-1Z"/><path fill="#172c4e" opacity=".45" d="M0-23 13-24 0 2Z"/></g>'+
+  '<clipPath id="favatar" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath></defs>';
  function decor(tile,n){
   if(F.stations.includes(tile))return '<g color="#ffc066">'+use('castle',0,6,.53)+'<circle cy="-28" r="14" fill="#09182b" stroke="#ffe3a5" stroke-width="2"/><text text-anchor="middle" y="-22" fill="#fff3c8" font-size="17">'+({well:'泉',inn:'驿',star:'星',echo:'响',altar:'祭'})[tile]+'</text></g>';
   if(tile==='wood')return use('tree',-14,-3,.82)+use('tree',8,0,1.12)+use('tree',-5,16,.65)+use('tree',24,12,.6);
@@ -5363,11 +5340,11 @@ if(typeof document!=='undefined')(()=>{
   pop.classList.add('choosing')
  }
  function profile(p){
-  dialog(giftName(p),talentText(p)+(p.respec&&p.branches?.length&&!state.choosing&&!p.order&&p.hp?b('reroll','重选一次觉醒','fsecondary'):''));
+  dialog(giftName(p),'<div class="vDossier">'+av(p)+'<div><b>P'+p.id+' '+F.clean(p.name)+(p.id===state.me?' · 你':p.ai?' · AI':'')+'</b><small>'+(p.ai?'AI 玩家 · '+F.styles[p.style]:'玩家')+(p.dead?' · 已退场':'')+'</small></div></div>'+talentText(p)+(p.respec&&p.branches?.length&&!state.choosing&&!p.order&&p.hp?b('reroll','重选一次觉醒','fsecondary'):''));
  }
  function speedLabel(){return ['关闭','标准','快速'][speed]}
  function config(){
-   dialog('战场设置',b('account','账号与资料','fsecondary')+b('hub66','反馈问题 · 云端 DevHub','fsecondary')+(!state?b('gallery','✦　演出试映 · 看击杀与复活','fprimary'):'')+'<h3>结算动画</h3><div class="fmodes">'+['关闭','标准','快速'].map((v,i)=>b('speed:'+i,v,i===speed?'sel':'')).join('')+'<p>普通回合约 1.7 秒，快速减半。决胜演出可跳过。关闭后直接显示结果。</p><div class="fmodes">'+b('dust:0','轻量粒子',!density?'sel':'')+b('dust:1','丰富粒子',density?'sel':'')+b('shake',shake?'震屏开':'震屏关',shake?'sel':'')+'</div>'+b('sound',sfx?'关闭音效':'开启音效','fsecondary')+b('pwa','离线、安装与存档迁移','fsecondary')+b('guide','纯文字教程','fsecondary')+b('roster','参战者与机缘','fsecondary'))
+   dialog('战场设置',b('accountpanel','账号与资料','fsecondary')+b('chat','世界聊天','fsecondary')+b('hub66','反馈问题 · 云端 DevHub','fsecondary')+(!state?b('gallery','✦　演出试映 · 看击杀与复活','fprimary'):'')+'<h3>结算动画</h3><div class="fmodes">'+['关闭','标准','快速'].map((v,i)=>b('speed:'+i,v,i===speed?'sel':'')).join('')+'<p>普通回合约 1.7 秒，快速减半。决胜演出可跳过。关闭后直接显示结果。</p><div class="fmodes">'+b('dust:0','轻量粒子',!density?'sel':'')+b('dust:1','丰富粒子',density?'sel':'')+b('shake',shake?'震屏开':'震屏关',shake?'sel':'')+'</div>'+b('sound',sfx?'关闭音效':'开启音效','fsecondary')+b('pwa','离线、安装与存档迁移','fsecondary')+b('guide','纯文字教程','fsecondary')+b('roster','参战者与机缘','fsecondary'))
  }
  // Use real orders for both sides. The advanced entry replays the first four turns.
  const course=[
@@ -5871,18 +5848,18 @@ if(typeof document!=='undefined')(()=>{
   clearAwakening();
   $('fnotice').textContent='';clearTimeout(notice);  halt();root.classList.add('isHome');clearAim();hideTip();opening=false;clearTimeout(introTimer);pin=blindCell='';cellAim=false;training=false;cast=false;queued=null;sequence++;playing=false;root.classList.remove('fbusiness');root.classList.toggle('fxoff',!speed);
   clearTimeout(timer);serial++;pop.close();menu='home';state=null;code='';frame='';solo=null;
-  const back=load('resume'),local=load('solo'),appVer=window.__PS_APP_VERSION__||'6.7.0';
+  const back=load('resume'),local=load('solo'),appVer=window.__PS_APP_VERSION__||'6.7.2';
   field.innerHTML='<div class="fhome">'+art()+'<header>'+brand+tools()+'</header><div class="fhero"><section><div class="fkicker">PULSE STRIKE　 /　 V'+appVer+'</div><h1>焦土战线</h1><p>循声辨影，穿过雾中的猎场。与好友交锋，<br>或三人并肩，讨伐深渊领主。</p><div class="fstack">'+
-   b('academy',icon('book')+'新手训练 · 实操与图鉴','flesson')+b('solo',icon('map')+'单机演练','fprimary')+b('online',icon('users')+'联机大厅','fsecondary')+
+   b('academy',icon('book')+'新手训练 · 实操与图鉴','flesson')+b('solo',icon('map')+'单机演练','fprimary')+b('online',icon('users')+'联机大厅','fsecondary')+b('chat',icon('chat')+'世界聊天','fsecondary')+
    (back?b('resume','重连房间 '+back.id,'fresume'):'')+(local?b('continue','继续单机 · '+modes[local.g.mode],'fresume'):'')+
-   '<div class="frow">'+b('classic','经典模式')+b('config','设置与手册')+b('hub66','测试反馈')+'</div></div></section></div><footer>圣魔机缘　 /　 战术测试版 <span>'+(lan?'局域网主机':'V'+appVer+'　·　战场回响')+'</span></footer></div>';
+   '<div class="frow">'+b('classic','经典模式')+b('config','设置')+b('hub66','测试反馈')+'</div></div></section></div><footer>圣魔机缘　 /　 战术测试版 <span>'+(lan?'局域网主机':'V'+appVer+'　·　战场回响')+'</span></footer></div>';
   window.dispatchEvent(new CustomEvent('ps:screen-change',{detail:{menu:'home'}}))
  }
   function setup(){
    root.classList.remove('isHome');menu='setup';
    const acct=(window.PSAccount&&PSAccount.isLoggedIn())?PSAccount.profile():null;
    const nickname=acct?F.clean(acct.nickname||acct.username):F.clean($('fname')?.value||load('name','旅者'));
-   const nameField=acct?'<div class="faccount-inline"><img src="'+PSAccount.avatar()+'" alt=""><strong>'+nickname+'</strong><small>UID '+PSAccount.uid()+'</small><button type="button" class="fswitch" data-f="account">切换账号</button></div>':'<label>你的代号<input id="fname" maxlength="10" value="'+nickname+'"></label>';
+    const nameField=acct?'<div class="faccount-inline"><img src="'+PSAccount.avatar()+'" alt=""><strong>'+nickname+'</strong><small>UID '+PSAccount.uid()+'</small><button type="button" class="fswitch" data-f="accountpanel">切换账号</button></div>':'<label>你的代号<input id="fname" maxlength="10" value="'+nickname+'"></label>';
    field.innerHTML='<div class="fsetup"><header>'+brand+tools()+'</header><section class="fbox"><div class="frow"><h2>'+(multiplayer?'联机大厅':'单机演练')+'</h2>'+b('home','返回')+'</div>'+nameField+
    (multiplayer?'<div class="fjoin"><input aria-label="房间号" id="fcode" maxlength="6" placeholder="六位房间号">'+b('join','加入房间','fsecondary')+'</div>':'')+
    '<h3>选择战场</h3><div class="fmodes">'+Object.keys(modes).map((k,i)=>b('mode:'+k,icon(['focus','users','crest'][i])+modes[k],mode===k?'sel':'')).join('')+'</div><p>'+explanation[mode]+'</p>'+b('create',multiplayer?'创建房间':'进入战前大厅','fprimary')+
@@ -6048,7 +6025,7 @@ if(typeof document!=='undefined')(()=>{
  function lobby(){
   const g=state,host=g.me===1,p=F.at(g,g.me),size=g.mode==='coop'?3:6;
   field.innerHTML='<div class="fsetup"><header>'+brand+tools()+'</header><section class="fbox"><div class="frow"><h2>'+modes[g.mode]+'</h2><div class="fgroup">'+roomInfo()+'</div></div><p>'+explanation[g.mode]+'</p>'+(g.mode==='coop'?'':'<div class="fAtlas"><label>战场<select id="fLayout" '+(host?'':'disabled')+'>'+F.fields.map(([title],i)=>'<option value="'+i+'" '+(g.layout===i?'selected':'')+'>'+title+'</option>').join('')+'</select></label><small>'+F.fields[g.layout][1]+' 每局重绘四片连续地形，中央据点补弹，特殊建筑可在防御时激活。</small></div>')+'<div class="fseats">'+
-    g.units.map(u=>'<div>'+av(u.uid)+'<i class="fnum">P'+u.id+'</i><strong>'+F.clean(u.name)+'</strong><small>'+(u.id===1?'房主':u.ai?'AI':u.ready?'已就绪':'未准备')+'</small>'+
+    g.units.map(u=>'<div>'+av(u)+'<i class="fnum">P'+u.id+'</i><strong>'+F.clean(u.name)+'</strong><small>'+(u.id===1?'房主':u.ai?'AI':u.ready?'已就绪':'未准备')+'</small>'+
    (g.mode==='team'?b('side:'+u.id,u.side===1?'青队':'红队',u.side===1?'aqua':'coral',!host):'')+(host&&u.id!==1?tool('rm:'+u.id,'cross','移除 '+F.clean(u.name)):'')+'</div>').join('')+'</div>'+
    (host&&g.units.length<size?b('bot',icon('plus')+'添加 AI','fsecondary'):'')+
    (g.mode==='team'&&host?'<small>点击队名换队，换队后真人队员需要重新准备。</small>':'')+
@@ -6292,7 +6269,7 @@ if(typeof document!=='undefined')(()=>{
   let cells='';
   for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++)if(F.dist(F.key(i,j))<=r)cells+='<polygon points="'+hex+'" transform="translate('+center(F.key(i,j)).join(' ')+')" fill="#203c50" stroke="#507286" stroke-width="2"/>';
   opening=true;
-  dialog(g.field?F.fields[g.field][0]:'深渊讨伐','<div class="fDrop"><svg viewBox="'+box.join(' ')+'">'+cells+'<g transform="translate('+x+' '+y+')"><polygon points="'+hex+'" fill="#f4bc66"/><circle class="fPulse" r="36" fill="none" stroke="#ffd687" stroke-width="6"/><path class="fBeam" d="M-13 0L-28-860H28L13 0Z" fill="#fff2b0"/></g></svg><b>你的位置 · P'+p.id+'　('+p.pos+')</b></div>'+b('skipIntro','跳过','fprimary'));
+  dialog(g.field?F.fields[g.field][0]:'深渊讨伐','<div class="vDossier">'+av(p)+'<div><b>P'+p.id+' '+F.clean(p.name)+(p.id===state.me?' · 你':p.ai?' · AI':'')+'</b><small>'+(p.ai?'AI 玩家 · '+F.styles[p.style]:'玩家')+' · 你的位置 '+p.pos+'</small></div></div><div class="fDrop"><svg viewBox="'+box.join(' ')+'">'+cells+'<g transform="translate('+x+' '+y+')"><polygon points="'+hex+'" fill="#f4bc66"/><circle class="fPulse" r="36" fill="none" stroke="#ffd687" stroke-width="6"/><path class="fBeam" d="M-13 0L-28-860H28L13 0Z" fill="#fff2b0"/></g></svg><b>你的位置 · P'+p.id+'　('+p.pos+')</b></div>'+b('skipIntro','跳过','fprimary'));
   introTimer=setTimeout(()=>{if(opening)pop.close()},speed===2?1450:3050)
  }
  pop.addEventListener('close',()=>{
@@ -6303,7 +6280,7 @@ if(typeof document!=='undefined')(()=>{
   const win=!!training||wonBy(g,p);
   const title=training==='hunt'?'训练完成 · 雾中猎场':training==='read'?'训练完成 · 洞察':training==='tide'?'训练完成 · 流转圣域':training&&win?'训练完成 · 预判命中':win?(g.mode==='free'?'最后的生还者':g.mode==='team'?(p.side===1?'青队 · 战旗高扬':'红队 · 战旗高扬'):'深渊已净化'):g.result==='同归于尽'?'无人生还':g.result;
   const stats=[['造成伤害',Math.round(p.dealt*10)/10],['移动',p.steps+' 格'],['探索',Math.round(100*p.seen.length/(1+3*g.radius*(g.radius+1)))+'%'],['击败',p.kills]];
-  dialog(title,'<div class="fFinal '+(win?'won':'')+'">'+(win?Array.from({length:20},(_,i)=>'<i style="left:'+i*5+'%;animation-delay:-'+(i%7)*.33+'s"></i>').join(''):'')+'<strong>'+(win?g.mode==='team'?'<span style="color:'+(p.side===1?'#76fff3':'#ff8070')+'">⚑</span>':g.mode==='coop'?'✧':'♛':'◇')+'</strong><p>'+g.result+'　·　第 '+g.round+' 回合</p><div>'+stats.map(([k,v])=>'<span>'+k+'<b>'+v+'</b></span>').join('')+'</div><p>'+giftName(p)+' '+(p.branches||[]).map(i=>F.gifts[p.core][i+2][0]).join(' · ')+'</p></div>'+(training?(training==='hunt'?b('home','完成训练','fprimary'):training==='read'?b('hunter','下一章 · 雾中猎场','fprimary'):training==='tide'?b('drill','下一章 · 预判对练','fprimary'):b('tideLesson','下一章 · 战场潮汐','fprimary')):b('replay','战局复盘','fsecondary'))+(!training&&g.me===1?b('reset','返回战前大厅','fprimary'):b('close','查看战场','fprimary')));
+  dialog(title,'<div class="vDossier">'+av(p)+'<div><b>'+F.clean(p.name)+(p.ai?' · AI':'')+'</b><small>P'+p.id+' · 第 '+g.round+' 回合结束</small></div></div>'+'<div class="fFinal '+(win?'won':'')+'">'+(win?Array.from({length:20},(_,i)=>'<i style="left:'+i*5+'%;animation-delay:-'+(i%7)*.33+'s"></i>').join(''):'')+'<strong>'+(win?g.mode==='team'?'<span style="color:'+(p.side===1?'#76fff3':'#ff8070')+'">⚑</span>':g.mode==='coop'?'✧':'♛':'◇')+'</strong><p>'+g.result+'　·　第 '+g.round+' 回合</p><div>'+stats.map(([k,v])=>'<span>'+k+'<b>'+v+'</b></span>').join('')+'</div><p>'+giftName(p)+' '+(p.branches||[]).map(i=>F.gifts[p.core][i+2][0]).join(' · ')+'</p></div>'+(training?(training==='hunt'?b('home','完成训练','fprimary'):training==='read'?b('hunter','下一章 · 雾中猎场','fprimary'):training==='tide'?b('drill','下一章 · 预判对练','fprimary'):b('tideLesson','下一章 · 战场潮汐','fprimary')):b('replay','战局复盘','fsecondary'))+(!training&&g.me===1?b('reset','返回战前大厅','fprimary'):b('close','查看战场','fprimary')));
   if(win&&speed){tone(520);setTimeout(()=>tone(660),185);setTimeout(()=>tone(790),390)}
  }
  function tileMap(g,p,mini,paths){
@@ -6353,8 +6330,8 @@ if(typeof document!=='undefined')(()=>{
    occupants.forEach((u,idx)=>{
     let color=alignColor(u),n=occupants.length;
     let sx=x+(idx%3-(Math.min(3,n-3*Math.floor(idx/3))-1)/2)*(n===2?35:25),sy=y+(n>3?Math.floor(idx/3)*29-13:0);
-    actors+='<g '+(mini?'':'id="piece'+u.id+'"')+'><g transform="translate('+sx+' '+sy+') scale('+(mini?1:n>2?.59:n===2?.77:1)+')"><circle r="'+(mini?23:22)+'" fill="'+(mini?color:'#081a2c')+'" stroke="'+color+'" stroke-width="4"/>'+(mini?'':'<circle r="26" stroke="'+color+'" stroke-width="2.2" stroke-dasharray="17 10.23" fill="none" class="fhalo"/>')+
-     (mini?'':'<text text-anchor="middle" y="6" font-size="17" font-weight="bold" fill="'+color+'">P'+u.id+'</text>'+(u.hp==null?'<text y="38" font-size="17" text-anchor="middle" fill="#fff" stroke="#142034" stroke-width="4" paint-order="stroke">?</text>':'<rect x="-21" width="42" y="26" height="5" rx="2" fill="#182432"/><rect x="-21" width="'+(u.max?42*u.hp/u.max:0)+'" y="26" height="5" rx="2" fill="'+color+'"/>')+(p.id===u.id?'<path class="fpin" d="M-9-41H9L0-29Z" fill="#ffe2a0"/>':'')+(!playing&&u.id===target&&['shoot','spike'].includes(action)?'<circle r="30" fill="none" stroke="#ff8964" stroke-width="3" stroke-dasharray="9 4"/>':''))+'</g></g>'
+    actors+='<g '+(mini?'':'id="piece'+u.id+'"')+'><g transform="translate('+sx+' '+sy+') scale('+(mini?1:n>2?.59:n===2?.77:1)+')"><circle r="'+(mini?23:22)+'" fill="'+(mini?color:'#081a2c')+'" stroke="'+color+'" stroke-width="4"/>'+(mini?'':'<circle r="26" stroke="'+color+'" stroke-width="2.2" stroke-dasharray="17 10.23" fill="none" class="fhalo"/><image href="'+svgUrl(u)+'" x="-19" y="-19" width="38" height="38" preserveAspectRatio="xMidYMid slice" clip-path="url(#favatar)"/><circle r="22" fill="none" stroke="'+color+'" stroke-width="3"/><circle cx="15.5" cy="15.5" r="8" fill="#07141f" stroke="'+color+'" stroke-width="1.6"/><text x="15.5" y="19.2" text-anchor="middle" font-size="9.5" font-weight="bold" fill="'+color+'">'+u.id+'</text>')+
+     (mini?'':(u.hp==null?'<text y="38" font-size="17" text-anchor="middle" fill="#fff" stroke="#142034" stroke-width="4" paint-order="stroke">?</text>':'<rect x="-21" width="42" y="26" height="5" rx="2" fill="#182432"/><rect x="-21" width="'+(u.max?42*u.hp/u.max:0)+'" y="26" height="5" rx="2" fill="'+color+'"/>')+(p.id===u.id?'<path class="fpin" d="M-9-41H9L0-29Z" fill="#ffe2a0"/>':'')+(!playing&&u.id===target&&['shoot','spike'].includes(action)?'<circle r="30" fill="none" stroke="#ff8964" stroke-width="3" stroke-dasharray="9 4"/>':'')+(n===1?nameTag(u):''))+'</g></g>'
    });
    hits+=at+'<polygon data-cell="'+k+'" data-mini="'+Number(mini)+'" points="'+hex+'" fill="transparent"></polygon></g>'
   }
@@ -6510,7 +6487,7 @@ if(typeof document!=='undefined')(()=>{
   let tile=g.map[focus],visible=g.vis.includes(focus),detail=!tile?'未探索':!visible?'地形记忆 · '+F.terrains[tile][0]:F.terrains[tile][0]+'　'+(tile==='peak'?'不可达':F.entry(g,p,p.pos,focus)+' AP');
   let live=g.units.filter(u=>!u.ai&&!u.dead),locked=live.filter(u=>u.done).length;
   let goal=big?(g.litCount>=2?'封印解除 · 击败东部领主':'点亮封印塔　'+g.litCount+' / 2'):(g.round>=(F.hunt(g)?60:27)?'全域衰竭 · 每回合扣血':g.round<(F.hunt(g)?20:12)?(F.hunt(g)?'第 20 轮开始收束':'第 12 回合开始缩圈'):'安全半径 '+F.safe(g)+' 格 · 预报');
-   const roster=g.units.map(u=>'<div class="funit '+(u.dead?'fdead':'')+'">'+av(u.uid)+'<i style="color:'+alignColor(u)+'">P'+u.id+'</i><span>'+(g.mode==='team'?(u.side===1?'青 · ':'红 · '):'')+F.clean(u.name)+(u.id===p.id?' · 你':u.ai?' · '+F.styles[u.style]:'')+'</span><small>'+(u.dead?'退场':u.pos&&u.hp==null?'已目击':u.pos?'♥ '+u.hp+'　弹 '+u.ammo+'　盾 '+u.shield:'视野外')+'</small></div>').join('');
+   const roster=g.units.map(u=>'<div class="funit '+(u.dead?'fdead':'')+'">'+av(u)+'<i style="color:'+alignColor(u)+'">P'+u.id+'</i><span>'+(g.mode==='team'?(u.side===1?'青 · ':'红 · '):'')+F.clean(u.name)+(u.id===p.id?' · 你':u.ai?' · AI · '+F.styles[u.style]:'')+'</span><small>'+(u.dead?'退场':u.pos&&u.hp==null?'已目击':u.pos?'♥ '+u.hp+'　弹 '+u.ammo+'　盾 '+u.shield:'视野外')+'</small></div>').join('');
   const cards=Object.entries(F.skills).filter(([a])=>!tactics.includes(a)).map(([id,[name,max,txt]])=>{
    const off=!active||F.locked(g,p,id)||id==='heal'&&(p.shield<F.healCost(p)||p.hp===p.max||p.cd)||id==='shoot'&&!p.ammo;
    return b('act:'+id,icon(id)+'<span>'+name+'<small>'+(F.locked(g,p,id)?'教廷禁令':id==='heal'&&p.cd?'冷却 '+p.cd:txt)+'</small></span>',action===id?'sel':'',!!off)
@@ -6525,7 +6502,7 @@ if(typeof document!=='undefined')(()=>{
   if(training)goal=g.state==='end'?'训练完成':training==='hunt'?hunterCourse[g.round-1][2]:training==='read'?drill[g.round-1][2]:training==='tide'?tideSteps[g.round-9][2]+' · 预报':(g.round<5?'基础 · ':'进阶 · ')+course[g.round-1][2];
   if(terrainHint&&!training&&!big&&g.round<(F.hunt(g)?60:27)&&F.dist(p.pos,g.z.c)<=F.safe(g))goal=terrainHint;
   field.innerHTML='<div class="fgame '+(g.weather==='rain'?'hRain ':g.weather==='storm'?'hStorm ':'')+(g.sky>0?'tDay':g.sky<0?'tNight':'')+'"><header><div class="fgroup">'+tool('exit','back','退出战局')+'<strong>'+(training?'新手训练':g.field?F.fields[g.field][0]:modes[g.mode])+'</strong>'+(training?b('academy','目录'):roomInfo())+'</div><div class="fgroup">'+tool('roster','users','参战者')+tool('log','log','战报')+tool('guide','book','纯文字教程')+tool('config','settings','战场设置')+'</div></header>'+
-    '<div class="fplay"><section class="fmap"><div class="frow fbrief"><b>第 '+g.round+' 回合</b>'+b(training&&g.state==='fight'&&training!=='tide'?'why':'tides',(!training&&eventName(g)||goal)+' 〉','tBrief')+(F.hunt(g)&&active?b('intel',p.beam!=null?'已侦察':'侦察','tScan'):g.rules.scan&&active?b('scan',p.scan?'侦察中':p.scanAt>g.round?'冷却 '+(p.scanAt-g.round):'侦察 2AP','tScan',p.ap<2||p.scanAt>g.round):'')+'</div>'+
+    '<div class="fplay"><section class="fmap"><div class="frow fbrief"><b>第 '+g.round+' 回合</b>'+b(training&&g.state==='fight'&&training!=='tide'?'why':'tides',(!training&&eventName(g)||goal)+' 〉','tBrief')+(F.hunt(g)&&active?b('intel',p.beam!=null?'已侦察':'侦察','tScan'):g.rules.scan&&active?b('scan',p.scan?'侦察中':p.scanAt>g.round?'冷却 '+(p.scanAt-g.round):'侦察 2AP','tScan',p.ap<2||p.scanAt>g.round):'')+'</div>'+crewStrip(g,p)+
     '<div class="fviewport">'+zoneChip(g,p)+tileMap(g,p,false,paths)+(speed&&density&&g.weather==='storm'?'<svg aria-hidden="true" class="pxBolt" viewBox="0 0 400 400" preserveAspectRatio="none"><path d="M300 -8L312 27 285 22 320 64 309 68 358 117 328 66 337 64 304 32 320 35Z" fill="#e4c7ff"/><path d="M322 58L357 49 358 61 397 54M311 68L292 72 304 83 265 98" fill="none" stroke="#b4aeff" stroke-width="2"/></svg>':'')+'<div class="contact66" aria-live="polite">'+g.units.filter(u=>u.contact).map(u=>'<span class="'+(u.contact==='目击'?'seen66':'danger66')+'">P'+u.id+' · '+u.contact+'</span>').join('')+'</div><div class="fSense">'+(march?b('halt','行军中 · 停止','hStop'):'')+(g.shadows?.length?'<i>◇ 未辨认人影 ×'+g.shadows.length+'</i>':'')+(p.silent?'潜行中 ':p.focused?'已屏息 ':'')+(p.hidden&&!p.reveal?'林中隐蔽 ':p.veil?'隐匿 ':p.evade?'脱离接触 ':'')+(p.signals||[]).slice(0,3).map(x=>'<i>'+['→','↘','↙','←','↖','↗'][x.dir]+' '+F.dirs[x.dir]+' · '+x.type+'</i>').join('')+'</div><div class="fzoom">'+tool('atlas','map','战场全图')+tool('zin','plus','放大')+tool('zout','minus','缩小')+tool('center','focus','定位自己')+'</div></div>'+
     (training?lessonTip(g,p).replace('<b>', '<b data-f="why">？ ').replace('class="ftip"','class="ftip" data-f="why" role="button" tabindex="0"'):'<div class="finspect"><strong>'+detail+'</strong><small>'+(visible?F.terrains[tile][3]:'进入视野后可查看详情')+'</small></div>')+'</section>'+
     '<aside><div class="frow"><strong>战场概览</strong><small>已探索 '+p.seen.length+' / '+(1+3*g.radius*(g.radius+1))+'</small></div>'+tileMap(g,p,true,paths)+'<div class="frow"><b>参战者</b>'+ (g.me===1&&code?b('manage','管理'): '<small>锁定 '+locked+'/'+live.length+'</small>')+'</div>'+roster+'<div class="frecent">'+(p.news[0]||'点击亮边格规划路线')+'</div></aside></div>'+
@@ -6603,7 +6580,8 @@ if(typeof document!=='undefined')(()=>{
  function command(cmd){
   if(march&&cmd!=='halt')halt();
   const [id,arg]=cmd.split(':'),u=state&&F.at(state,state.me);
-  if(id==='account'){pop.close();if(window.PSAccount)PSAccount.openPanel();return}
+   if(id==='accountpanel'){pop.close();if(window.PSAccount)PSAccount.openPanel();return}
+   if(id==='chat'){pop.close();if(window.PSChat)PSChat.open();return}
   if(id==='readTile63'){shelf=0;needle='';scrollBook=0;entry63(arg)}if(id==='intel')intel();
   if(id==='hunter')hunterLesson();
   if(id==='beam'){pop.close();send({type:'scan',dir:+arg})}
@@ -6649,7 +6627,7 @@ if(typeof document!=='undefined')(()=>{
   if(id==='hub66'){
    const acct=(window.PSAccount&&PSAccount.isLoggedIn())?PSAccount.profile():null;
    const who=acct?(acct.nickname||acct.username):F.clean($('fname')?.value||load('name',''));
-   const context={version:'6.7.0',who:who,uid:acct?String(acct.uid):''};
+   const context={version:'6.7.2',who:who,uid:acct?String(acct.uid):''};
    if(state&&state.state!=='lobby'&&u)Object.assign(context,{round:state.round,mode:modes[state.mode],map:F.fields[state.field]?.[0]||'合作讨伐',seat:u.id,hp:u.hp,ammo:u.ammo,shield:u.shield,ap:u.ap,log:(u.news||[]).slice(0,5)});
    const hash='#cloud=1&who='+encodeURIComponent(who)+'&uid='+encodeURIComponent(acct?String(acct.uid):'')+'&report='+encodeURIComponent(JSON.stringify(context));
    window.open('./devhub.html'+hash,'_blank','noopener');
@@ -6689,7 +6667,7 @@ if(typeof document!=='undefined')(()=>{
   if(id==='zin'||id==='zout')changeZoom(id==='zin'?1.25:.8);
   if(id==='center'){zoom=1;recenter(u.pos);setCam()}
   if(id==='roster'&&!state){toast('进入战场后可查看参战者');return}
-  if(id==='roster')dialog('参战者',state.units.map(x=>b('profile:'+x.id,'P'+x.id+' '+F.clean(x.name)+(x.ai?' · '+F.styles[x.style]:'')+' · '+(x.dead?'退场':x.pending?'选择中':x.pos&&x.hp==null?'已目击':x.pos?giftName(x)+' · '+x.hp+' 血': '视野外')+(x.done?' ✓':''),'fsecondary',x.core==null)).join('')+(state.me===1&&code?b('manage','房间管理','fresume'):''));
+  if(id==='roster')dialog('参战者','<div class="vRosterList">'+state.units.map(x=>'<div class="vRosterRow'+(x.dead?' dead':'')+'">'+av(x)+'<div class="vRosterMain"><b>P'+x.id+' '+F.clean(x.name)+(x.id===state.me?' · 你':x.ai?' · AI':'')+'</b><small>'+(x.ai?F.styles[x.style]+' · ':'')+(x.dead?'已退场':x.pending?'选择中':x.pos&&x.hp==null?'已目击':x.pos?giftName(x)+' · '+x.hp+' 血 · 弹 '+x.ammo+' · 盾 '+x.shield:'视野外')+(x.done?' · 已锁定':'')+'</small></div><button type="button" class="vRosterBtn" data-f="profile:'+x.id+'">档案</button></div>').join('')+'</div>'+(state.me===1&&code?b('manage','房间管理','fresume'):''));
   if(id==='log')dialog('个人战报','<p>'+u.news.join('</p><p>')+'</p>'+(u.news.length?'':'还没有结算记录。'));
   if(id==='manage')dialog('房间管理','<p>掉线玩家可刷新重连。替换为 AI 后，该玩家无法在本局重新加入。</p>'+state.units.filter(x=>!x.ai&&x.id!==1).map(x=>b('replace:'+x.id,'P'+x.id+' '+F.clean(x.name)+' · 交给 AI','fsecondary')).join(''));
   if(id==='replace'){pop.close();send({type:'replace',id:+arg})}
