@@ -4202,16 +4202,16 @@ const Frontier=(()=>{
  const gifts=[
  ['圣盾坚壁','防御加 2 盾。一次最多射击 2 发。',
   ['不动如山','原地防御再回 1 AP。'],['圣域庇护','防御时为相邻队友抵挡 1 点射击，独行时自身多挡 1。'],['破碎之誓','射击时可消耗 1 盾，伤害加 1。']],
- ['双向渡灵','包扎只需 1 盾，同时为最近的受伤队友恢复 1 血。',
-  ['余光','包扎多回 1 血。'],['回流','包扎后立即补 1 弹。'],['恩典','每逢第 4 回合结束，自己和相邻队友恢复 1 血。']],
+ ['双向渡灵','包扎或急救少用 1 盾，并为最近的受伤队友恢复 1 血。',
+  ['余光','包扎或急救多回 1 血。'],['回流','包扎或急救后立即补 1 弹。'],['恩典','每逢第 4 回合结束，自己和相邻队友恢复 1 血。']],
  ['巡光之眼','常驻视野增加 1 格，射程不变。',
   ['远望','原地装弹后下一回合视野再加 1。'],['寻径','森林每格仅耗 1 AP。'],['先知','选人射击按对手落点、预判按所选地格计算。距自己移动终点正好 2 格时，伤害加 1。']],
  ['嗜血狂热','装弹可选耗 1 血换额外 2 弹，冷却 2 回合。开启实验返血时，强化弹首次打出伤害返 1 血。',
   ['狂猎','嗜血触发时恢复 1 AP。'],['贪婪吞噬','射击穿过防护造成伤害时回复 1 血。'],['濒死狂欢','生命 ≤3 时嗜血不扣血，冷却改为 3 回合。']],
  ['猎魂印记','射击生命不高于一半的对手，伤害加 1。',
-  ['追风','射击时允许移动 2 格。'],['回收','射击命中每名对手返还 1 发，盾完全挡住也返还，闪避不返还。'],['绝境','自身生命不高于一半时，射击伤害再加 1。']],
+  ['追风','疾行射击的附加费用从 3 AP 降至 1 AP，地形费用照付。'],['回收','射击命中每名对手返还 1 发，盾完全挡住也返还，闪避不返还。'],['绝境','自身生命不高于一半时，射击伤害再加 1。']],
  ['熔火之心','免疫过热伤害。每第 3 回合装弹额外加 1 弹。',
-  ['烈焰','原地射击至少 2 发时伤害加 1。分配弹药时按各格发数分别检查。'],['余烬','地刺击中趴下者多造成 1 伤。'],['炽甲','使用石头后额外获得 1 盾。']],
+  ['烈焰','原地射击至少 2 发时伤害加 1。分配弹药时按各格发数分别检查。'],['余烬','地刺击中趴下或滑铲的对手多造成 1 伤。'],['炽甲','使用石头后额外获得 1 盾。']],
  ['缄默','可主动隐匿至下回合结束，攻击会解除，相邻可发现。冷却 3 回合。',
   ['无声行者','本轮开始时已隐匿，进入松林的地形费用降为 1 AP。潜行仍另付 1 AP。'],['虚假足迹','隐匿移动时留下原地残影，欺骗远处敌人一回合。'],['暗幕降临','开启隐匿的这一轮，双方移动结束后相距 2 格以内的敌人，下轮视野减 1 格，最低 1 格。多重暗幕不叠加。房主关闭范围强化时只影响 1 格内。']],
  ['镜中人','趴下成功避开射击时获得 1 弹，每回合一次。',
@@ -4282,7 +4282,7 @@ const Frontier=(()=>{
   for(const p of all){
    if(p.last==='stone'&&['wood','rock'].includes(g.map[p.pos]))g.clues=g.clues.filter(c=>c.owner!==p.id||dist(p.pos,c.k)>1);
    if(p.trace.length>1&&!p.silent)for(let j=1;j<p.trace.length;j++){
-    const fast=p.last==='dash';
+    const fast=p.last==='dash'||p.rushed;
     mark(p,p.trace[j-1],fast?'疾行足迹':'脚印',fast?2:1,fast?direction(p.trace[j-1],p.trace[j]):null)
    }
    if(p.last==='shoot'&&!p.order.sentry||p.note==='警戒触发')mark(p,p.pos,'交战痕迹',3);
@@ -4299,7 +4299,7 @@ const Frontier=(()=>{
    const fake=x.last==='toss',k=fake?x.order.noise:x.pos;
    if(!k||g.map[k]==='void'||!fake&&canSee(g,p,x))continue;
    const d=dist(p.pos,k);
-   const [type,range]=fake?['脚步',2]:x.order.cast?['机缘',g.weather==='storm'?10:7]:x.last==='shoot'&&!x.order.sentry||x.note==='警戒触发'?['射击',6]:x.rang?['建筑',4]:x.last==='dash'&&x.trace.length>1?['疾行',5]:x.last==='reload'?['装弹',2]:x.last==='heal'?['包扎',1]:x.trace.length>1&&!x.silent?['脚步',2]:['',0];
+   const [type,range]=fake?['脚步',2]:x.order.cast?['机缘',g.weather==='storm'?10:7]:x.last==='shoot'&&!x.order.sentry||x.note==='警戒触发'?['射击',6]:x.rang?['建筑',4]:(x.last==='dash'||x.rushed)&&x.trace.length>1?['疾行',5]:x.last==='reload'?['装弹',2]:medical(x.last)?[skills[x.last][0],1]:x.trace.length>1&&!x.silent?['脚步',2]:['',0];
    if(!range||d>range+2*Number(p.focused)+3*Number(p.listen)+Number(g.sky<0)-2*Number(g.weather==='rain'))continue;
    const dir=direction(p.pos,k);
    p.signals.push({dir,type:(d<=3?'近 · ':d<=5?'中 · ':'远 · ')+(d<=4||p.focused||p.listen?type:'异响')});
@@ -4382,7 +4382,7 @@ const Frontier=(()=>{
   for(const x of all){
    if(!enemy(p,x)||canSee(g,p,x)||g.map[x.pos]==='void'||g.map[p.pos]==='void')continue;
    const d=dist(p.pos,x.pos);
-   let type=x.rang?'建筑':x.last==='shoot'?'射击':x.last==='dash'&&x.trace.length>1?'疾行':x.order.cast?'机缘':x.heat>=2?'热源':'';
+   let type=x.rang?'建筑':x.last==='shoot'?'射击':(x.last==='dash'||x.rushed)&&x.trace.length>1?'疾行':x.order.cast?'机缘':x.heat>=2?'热源':'';
    if(!type||d>(p.listen?7:Math.max(sight(p,g)+1,4)))continue;
    const dir=direction(p.pos,x.pos);
    p.signals.push({dir,type});
@@ -4394,8 +4394,13 @@ const Frontier=(()=>{
   if(p.signals.length)add(p,'感知 · '+p.signals.map(s=>dirs[s.dir]+'方'+s.type).join(' / '))
  }
  const maxShot=p=>Math.min(p.ammo,has(p,0)?2:5);
- const healCost=p=>has(p,1)?1:2;
- const moveLimit=(p,a)=>a==='shoot'&&up(p,4,0)?2:skills[a][1];
+ const medical=a=>a==='heal'||a==='aid';
+ const healCost=(p,a='heal')=>(a==='aid'?3:2)-Number(has(p,1));
+ const fee=(p,a,rush=false)=>rush?(a==='shoot'&&up(p,4,0)?1:{shoot:3,reload:1,guard:2}[a]):({heal:1,aid:2,slide:2,sneak:1}[a]||0);
+ const mobile=o=>o.a==='dash'||o.rush;
+ const returns=(a,steps)=>a==='heal'||a==='support'?1:1+Number(!steps)+Number(['stone','duck'].includes(a));
+ const burstLimit=(p,rush)=>Math.min(maxShot(p),rush?3:5);
+ const moveLimit=(p,a,rush=false)=>rush?2:skills[a][1];
  function offer(p){
   const list=[],pool=gifts.map((_,i)=>i);
   if(Number.isInteger(p.favorite)&&p.favorite>=0&&p.favorite<9&&Math.random()<.5)list.push(p.favorite);
@@ -4439,7 +4444,7 @@ const Frontier=(()=>{
   echo:['回响神殿','#bd76bd',1,'防御可回听上轮声音。长局听距加三格，快速局听到七格。'],
   altar:['圣魔祭坛','#b68a51',1,'在此防御，获得一次重选觉醒的机会，每人限一次。'],
   plain:['草甸','#6eae73',1,'平坦草地，移动消耗 1 AP。'],
-  wood:['苍松林','#388774',2,'进入 2 AP，林内 1。原地不攻击可隐蔽。已隐蔽时装弹或防御走到相邻林格可保持。未用射击或地刺时，射击总伤害减 1。'],
+  wood:['苍松林','#388774',2,'进入 2 AP，林内 1。原地不攻击可隐蔽。已隐蔽时普通装弹、防御或包扎走到相邻林格可保持，滑铲和疾行会暴露。未用射击或地刺时，射击总伤害减 1。'],
   rock:['荒芜废墟','#9c9482',2,'进入 2 AP，区内 1。阻隔远视，石头多补 1 盾。'],
   ridge:['断脊高地','#c6915d',1,'进入 1 AP。站在断脊上视野 +1；但不能隐蔽，远处也更容易确认你。'],
   center:['焦土中心','#d9ab63',1,'选装弹且移动结束时在中心，补 2 发。走出中心到草甸只补 1 发。弹药上限 5 发。'],
@@ -4451,7 +4456,7 @@ const Frontier=(()=>{
   tower:['封印塔','#52d4c2',1,'在塔上原地防御一轮永久点亮。点亮两座，领主失去无敌。'],
   abyss:['深渊王座','#944858',1,'深渊领主的据点。解除封印后集中火力。']
  };
- const skills={support:['支援',0,'队友支援'],pause:['屏息',0,'静听 +2'],sneak:['潜行',1,'额外 1 AP'],toss:['投石',0,'制造脚步'],reload:['装弹',1,'补 1 弹'],guard:['防御',1,'加 1 盾并挡弹'],shoot:['射击',1,'锁定 2 格'],duck:['趴下',0,'避弹 · 补 1 AP'],spike:['地刺',0,'避弹 · 克制趴下'],stone:['石头',0,'反刺 · 补 1 AP'],heal:['包扎',0,'2 盾换 1 血'],dash:['疾行',4,'移动至多 4 格']};
+ const skills={support:['支援',0,'队友支援'],pause:['屏息',0,'静听 +2'],sneak:['潜行',1,'额外 1 AP'],toss:['投石',0,'制造脚步'],reload:['装弹',1,'补 1 弹'],guard:['防御',1,'加 1 盾并挡弹'],shoot:['射击',1,'锁定 2 格'],duck:['趴下',0,'避弹 · 补 1 AP'],spike:['地刺',0,'避弹 · 克制趴下'],stone:['石头',0,'反刺 · 补 1 AP'],heal:['包扎',1,'1 AP · 回 1 血'],aid:['急救',0,'2 AP · 回 2 血'],slide:['滑铲',1,'移动避弹'],dash:['疾行',4,'移动至多 4 格']};
  const coords=new Map(),key=(q,r)=>q+','+r,xy=k=>coords.get(k)||coords.set(k,k.split(',').map(Number)).get(k);
  function dist(a,b='0,0'){let [q,r]=xy(a),[x,y]=xy(b);return Math.max(Math.abs(q-x),Math.abs(r-y),Math.abs(q+r-x-y))}
  function around(k){let [q,r]=xy(k);return directions.map(([x,y])=>key(q+x,r+y))}
@@ -4686,7 +4691,7 @@ const Frontier=(()=>{
    p.sky=g.sky;p.scan=0;p.beam=null;p.track=[];
    if(g.map[p.pos]!=='wood')p.hidden=false;
    if(opt.tracks&&!hunt(g))for(const x of living(g)){
-    if(enemy(p,x)&&x.last==='dash'&&x.trace?.length>1&&dist(p.pos,x.trace[0])<=1&&!canSee(g,p,x)&&g.map[x.trace[0]]!=='void')p.track.push(x.trace[0])
+    if(enemy(p,x)&&(x.last==='dash'||x.rushed)&&x.trace?.length>1&&dist(p.pos,x.trace[0])<=1&&!canSee(g,p,x)&&g.map[x.trace[0]]!=='void')p.track.push(x.trace[0])
    }
    discover(g,p)
   }
@@ -4731,12 +4736,12 @@ const Frontier=(()=>{
  function snapshot(g,all){
   const cells=Object.keys(g.base),changes=Object.fromEntries(cells.filter(k=>g.base[k]!==g.map[k]).map(k=>[k,g.map[k]]));
   return {r:g.round,z:g.z,weather:g.weather,sky:g.sky,fog:g.fog,prize:g.prize,changes,units:all.map(p=>({
-   id:p.id,pos:p.pos,hp:p.hp,ap:p.ap,shadows:shadows(g,p),vis:visible(g,p).map(k=>cells.indexOf(k)),see:all.filter(x=>canSee(g,p,x)).map(x=>x.id),a:p.order.a
+   id:p.id,pos:p.pos,hp:p.hp,ap:p.ap,shadows:shadows(g,p),vis:visible(g,p).map(k=>cells.indexOf(k)),see:all.filter(x=>canSee(g,p,x)).map(x=>x.id),a:p.order.a,rush:!!p.order.rush
   }))}
  }
   function create(mode,name,token,uid){
    guard(['free','team','coop'].includes(mode),'模式无效');
-   const g={rules:{...defaults},protocol:mode==='coop'?68:65,mode,units:[],state:'lobby',version:0,round:0,session:0};
+   const g={rules:{...defaults},protocol:mode==='coop'?71:70,mode,units:[],state:'lobby',version:0,round:0,session:0};
    seat(g,name,token,false,uid);return g
   }
  // 6.8 · All raid decisions run inside the shared turn engine (solo, LAN and cloud).
@@ -4802,12 +4807,13 @@ const Frontier=(()=>{
   if(!p.foe){
    if(fallen&&near(fallen.pos)<=1&&p.ap>=2&&!locked(g,p,'support'))return aidOrder(g,p,{kind:'rescue',id:fallen.id});
    if(towers.includes(p.pos)&&!g.lit.includes(p.pos)&&!danger(p.pos))return still();
-   if(r.phase&&target&&target.boss&&p.ammo<=1&&p.hp<=4&&p.shield>=2&&!p.cd&&!danger(p.pos)&&!locked(g,p,'heal'))return act('heal');
+   if(!danger(p.pos)&&p.hp<=p.max-2&&p.hp<=5&&!p.cd&&p.ap>=2&&p.shield>=healCost(p,'aid')&&(!target||p.ammo<=1)&&!locked(g,p,'aid'))return act('aid');
+   if(r.phase&&target&&target.boss&&p.ammo<=1&&p.hp<=4&&p.ap>=1&&p.shield>=healCost(p)&&!p.cd&&!danger(p.pos)&&!locked(g,p,'heal'))return act('heal');
    const open=towers.filter(k=>!g.lit.includes(k));
    const help=team.find(t=>t!==p&&t.hp&&t.hp<=3&&near(t.pos)<=1);
    if(help&&p.shield>=2&&p.ap&&!target&&!danger(p.pos)&&!locked(g,p,'support'))return aidOrder(g,p,{kind:'life',id:help.id});
    goal=fallen?.pos||mark?.k||(!r.phase?open[(p.id-1)%open.length]:seen[0]?.pos||r.lastBoss?.k||lair);
-   if(!danger(p.pos)&&p.hp<=5&&p.shield>=2&&!p.cd&&!locked(g,p,'heal')&&!target)return act('heal');
+   if(!danger(p.pos)&&p.hp<=5&&p.ap>=1&&p.shield>=healCost(p)&&!p.cd&&!locked(g,p,'heal')&&!target)return act('heal');
   }else if(p.boss){
    if(r.warning&&r.warning.name!=='狂暴侵蚀'){
     if(r.warning.name==='暗影跃迁')return {...still(),jump:r.warning.k};
@@ -4984,9 +4990,9 @@ const Frontier=(()=>{
  }
  const locked=(g,p,a)=>g.map[p.pos]==='void'&&p.last===a;
  const entry=(g,p,a,b)=>g.map[b]==='wood'&&(up(p,2,1)||up(p,6,0)&&p.veil)||g.map[a]===g.map[b]&&['wood','rock'].includes(g.map[b])?1:terrains[g.map[b]][2];
- function routes(g,p,a){
+ function routes(g,p,a,rush=false){
   if(!g.me&&p.knownMap)g={...g,map:p.knownMap};
-  const paths={[p.pos]:{cost:a==='sneak'?1:0,path:[]}},queue=[p.pos],limit=moveLimit(p,a),known=new Set(p.seen);
+  const paths={[p.pos]:{cost:fee(p,a,rush),path:[]}},queue=[p.pos],limit=moveLimit(p,a,rush),known=new Set(p.seen);
   while(queue.length){
    const k=queue.shift(),path=paths[k];if(path.path.length>=limit)continue;
    for(const j of around(k)){
@@ -4996,7 +5002,9 @@ const Frontier=(()=>{
     paths[j]={path:[...path.path,j],cost,unknown:!!path.unknown||!known.has(j)};queue.push(j)
    }
   }
-  if(a==='sneak')delete paths[p.pos];return paths
+  if(a==='sneak'||a==='slide'||rush||paths[p.pos].cost>p.ap)delete paths[p.pos];
+  if(rush)for(const k in paths)if(paths[k].path.length!==2)delete paths[k];
+  return paths
  }
  function walk(g,p,all){
   const o=p.order;
@@ -5004,21 +5012,21 @@ const Frontier=(()=>{
   if(o.a==='support'||o.jump)p.escapeCD=Math.max(0,p.escapeCD-1);
   if(o.a==='support')return;
   if(o.jump){o.path=[o.jump];o.to=o.jump;o.cost=0;return}
-  let cost=o.a==='sneak'?1:0;const path=[],start=p.pos;
+  let cost=fee(p,o.a,o.rush);const path=[],start=p.pos;
   const known=new Set(all.filter(x=>enemy(p,x)&&canSee(g,p,x)).map(x=>x.id));
   for(const j of o.path){
    const next=cost+entry(g,p,p.pos,j);
    if(next>p.ap||g.map[j]==='peak')break;
    cost=next;path.push(j);p.pos=j;discover(g,p);
-   if(g.rules.snare&&o.a==='dash'){
+   if(g.rules.snare&&mobile(o)){
     const trap=all.find(x=>enemy(p,x)&&x.order.a==='spike'&&x.order.aim===j);
     if(trap&&!all.some(x=>x.trip===trap.id)){p.trip=trap.id;break}
    }
-   if(o.a==='dash'&&all.some(x=>enemy(p,x)&&!known.has(x.id)&&canSee(g,p,x)))break
+   if(mobile(o)&&all.some(x=>enemy(p,x)&&!known.has(x.id)&&canSee(g,p,x)))break
   }
   p.pos=start;o.cost=cost;o.path=path;o.to=path.at(-1)||start;
   p.steps+=path.length;
-  p.fleeing=o.a==='dash'&&path.length&&!p.escapeCD?[...known].filter(id=>dist(start,at(g,id).pos)<=2):[];
+  p.fleeing=mobile(o)&&path.length&&!p.escapeCD?[...known].filter(id=>dist(start,at(g,id).pos)<=2):[];
   p.escapeCD=Math.max(0,p.escapeCD-1)
  }
  function targets(g,p,a,to){
@@ -5031,14 +5039,16 @@ const Frontier=(()=>{
  function check(g,p,o){
   guard(p.hp>0&&!p.order&&o&&Object.hasOwn(skills,o.a),'指令无效或已锁定');
   guard(!locked(g,p,o.a),'教廷禁止重复指令');
-  if(o.a==='support')return aidOrder(g,p,o);
+  if(o.a==='support'&&!o.rush)return aidOrder(g,p,o);
   if(['pause','sneak','toss'].includes(o.a))guard(hunt(g),'快速局没有此指令');
   if(o.a==='toss')guard(typeof o.noise==='string'&&p.seen.includes(o.noise)&&dist(p.pos,o.noise)<=3&&o.noise!==p.pos,'请指定三格内已探索的落点');
-  const dest=routes(g,p,o.a)[o.to];guard(dest&&Array.isArray(dest.path),'无法抵达该地格');
+  const rush=!!o.rush;
+  if(rush)guard(['shoot','reload','guard'].includes(o.a)&&!locked(g,p,'dash')&&!o.aim&&!o.sentry&&!o.volley,'疾行仅可搭配选人射击、装弹或防御');
+  const dest=routes(g,p,o.a,rush)[o.to];guard(dest&&Array.isArray(dest.path),'无法抵达该地格');
   if(['shoot','spike'].includes(o.a)){
    if(o.aim)guard(typeof o.aim==='string'&&p.seen.includes(o.aim)&&dist(o.to,o.aim)<=aimRange(g,o.a),'请指定射程内已探索的格子');
    else guard(targets(g,p,o.a,o.to).some(x=>x.id===o.id),'请选择射程内可见的敌人');
-   if(o.a==='shoot')guard(Number.isInteger(o.n)&&o.n>=1&&o.n<=maxShot(p),'弹药不足');
+   if(o.a==='shoot')guard(Number.isInteger(o.n)&&o.n>=1&&o.n<=burstLimit(p,rush),'弹药不足或超过发数上限');
   }
   if(o.a==='shoot'&&o.aim&&!o.sentry)guard(!recoil(g,p),'预判冷却中，第 '+p.predictAt+' 轮可用');
   if(o.volley){
@@ -5046,8 +5056,8 @@ const Frontier=(()=>{
   }
   if(o.sentry)guard(g.rules.sentry&&o.a==='shoot'&&o.aim&&!o.volley&&!o.cast&&o.n===1&&o.to===p.pos&&p.ap>=2,'警戒需原地、1 弹和 2 AP');
   if(o.cast)guard(has(p,6)&&!p.skillCD&&!['shoot','spike'].includes(o.a)||up(p,0,2)&&o.a==='shoot'&&p.shield,'机缘技能不可用');
-  if(o.a==='heal')guard(p.shield>=healCost(p)&&p.hp<p.max&&!p.cd,'包扎需要受伤、'+healCost(p)+' 盾且冷却完毕');
-  return {noise:o.a==='toss'?o.noise:null,volley:o.volley||null,sentry:!!o.sentry,blood:!!o.blood,a:o.a,to:o.to,id:o.aim?0:o.id,aim:['shoot','spike'].includes(o.a)?o.aim:null,n:o.n,cast:!!o.cast,decoy:!!(o.id&&at(g,o.id)?.decoy&&!canSee(g,p,at(g,o.id))),cost:dest.cost,path:dest.path}
+  if(medical(o.a))guard(p.shield>=healCost(p,o.a)&&p.hp<p.max&&!p.cd,'治疗需要受伤、'+healCost(p,o.a)+' 盾且冷却完毕');
+  return {rush,noise:o.a==='toss'?o.noise:null,volley:o.volley||null,sentry:!!o.sentry,blood:!!o.blood,a:o.a,to:o.to,id:o.aim?0:o.id,aim:['shoot','spike'].includes(o.a)?o.aim:null,n:o.n,cast:!!o.cast,decoy:!!(o.id&&at(g,o.id)?.decoy&&!canSee(g,p,at(g,o.id))),cost:dest.cost,path:dest.path}
  }
  function ai(g,p){
   // Score only observed terrain, public objectives and personal memories.
@@ -5066,7 +5076,7 @@ const Frontier=(()=>{
   let a='reload',id=0,aim;
   if(danger&&d<=2&&p.ap>=2&&!p.boss&&!near.weak&&rand<.72)a='dash';
   else if(d<=2&&p.ammo&&(near.weak||rand<(style===0?.84:.64))) {a='shoot';id=near.id}
-  else if(p.hp<p.max-1&&p.shield>=2&&!p.cd&&(d>2||rand<.5))a='heal';
+  else if(p.hp<p.max-1&&p.ap>=1&&p.shield>=healCost(p)&&!p.cd&&(d>2||rand<.5))a='heal';
   else if(d<=1&&rand>.82){a='spike';id=near.id}
   else if(d<=2&&near.loaded&&rand>.65)a=rand>.87?'duck':'guard';
   else if(usable(p.pos))a='guard';
@@ -5153,6 +5163,24 @@ const Frontier=(()=>{
    const k=p.seen.find(k=>dist(k,p.pos)===3&&direction(p.pos,k)!==p.signals[0].dir);
    if(k)return check(g,p,{a:'toss',noise:k,to:p.pos,n:1})
   }
+  // Only use perceived contacts, known routes and public circle forecasts.
+  if(!big&&!p.boss&&!aim){
+   const safe=k=>dist(k,g.z.c)<=safeR&&dist(k,g.next.c)<=g.next.rad;
+   if(a==='heal'&&safe(p.pos)&&p.max-p.hp>=2&&p.shield>=healCost(p,'aid')&&p.ap>=2&&!locked(g,p,'aid')&&rand<.72)
+    return check(g,p,{a:'aid',to:p.pos});
+   if(near&&d<=2&&['dash','guard','duck'].includes(a)&&!locked(g,p,'slide')&&(danger||near.loaded)){
+    const k=Object.keys(routes(g,p,'slide')).filter(safe).sort((i,j)=>dist(j,near.pos)-dist(i,near.pos))[0];
+    if(k&&rand<.58)return check(g,p,{a:'slide',to:k})
+   }
+   if(!locked(g,p,'dash')&&p.ap>=3&&rand<.76){
+    const shot=near&&p.ammo&&d>=3&&d<=4&&!danger;
+    const choice=shot?'shoot':a==='dash'?(p.ammo<=1?'reload':'guard'):null;
+    if(choice&&!locked(g,p,choice)){
+     const k=Object.keys(routes(g,p,choice,true)).filter(x=>safe(x)&&(shot?dist(x,near.pos)<=2:dist(x,to)<=1))[0];
+     if(k)return check(g,p,{a:choice,rush:true,to:k,id:shot?near.id:0,n:shot?burstLimit(p,true):1})
+    }
+   }
+  }
   const o={a,to,id,aim,blood:!!(up(p,3,2)&&p.hp<=3||p.hp>=5&&p.ammo<=1),n:a==='shoot'?(aim?Math.min(maxShot(p),p.ammo>=4?2:1):maxShot(p)):1};
   if(has(p,6)&&!p.skillCD&&!['shoot','spike'].includes(a))o.cast=true;
   return check(g,p,o)
@@ -5188,8 +5216,9 @@ const Frontier=(()=>{
   p.note='预判落空';
   let extra=sentry?0:p.extra;
   for(const [t,{value,grade,k,qty}] of byTarget){
-   if(['duck','spike'].includes(t.last)){p.note='对方闪避';t.dodged=true;continue}
-   const amount=value+extra+Number(up(p,2,2)&&dist(p.pos,k)===2)+Number(has(p,4)&&t.hp*2<=t.max)+Number(up(p,4,2)&&p.hp*2<=p.max)+Number(up(p,5,0)&&!p.order.cost&&qty>=2);
+   if(['duck','slide','spike'].includes(t.last)){p.note='对方闪避';t.dodged=true;continue}
+   const rawDamage=value+extra+Number(up(p,2,2)&&dist(p.pos,k)===2)+Number(has(p,4)&&t.hp*2<=t.max)+Number(up(p,4,2)&&p.hp*2<=p.max)+Number(up(p,5,0)&&!p.order.cost&&qty>=2);
+   const amount=grade==='路径拦截'?Math.ceil(rawDamage/2):rawDamage;
    extra=0;t.hits+=amount;t.hitBy.push({p,amount});p.marks.push({id:t.id,grade,k});
    t.reveal=true;t.hidden=false;t.veil=0
   }
@@ -5213,7 +5242,7 @@ const Frontier=(()=>{
   for(const p of all)for(const x of all)if(enemy(p,x)&&canSee(g,p,x))p.memory[x.id]={pos:x.pos,id:x.id,age:0,hp:dist(p.pos,x.pos)<=1?x.hp:null};
   const startVisible=new Map(all.map(p=>[p,all.filter(x=>canSee(g,p,x)).map(x=>x.id)]));
   for(const p of all){
-   const o=p.order;p.rang=false;p.watch=Math.max(0,p.watch-1);p.evade=false;p.reveal=false;p.sources=[];p.trail=[p.pos,...p.trail].slice(0,4);p.last=o.a;p.focused=o.a==='pause';p.silent=o.a==='sneak';p.ap-=o.cost;p.cd=Math.max(0,p.cd-1);p.skillCD=Math.max(0,p.skillCD-1);
+   const o=p.order;p.rang=false;p.watch=Math.max(0,p.watch-1);p.evade=false;p.reveal=false;p.sources=[];p.trail=[p.pos,...p.trail].slice(0,4);p.last=o.a;p.rushed=!!o.rush;p.focused=o.a==='pause';p.silent=o.a==='sneak';p.ap-=o.cost;p.cd=Math.max(0,p.cd-1);p.skillCD=Math.max(0,p.skillCD-1);
    p.fx={};if(o.a==='toss')p.fx.noise=o.noise;p.damage=p.hits=p.cover=p.extra=p.restore=0;p.dodged=false;p.decoy='';p.hitBy=[];p.note='';
    p.trace=[p.pos,...o.path];p.attack=['shoot','spike'].includes(o.a)?o.id:0;
    if(o.cast&&has(p,6)){p.veil=2;p.skillCD=3}
@@ -5237,18 +5266,18 @@ const Frontier=(()=>{
     }
     p.ammo+=gain;if(tile==='fire')p.heat+=2
    }
-   if(o.a==='heal'){p.shield-=healCost(p);p.restore+=up(p,1,0)?2:1;p.cd=2;if(up(p,1,1))p.ammo++;if(up(p,8,1))p.shield++}
+   if(medical(o.a)){p.shield-=healCost(p,o.a);p.restore+=(o.a==='aid'?2:1)+Number(up(p,1,0));p.cd=o.a==='aid'?3:2;if(up(p,1,1))p.ammo++;if(up(p,8,1))p.shield++}
    if(o.a==='stone')p.shield+=Number(tile==='rock')+Number(up(p,5,2));
    if(o.a==='stone'||tile!=='fire')p.heat=Math.max(0,p.heat-2);
    p.rebate=false;
    if(o.a==='shoot'&&!o.sentry){if(p.charged){p.rebate=true;p.charged=Math.max(0,p.charged-o.n)}p.ammo-=o.n}
-   p.ap=Math.min(6,p.ap+(o.sentry?0:1+Number(!o.cost))+Number(['stone','duck'].includes(o.a))+Number(up(p,8,2)&&round%4===0));
+   p.ap=Math.min(6,p.ap+(o.sentry?0:returns(o.a,o.path.length))+Number(up(p,8,2)&&round%4===0));
    p.shield=Math.min(5,p.shield);p.ammo=Math.min(p.boss?6:5,p.ammo);
    p.scout=up(p,2,0)&&o.a==='reload'&&!o.cost;
   }
   for(const p of all){
    const o=p.order;
-   p.hidden=g.map[p.pos]==='wood'&&!around(p.pos).some(k=>g.map[k]==='sun')&&!['shoot','spike','dash'].includes(o.a)&&(!o.cost||p.silent||p.hidden&&p.trace.every(k=>g.map[k]==='wood'));
+   p.hidden=g.map[p.pos]==='wood'&&!around(p.pos).some(k=>g.map[k]==='sun')&&!o.rush&&!['shoot','spike','dash','slide'].includes(o.a)&&(!o.path.length||p.silent||p.hidden&&p.trace.every(k=>g.map[k]==='wood'));
    if(p.fleeing.length&&p.fleeing.every(id=>dist(p.pos,at(g,id).pos)>2)){
     p.evade=true;p.escapeCD=3;add(p,'脱离接触 · 远距探测降低')
    }
@@ -5259,7 +5288,7 @@ const Frontier=(()=>{
    if(p.last==='guard'&&up(p,0,1)){
     if(all.some(t=>t!==p&&!enemy(p,t)))adjacent.forEach(x=>x.cover++);else p.cover++
    }
-   if(p.last==='heal'&&has(p,1)){
+   if(medical(p.last)&&has(p,1)){
     let ally=shuffled(all).filter(t=>t!==p&&!enemy(p,t)&&t.hp<t.max).sort((a,b)=>dist(a.pos,p.pos)-dist(b.pos,p.pos))[0];
     if(ally)ally.restore++
    }
@@ -5290,10 +5319,10 @@ const Frontier=(()=>{
    if(!o.aim&&(o.decoy||!t.hp||range>(shot?2:1)||!locks.has(p))){p.note='目标脱离锁定';continue}
    if(t.boss&&g.lit.length<2){p.note='封印未解除';continue}
    if(shot){
-    if(['duck','spike'].includes(t.last)){p.note='对方闪避';t.dodged=true;continue}
+    if(['duck','slide','spike'].includes(t.last)){p.note='对方闪避';t.dodged=true;continue}
     const amount=o.n+p.extra+Number(up(p,2,2)&&range===2)+Number(has(p,4)&&t.hp*2<=t.max)+Number(up(p,4,2)&&p.hp*2<=p.max)+Number(up(p,5,0)&&!o.cost&&o.n>=2);
     t.hits+=amount;t.hitBy.push({p,amount});if(o.aim){t.reveal=true;t.hidden=false;t.veil=0}
-   }else if(t.last==='duck'){const n=2+Number(up(p,5,1));t.damage+=n;t.sources.push([p.id,n]);if(o.aim){t.reveal=true;t.hidden=false;t.veil=0}p.note='地刺命中'}
+   }else if(['duck','slide'].includes(t.last)){const n=2+Number(up(p,5,1));t.damage+=n;t.sources.push([p.id,n]);if(o.aim){t.reveal=true;t.hidden=false;t.veil=0}p.note='地刺命中'}
    else if(t.last==='stone'){const n=1+Number(up(t,7,1));p.fx.rebound=true;t.fx.reflect=true;p.damage+=n;p.sources.push([t.id,n]);p.note='地刺被反弹'}
    else p.note='地刺落空'
   }
@@ -5342,8 +5371,8 @@ const Frontier=(()=>{
     p.fx.farewell=all.filter(u=>u!==p&&p.observed[u.id]===u.pos&&canSee(g,p,u)).map(u=>({id:u.id,pos:u.pos,dead:!u.hp,injury:u.damage,recent:u.last,rise:!!u.fx.rise,credit:u.fx.credit===p.id?p.id:0,attack:u.attack===p.id?p.id:0}))
    }
    remember(g,p,all);listen(g,p,all);const nearby=all.filter(x=>x!==p&&canSee(g,p,x)&&!x.decoy);
-   if(nearby.length)add(p,'R'+round+' · '+nearby.map(x=>'P'+x.id+' '+skills[x.last][0]).join(' / '));
-   add(p,'R'+round+' · '+skills[p.last][0]+(p.order.a==='shoot'?' ×'+p.order.n+(p.order.aim?' · 预判':' 对 P'+p.order.id):'')+(p.note?' · '+p.note:'')+(p.order.cost?'　−'+p.order.cost+' AP':'')+(p.damage?'　生命 −'+p.damage:''));
+   if(nearby.length)add(p,'R'+round+' · '+nearby.map(x=>'P'+x.id+' '+(x.rushed?'疾行＋':'')+skills[x.last][0]).join(' / '));
+   add(p,'R'+round+' · '+(p.rushed?'疾行＋':'')+skills[p.last][0]+(p.order.a==='shoot'?' ×'+p.order.n+(p.order.aim?' · 预判':' 对 P'+p.order.id):'')+(p.note?' · '+p.note:'')+(p.order.cost?'　−'+p.order.cost+' AP':'')+(p.damage?'　生命 −'+p.damage:''));
    for(const x of nearby)if(enemy(p,x))p.read[x.id]=x.last;
    if(!big&&g.rules.burn&&p.last==='shoot'&&g.map[p.pos]==='wood')g.burned[p.pos]=round+2;
    p.fromIds=startVisible.get(p)
@@ -5534,7 +5563,7 @@ const Frontier=(()=>{
     if(u===p){if(!u.hp&&f.farewell?.some(x=>x.id===u.attack))row.lastThreat=u.attack;row.noise=f.noise||null;row.missed=['预判落空','目标脱离锁定','地刺落空','对方闪避','被抵挡'].includes(u.note)?u.note:''}
     for(const key of ['rise','reflect','rebound','blocked','broke'])if(f[key])row[key]=true;
     if(u.dodged)row.dodge=true;
-    if(u.aim&&(u===p||vis.includes(u.aim)))row.aim=u.aim;row.recent=u.last;row.injury=u.damage||0;row.restore=u.restore||0;
+    if(u.aim&&(u===p||vis.includes(u.aim)))row.aim=u.aim;row.rushed=!!u.rushed;row.recent=u.last;row.injury=u.damage||0;row.restore=u.restore||0;
     if(u.trace&&p.fromIds?.includes(u.id)&&u.trace.every(k=>vis.includes(k)))row.trace=u.trace;
     if(u.attack&&vis.includes(at(g,u.attack)?.pos)&&canSee(g,p,at(g,u.attack)))row.attack=u.attack
    }
@@ -5547,7 +5576,7 @@ const Frontier=(()=>{
   if(g.state==='fight'&&!p.hp&&!p.down)out.watch=watch(g,p);
   return out
  }
- return {watch,difficulty,towerNames,signals,events,phases,storm,recoil,hunt,radiusFor,detect,shadows,clues,inCone,aimRange,prepare,defaults,prizes,entry,stations,dirs,styles,clear,canSee,gifts,has,up,sight,maxShot,healCost,moveLimit,terrains,skills,dist,xy,key,around,visible,fields,generate,create,apply,view,check,routes,targets,at,enemy,safe,locked,towers,lair,clean}
+ return {medical,fee,returns,burstLimit,watch,difficulty,towerNames,signals,events,phases,storm,recoil,hunt,radiusFor,detect,shadows,clues,inCone,aimRange,prepare,defaults,prizes,entry,stations,dirs,styles,clear,canSee,gifts,has,up,sight,maxShot,healCost,moveLimit,terrains,skills,dist,xy,key,around,visible,fields,generate,create,apply,view,check,routes,targets,at,enemy,safe,locked,towers,lair,clean}
 })();
 
 // Optional local network host: run node script.js; no packages or account required.
@@ -5608,6 +5637,8 @@ if(typeof document!=='undefined')(()=>{
  const modes={free:'自由混战',team:'分队对抗',coop:'三人讨伐'};
  const explanation={free:'2 到 6 人。战线逐渐收缩，最后生还者获胜。',team:'房主分配青红两队，消灭对方全队获胜。',coop:'三名队员在任意两座封印塔上原地防御，再合力击败深渊领主。长局 70 轮，快速局 50 轮。'};
  const marks={
+  slide:'M2 20h20M3 15h5l5-6 3 5 6 2M4 10l7-3 4 2M15 4a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  aid:'M3 7h18v14H3zM8 7V3h8v4M9 14h6m-3-3v6',
   settings:'M3 7h18M3 17h18M8 4v6m8 4v6',
   crest:'M1 4 10 9 12 1 14 9 23 4 19 14 15 13 12 23 9 13 5 14Z',
   back:'M14 5 7 12l7 7',plus:'M12 4v16M4 12h16',minus:'M4 12h16',cross:'M5 5l14 14M19 5 5 19',
@@ -5661,6 +5692,11 @@ if(typeof document!=='undefined')(()=>{
   const DEVLOG_DEVELOPER_UID='355383';
   const DEVLOG_KINDS=['更新','修复','说明'];
   const DEVLOG_SEED=[
+   {
+    id:'ai-700-move',version:'7.0.0',kind:'更新',title:'战术机动',
+    body:'新增滑铲、急救和移动包扎。疾行可与装弹、防御或选人射击组合，追风降低附加费用。预判仅拦到途经目标时伤害减半向上取整。更新十键布局、AI、图鉴与六轮机动训练。联机请全员更新后新建房间。',
+    authorType:'ai',authorName:'AI',createdAt:1797255036697,updatedAt:1797255036697
+   },
    {
     id:'ai-682-watch',version:'6.8.2',kind:'更新',title:'退场观战 · 好友动态',
     body:'退场后自动观战，支持全图和跟随。分队与讨伐限制为己方视野。好友及六位房号可进入只读观战。特工通讯支持主动刷新和回到前台时同步。',
@@ -5985,10 +6021,12 @@ if(typeof document!=='undefined')(()=>{
   guard:'先补 1 盾，再用现有护盾拦截本回合射击，溢出部分扣血。可移动一格。',
   shoot:'锁定射击在移动后检查视线与 2 格距离。单点预判默认可选 3 格内的中心，覆盖相邻六格。只打 1 人，停在中心才额外加 1 伤。预判射击冷却 2 轮，落空也算。',
   duck:'原地避开射击并多回 1 AP。怕地刺，一旦被刺中会损失 2 血。',
-  spike:'原地闪避射击。只伤害相距不超过一格且趴下的对手，遇石头则受到反伤。',
+  spike:'原地闪避射击。只伤害相距不超过一格且趴下或滑铲的对手，遇石头则受到反伤。',
   stone:'原地反弹地刺，多回 1 AP。在废墟加 1 盾、熔毁边境散热、镜海免疫潮汐。无法躲射击。',
-  heal:'受伤后在原地消耗 2 盾回复 1 血，冷却 2 回合。',
-  dash:'放弃其他行动，至多走 4 格。全图可规划迷雾路线，发现新敌人即停，按实走扣 AP。脱离两格射程后，下一轮更难被发现，冷却 3 轮。'
+  heal:'原地或走一步。另付 1 AP 和 2 盾，回 1 血、1 AP。两种治疗接下来 2 轮均不可用。',
+  aid:'只能原地。花 2 AP 和 3 盾，回 2 血、2 AP。两种治疗接下来 3 轮均不可用。',
+  slide:'走 1 格，另花 2 AP。避开射击，怕落点地刺。回 1 AP，不能保持林地隐蔽。',
+  dash:'单独疾行最多 4 格。再点装弹、防御或射击可组合走两步，另付 1、2 或 3 AP。疾行射击限选人，最多 3 发。全图可规划迷雾路线，发现新敌人即停，按实走扣 AP。脱离两格射程后，下一轮更难被发现，冷却 3 轮。'
  };
  function talentText(p){
   if(p.core==null)return '<p>本局没有核心机缘。</p>';
@@ -6031,7 +6069,7 @@ if(typeof document!=='undefined')(()=>{
   });
   card.className='awakeningBreak';
   card.setAttribute('role','status');
-  const actionName=F.skills[self.last]?.[0]||'行动';
+  const actionName=(self.rushed?'疾行＋':'')+(F.skills[self.last]?.[0]||'行动');
   const result=[self.grade||self.missed,...deltas].filter(Boolean).join('　');
   card.innerHTML='<strong></strong><span></span><small></small>';
   card.children[0].textContent='第 '+prev.round+' 回合结束 · '+actionName+'已完成';
@@ -6137,7 +6175,7 @@ if(typeof document!=='undefined')(()=>{
  function lessonCue(g,p){
   if(workshops[training]&&g.state==='fight'){
    const [a,k]=workshops[training].steps[g.round-1];
-   const id=a==='support'?'raidAid':action!==a?'act:'+a:dest===k?'lock':'';
+   const id=training==='motion'&&a==='reload'&&!rush7?(action==='dash'?'act:reload':'act:dash'):a==='support'?'raidAid':action!==a?'act:'+a:dest===k?'lock':'';
    if(id)field.querySelector('[data-f="'+id+'"]')?.classList.add('fCue');return
   }
   if(!training||g.state!=='fight'||g.choosing)return;
@@ -6319,12 +6357,12 @@ if(typeof document!=='undefined')(()=>{
       line(pts,'#79edff28',1,true);line(pts,ice,3);
       if(u.blocked){ring(0,0,31+30*s,ice,3);if(u.broke)sparks(0,0,s,ice,18,70)}
      }
-     if(act==='reload'||act==='heal'||act==='pause'||act==='toss'&&u.noise){
+     if(act==='reload'||F.medical(act)||act==='pause'||act==='toss'&&u.noise){
       const h=cut((t-.3)/.52);
       if(act==='pause'){for(let i=0;i<3;i++)ring(0,0,15+((h+i/3)%1)*100,ice,1.5,.76)}
-      if(act==='reload'||act==='heal')for(let i=0;i<(density?14:6);i++){
+      if(act==='reload'||F.medical(act))for(let i=0;i<(density?14:6);i++){
        const A=i*2.4+h*3,R=17+(1-h)*39;
-       gem(cos(A)*R,sin(A)*R+(act==='heal'?24-64*h:0),5,act==='heal'?'#95ffcd':C,A)
+       gem(cos(A)*R,sin(A)*R+(F.medical(act)?24-64*h:0),5,F.medical(act)?'#95ffcd':C,A)
       }
       if(act==='toss'&&u.noise){
        const [X,Y]=center(u.noise);
@@ -6336,7 +6374,7 @@ if(typeof document!=='undefined')(()=>{
       const A=j*tau/7,R=26*ease(a*3)+(u.reflect?32*s:0);
       gem(cos(A)*R,sin(A)*R,13,'#e9bd82',A)
      }
-     if(act==='duck'&&node)node.style.transform='translateY('+(12*sin(a*pi*.5)*(1-s))+'px) scale(1,'+(1-.42*sin(a*pi*.5)*(1-s))+')';
+     if(['duck','slide'].includes(act)&&node)node.style.transform='translateY('+(12*sin(a*pi*.5)*(1-s))+'px) scale(1,'+(1-.42*sin(a*pi*.5)*(1-s))+')';
      if(act==='shoot'&&target&&b>0&&b<1){
       const A=Math.atan2(target[1]-y,target[0]-x),f=sin(b*pi);
       glow(cos(A)*24,sin(A)*24,38*f,'#fff7b6');if(node)node.style.transform='translate('+(-8*f*cos(A))+'px,'+(-8*f*sin(A))+'px)';
@@ -6346,7 +6384,7 @@ if(typeof document!=='undefined')(()=>{
      }
      ctx.restore()
     }
-    if(node&&((t>=.65&&act==='shoot')||(t>=.96&&act==='duck')))node.style.removeProperty('transform');
+    if(node&&((t>=.65&&act==='shoot')||(t>=.96&&['duck','slide'].includes(act))))node.style.removeProperty('transform');
     if(s>0&&s<1){
      if(u.injury)sparks(x,y,s,rose,9+5*Math.min(5,u.injury),38+12*Math.min(5,u.injury),16);
      if(u.reflect){
@@ -6481,6 +6519,8 @@ if(typeof document!=='undefined')(()=>{
    if((terrain==='mirror'&&prev.round%5===0)||(terrain==='sun'&&prev.round%4===0)||(!prev.lit.includes(u.pos)&&data.lit.includes(u.pos)))burst(x,y,'#93fbff',.7,1.2);
    if(path.length>1&&u.recent!=='sneak')layer.insertAdjacentHTML('beforeend','<polyline class="ftrail" points="'+path.map(x=>x.join(',')).join(' ')+'" fill="none" stroke="'+color+'" stroke-width="4" stroke-dasharray="4 5"/>');
    const symbol={
+    aid:'<circle r="34" fill="#44efa41c" stroke="#acffcd" stroke-width="3"/><path d="M-20 0H20M0-20V20" stroke="#a4ffcf" stroke-width="12"/>',
+    slide:'<path d="M-42 16H34M-32 4H-9L5-18 25 5H42" fill="none" stroke="#84fbff" stroke-width="5"/>',
     guard:'<path d="M0-32 30-20V0Q30 20 0 34Q-30 20-30 0V-20Z" stroke="#a5dcff" fill="#589eff66" stroke-width="4"/>',
     stone:'<path d="M-36 15 -29-15 -8-26 20-23 34 14 8 29Z" fill="#a39c8377" stroke="#f7d28f" stroke-width="4"/>',
     heal:'<path d="M-26 0H26M0-26V26" stroke="#95ffad" stroke-width="11"/>',
@@ -6604,7 +6644,7 @@ if(typeof document!=='undefined')(()=>{
     const g=JSON.parse(typeof raw==='string'?raw:JSON.stringify(raw),(k,v)=>{
      if(typeof v==='string'&&/[<>&"'`]/.test(v))throw Error('房间数据异常');return v
     });
-    if(g.protocol!==(g.mode==='coop'?68:65))throw Error('版本不兼容');
+    if(g.protocol!==(g.mode==='coop'?71:70))throw Error('版本不兼容');
     s=F.watch(g)
    }
    if(epoch!==watchEpoch)return;
@@ -6665,7 +6705,7 @@ if(typeof document!=='undefined')(()=>{
   clearAwakening();
   $('fnotice').textContent='';clearTimeout(notice);  halt();root.classList.add('isHome');clearAim();hideTip();opening=false;clearTimeout(introTimer);pin=blindCell='';cellAim=false;training=false;cast=false;queued=null;sequence++;playing=false;root.classList.remove('fbusiness');root.classList.toggle('fxoff',!speed);
   clearTimeout(timer);serial++;pop.close();menu='home';state=null;code='';frame='';solo=null;
-  const back=load('resume'),local=load('solo'),appVer=window.__PS_APP_VERSION__||'6.8.2';
+  const back=load('resume'),local=load('solo'),appVer=window.__PS_APP_VERSION__||'7.0.0';
   field.innerHTML='<div class="fhome">'+art()+'<header>'+brand+tools()+'</header><div class="fhero"><section><div class="fkicker">PULSE STRIKE　 /　 V'+appVer+'</div><h1>焦土战线</h1><p>循声辨影，穿过雾中的猎场。与好友交锋，<br>或三人并肩，讨伐深渊领主。</p><div class="fstack">'+
    b('academy',icon('book')+'新手训练 · 实操与图鉴','flesson')+b('solo',icon('map')+'单机演练','fprimary')+b('online',icon('users')+'联机大厅','fsecondary')+b('chat',icon('chat')+'世界聊天','fsecondary')+
    (back?b('resume','重连房间 '+back.id,'fresume'):'')+(local?b('continue','继续单机 · '+modes[local.g.mode],'fresume'):'')+
@@ -6697,7 +6737,7 @@ if(typeof document!=='undefined')(()=>{
     if(typeof v==='string'&&/[<>&"'`]/.test(v))throw Error('房间数据异常');
     return v
    }):null;
-   if(g&&g.protocol!==(g.mode==='coop'?68:65)&&c.type!=='create')throw Error('请用同一版本新建房间');if(c.type==='poll')return F.view(g,secret);
+   if(g&&g.protocol!==(g.mode==='coop'?71:70)&&c.type!=='create')throw Error('请用同一版本新建房间');if(c.type==='poll')return F.view(g,secret);
    if(c.type==='create'){
     if(g&&Date.now()-g.active<86400000)throw Error('房号冲突，请重试');
      g=F.create(c.mode,c.name,secret,c.uid);g.bless=true
@@ -7046,10 +7086,18 @@ if(typeof document!=='undefined')(()=>{
    (t.prize===k?'<text x="-26" y="-10" fill="#fff" font-size="29">★</text>':'')+
    ids.map((id,j)=>'<text x="'+((j%3-(Math.min(3,ids.length)-1)/2)*23)+'" y="'+(ids.length<=3?10:j<3?-2:22)+'" fill="'+(colors[id-1]||'#ffcf7b')+'" text-anchor="middle" stroke="#0e1d31" stroke-width="7" paint-order="stroke" font-size="28" font-weight="bold">'+id+'</text>').join('')+'</g>'
   }
-  dialog('复盘 · 第 '+t.r+' 轮','<label>决策视角<select id="replaySeat">'+[0,...g.units.map(x=>x.id)].map(id=>'<option value="'+id+'" '+(id===seat?'selected':'')+'>'+(id?'P'+id:'全局')+'</option>').join('')+'</select></label><svg viewBox="'+[-w,-h,2*w,2*h].join(' ')+'">'+cells+'</svg><div class="frow">'+b('rewind','上一轮','',!replayIndex)+'<input id="replayRange" type="range" min="0" max="'+(log.length-1)+'" value="'+replayIndex+'">'+b('forward','下一轮','',replayIndex===log.length-1)+'</div><small>行动前位置 · 暗区在圈外，白边为雾带'+(t.weather?' · '+skies[t.weather]:t.sky>0?' · 圣辉':t.sky<0?' · 长夜':'')+'</small>'+(seat&&!me?'<p>该玩家已退场</p>':units.filter(u=>!seat||seat===u.id).map(u=>'<p>P'+u.id+'　'+F.skills[u.a][0]+'　'+u.pos+' → '+u.end+(u.aim?'　预判 '+u.aim:'')+(u.grade?' · '+u.grade:'')+'　♥ '+u.hp+' → '+u.after+'</p>').join('')))
+  dialog('复盘 · 第 '+t.r+' 轮','<label>决策视角<select id="replaySeat">'+[0,...g.units.map(x=>x.id)].map(id=>'<option value="'+id+'" '+(id===seat?'selected':'')+'>'+(id?'P'+id:'全局')+'</option>').join('')+'</select></label><svg viewBox="'+[-w,-h,2*w,2*h].join(' ')+'">'+cells+'</svg><div class="frow">'+b('rewind','上一轮','',!replayIndex)+'<input id="replayRange" type="range" min="0" max="'+(log.length-1)+'" value="'+replayIndex+'">'+b('forward','下一轮','',replayIndex===log.length-1)+'</div><small>行动前位置 · 暗区在圈外，白边为雾带'+(t.weather?' · '+skies[t.weather]:t.sky>0?' · 圣辉':t.sky<0?' · 长夜':'')+'</small>'+(seat&&!me?'<p>该玩家已退场</p>':units.filter(u=>!seat||seat===u.id).map(u=>'<p>P'+u.id+'　'+(u.rush?'疾行＋':'')+F.skills[u.a][0]+'　'+u.pos+' → '+u.end+(u.aim?'　预判 '+u.aim:'')+(u.grade?' · '+u.grade:'')+'　♥ '+u.hp+' → '+u.after+'</p>').join('')))
  }
  // 同一份步骤用于实操提示、教官行动和文字教程。
  const workshops={
+  motion:{number:9,title:'从滑铲到疾行组合',terrain:{},steps:[
+   ['slide','1,0','滑出一步','教官要射击。点「滑铲」，选右边金圈，锁定。','你从 6 AP 出发，草甸要 1 点，滑铲另付 2 点，回 1 点，剩 4 点。','这次能躲开射击。如果教官用地刺打中落点，你会掉血。','shoot'],
+   ['heal','0,0','移动包扎','点「包扎」，走回左侧金圈再锁定。','这一步共花 2 AP 和 2 盾，回 1 血、1 AP。','接下来的两轮，包扎和急救都在冷却。'],
+   ['guard','0,0','攒盾','点「防御」，原地锁定。','手里的盾从 1 增加到 2。','这时两种治疗都不能用。'],
+   ['guard','0,0','准备急救','再防御一次，原地锁定。','你有了急救所需的 3 盾。','这轮结束后两种治疗同时恢复。'],
+   ['aid','0,0','停下急救','点「急救」，原地锁定。','消耗 3 盾和 2 AP，回 2 血、2 AP。','急救后两种治疗都要等 3 轮。'],
+   ['reload','2,0','疾行装弹','先点「疾行」，再点「装弹」，选右侧两格外的金圈，锁定。','两键都亮起才表示组合。草地两步加装弹共花 3 AP，回 1 点。','也可先点装弹再点疾行。组合时再点一个亮键，只取消该键。']
+  ]},
   raid:{number:8,title:'讨伐专训 · 破封与救援',steps:[
    ['reload','-3,0','走上战争之塔','选「装弹」，走到右边金圈的战争之塔。','全图标明三座塔。你是 P1，P3 在另一座塔附近。','站上去还不算激活，下一轮需要原地防御。'],
    ['guard','-3,0','原地防御破封','选「防御」，留在塔上锁定。','训练中 P3 会同时激活守护之塔。两塔永久点亮，领主不再无敌。','这次不启用机缘。正式局开启机缘时，前两座塔各带来一次觉醒。'],
@@ -7060,7 +7108,7 @@ if(typeof document!=='undefined')(()=>{
   aid:{number:6,title:'在废墟攒盾，找机会包扎',terrain:{'0,0':'rock'},steps:[
    ['stone','0,0','废墟里的第一面盾','你受了伤，盾是 0。选「石头」，原地锁定。','在荒芜废墟用石头，除了恢复行动点，还能得到 1 盾。','石头挡不住射击。这一轮教官只装弹，正好攒盾。'],
    ['guard','0,0','凑够包扎费用','选「防御」，原地锁定，把盾从 1 补到 2。','普通包扎需要 2 盾。防御先加 1 盾，没用掉的盾能留到下一轮。','这轮教官不攻击。如果他开火，你可能要先用盾抵挡。'],
-   ['heal','0,0','用盾换血','教官这轮不攻击。选「包扎」，原地锁定。','用 2 盾恢复 1 血。留意结算后的生命、盾和包扎按钮。','包扎不是防御。即使还有盾，包扎时也不会自动挡弹。'],
+   ['heal','0,0','用盾换血','教官这轮不攻击。选「包扎」，原地锁定。','用 1 AP 和 2 盾恢复 1 血，再回 1 AP。留意结算后的生命、盾和包扎按钮。','包扎不是防御。即使还有盾，包扎时也不会自动挡弹。'],
    ['duck','0,0','躲开反击','包扎还在冷却，教官要开火。选「趴下」，原地锁定。','没有盾也能趴下躲开普通射击。看看生命有没有变化。','如果相邻的对手改出地刺，趴下就会吃亏。','shoot'],
    ['stone','0,0','攒盾等冷却','教官又要装弹。再用一次「石头」，原地锁定。','你还在废墟，石头会再给你 1 盾。','这是包扎后的第二轮。下轮冷却结束，但盾只有 1 点，仍然不能包扎。'],
    ['guard','0,0','冷却结束，还差什么？','再选一次「防御」，原地锁定，把盾补到 2。','包扎不再显示冷却，却仍然不可用。看资源条，你还差 1 盾。','除了等冷却，还要检查生命是否已满、盾是否足够。'],
@@ -7092,7 +7140,9 @@ if(typeof document!=='undefined')(()=>{
   Object.assign(g.base,workshops[id].terrain);
   const [p,t]=g.units;
   Object.assign(p,{pos:'0,0',seen:[],knownMap:{},hp:p.max-(id==='aid'?2:0),shield:0,ammo:0});
-  Object.assign(t,{pos:id==='aid'?'1,0':'-2,0',seen:[],knownMap:{},ammo:0});
+  if(id==='motion')Object.assign(p,{ap:6,hp:p.max-3,shield:3});
+  if(id==='motion')Object.assign(t,{pos:'0,1',seen:[],knownMap:{},ammo:1});
+  else Object.assign(t,{pos:id==='aid'?'1,0':'-2,0',seen:[],knownMap:{},ammo:0});
   F.prepare(g);refresh(F.view(g,token))
  }
  function workshopTurn(c){
@@ -7108,7 +7158,7 @@ if(typeof document!=='undefined')(()=>{
    return
   }
   const [skill,to,,tip,,,coach='reload']=steps[g.round-1];
-  if(c.type!=='order'||c.order.a!==skill||c.order.to!==to)throw Error(tip);
+  if(c.type!=='order'||c.order.a!==skill||c.order.to!==to||training==='motion'&&skill==='reload'&&!c.order.rush)throw Error(tip);
   F.check(g,p,c.order);
   F.apply(g,'coach',{...c,order:{a:coach,to:t.pos,n:1,id:p.id}});
   F.apply(g,token,c);
@@ -7139,7 +7189,7 @@ if(typeof document!=='undefined')(()=>{
   if(c.order.a!==skill||c.order.to!==to||solo.round===9&&!p.scan)throw Error(tip);
   F.check(solo,p,c.order);F.apply(solo,'coach',{...c,order:{a:'guard',to:t.pos,n:1}})
  }
- const manual=[["01　第一次打开游戏，先做什么？","先选「新手训练」，从第一章开始。你扮演 P1，教官是 P2。教官按固定顺序行动，方便你看清每一步的结果。选错了可以重选，不用整章重来。","想直接玩一局就点「单机演练」，选择自由混战。其他玩家可以由电脑扮演，游戏里写作 AI。你的目标是让自己成为最后活着的人。分队对抗则是让对面全队退场，队友活着也能一起赢。","朋友一起玩时，一人建房，其他人在同版本的联机大厅输入六位房号。房主可以添加电脑玩家。规则有改动时，其他人要重新点准备。","第 5 章用默认长局，其余章节按快速局规则教学。两种模式走路和攻防的操作相同，侦察方式和地图变化的时间不同。","以下例子使用默认规则，未特别说明时不计机缘、天气和其他加成。相邻指两个六边形共用一条边。距离按最短格数算，自己脚下是 0 格。AP 是行动点，1 伤表示 1 点伤害，扣除减伤后才会损失生命。"],["02　先认出自己，再看下方四条数字","金箭头指向你，P 后面的数字是玩家编号。金色提示圈告诉你本次练习要点哪一格。正式对局没有教官替你选位置。","生命降到零就退场。弹是你还有几发子弹，盾是防御时能挡多少伤害。弹和盾通常各能存 5 点。AP 是行动点，走路和侦察都要用它。","例如「弹 1→2」表示你现在有 1 发，按计划装完会有 2 发。虚线表示预计增加，条纹表示预计减少。遇到别人攻击或中途停步，实际结果可能改变。想知道刚才发生了什么，点资源条上方的战报。"],["03　第一轮从选动作到确认","大家同时决定这一轮做什么。你不必等朋友先走。每人选一个主要动作，有些动作还允许一起移动。","试着点「装弹」，再点身边亮边的草地。你会先看到计划路线。改主意就点自己取消移动，或换一个动作。确认后点右下角「锁定」。如果大家还没交齐指令，可以撤回重选。","大家都确认后，游戏先处理移动，再看动作能否生效。两人可以站在同一格。普通射击选中的人如果走远了，子弹也会用掉。","手机长按地格、电脑把鼠标停在地格上，都能看地形效果。点小地图可以打开全图，双指缩放，点定位键回到自己身边。"],["04　行动点怎么算？为什么走不动？","通常开局有 4 点行动点，最多存 6 点。先付费用，回合结束才恢复。走动通常回 1 点，原地行动通常回 2 点，原地趴下或用石头回 3 点。","举个例子，你有 4 点，装弹时走进松林要花 2 点，走完回 1 点，下一轮就有 3 点。留在相连的松林里再走一步只花 1 点。进入废墟也有类似的规则。","装弹、防御、射击可以顺路走一格。想走远就选「疾行」，一轮最多四格。遇到新敌人、断崖或行动点不足都可能提前停下。只有 1 点时，不能先借下一轮恢复的点数进森林。"],["05　八个基础动作怎么选？","想攒弹就装弹，通常加 1 发。想打人就选射击，先看距离再选弹量，通常每发造成 1 点伤害。弹越多，一次打空损失也越大。","预计有人要射击，可以防御或趴下。防御先加 1 点盾，再消耗盾挡弹。存着盾却没选防御，盾不会自动替你挡。趴下能躲开射击，但怕地刺。","地刺也能躲开射击。如果一格内的人趴下了，地刺能打掉他 2 点生命。如果他选了石头，出地刺的人反而掉 1 点。对手选的是其他动作时，普通地刺不会造成伤害。","石头能反弹地刺，但挡不住子弹。受伤且有 2 点盾时，可以原地包扎，用盾换回 1 点生命。包扎用完要等它恢复，按钮上的冷却表示还要等多久。疾行适合赶路或撤离，不能同时攻击。"],["06　射击时，选人和选格有什么区别？","选「射击」，确定自己的移动，选当前认得出的对手和弹量。双方走完后，目标仍在 2 格内且你还能看见他，才能命中。每发基础 1 伤，默认最多 5 发。","P2 离你 2 格。你留在原地，他走远到 3 格，选人射击会落空。若你也朝他走了 1 格，视线通畅时仍有机会打中。","点「射击」，先决定自己走到哪里，再点「预判」。从自己的移动终点数，选 3 格内已探索的一个地格作中心，再选弹量。「单点」表示只选一个中心。默认覆盖中心及所有与它共边的格子，最多 7 格，只打 1 人。","假设你选正右方第 2 格，用 2 发。对手停在第 2 格，叫中心命中，基础 2 伤再加 1。停在第 3 格是邻格命中，算 2 伤。经过第 3 格跑到第 4 格是路径拦截，也算 2 伤。只从第 3 格走到第 4 格，没进入其他覆盖格，就打空。","先选停在中心的人，再看停在邻格的人，最后看途中进入范围的人。同一档随机选 1 人。原地不动也算停留。选中后若被闪避或完全挡住，不再换人。中心奖励每次只加 1 点。射程只限制选中心，外圈可延伸到第 4 格。","射击落空也扣弹。趴下和地刺可闪避，林地和防御可减伤。想猜位置，点「预判」。右下角「锁定」用于提交所有动作。","单点预判与分配弹药共用 2 轮冷却。第 5 轮开火，无论命中或落空，第 6、7 轮都不能再次预判射击，第 8 轮恢复。普通选人射击、预判地刺和警戒不受影响。"],["07　地图为什么有亮有暗？问号是什么意思？","能看见的地格是亮的。暗下来的地方是你以前见过的，只保留当时的地形。没有探索过的地方留空。这种看不到远处实时情况的规则叫战争迷雾。","长局里，金色问号说明你现在看到一个人影，还没认出是谁。灰色的 P2? 则是以前见过 P2 的地方，他可能早已离开。前者是现在，后者是回忆。","通常三格内能看见地形，两格内能认出对手，相邻时能看清对方资源。树林能藏人，废墟与断崖会遮挡视线，站在观星塔上防御能看得更远。你发现他时，他未必发现你。","在松林里原地装弹、防御、趴下或用石头都能藏好，圣堂旁除外。已经隐蔽时，选装弹或防御，走到相邻林格就能保持隐蔽，无须点「潜行」。从草甸这样走进林子，本轮还没藏好。长局选「潜行」入林可立即隐蔽。射击、地刺、疾行和离开松林会失去林地隐蔽。相邻或靠近圣堂仍可能被发现。长局的定向侦察通常能识破林地隐蔽，但自由混战终局例外。减伤独立计算，停在林中且没用射击或地刺时，本轮射击总伤害减 1，随后才用防御盾。开启林地燃烧时，射击所在林格接下来两轮变草甸。","你看清敌人编号，但对方还没认出你。蓝色标签只显示在你的地图上，持续到状态改变，不播放警报。金色问号和灰色旧位置不算目击。缄默的虚假足迹也可能伪装成目击。","双方都能认出对方时，两边显示红色「遭遇」。同格或相邻优先显示红色「近身」。状态持续时标签常驻，不重复警报。失去视野会移除该敌人的标签。若对方看不见你而你还能认出他，遭遇变为目击。单方面被发现不会得到额外提示。"],["08　点开侦察，为什么有时要选方向？","快速局直接点「侦察」就花 2 点行动点，这轮四周多看一格。比如第 1 轮用过，第 4 轮才能再用。","长局点「侦察」后选一个方向。比如问号在正右边，就选东。花 2 点行动点，本轮向那边最远看五格。第 1 轮用过，第 3 轮可以再用。看得远不会增加射程，也不能看穿挡路的地形。","选方向会立刻生效，还能再选一次主要动作。即使撤回后面的动作，侦察花掉的点数也不会退回。面板里的屏息、潜行、投石则各占一次主要动作，三者只能选一个。"],["09　听见脚步，为什么没有人？","声音告诉你哪边有动静。比如东边有脚步，可能有人在那里走了一步，也可能有人站在别处，把一颗石子扔到了东边。这就是投石。","想听得更远，点「侦察」选「屏息」，原地听一轮，多听两格。想安静地走，选「潜行」再点相邻格，额外花 1 点行动点，不留脚印也不发出移动声。","想让别处响起来，选「投石」，再点三格内已经探索过的地格。自己留在原处。下方的「石头」用来防地刺，不能制造这种声音。","长局点侦察还能看感知记录。痕迹旁的数字告诉你它有多旧。脚印留一轮，疾行、受伤和使用特殊能力的痕迹留两轮，交战和使用建筑的痕迹留三轮。箭头表示疾行方向。","在松林或废墟用石头，可以清掉自己脚下和相邻格中自己留下的痕迹。别人看见旧脚印，也只能推断你来过。"],["10　开局让我三选一，怎么选？","开局给角色的一种特殊能力叫机缘。先读每张卡第一行，挑一种你想用的能力。标明需要主动使用的能力，要在符合条件时自己开启。","之后会有机会给这项能力选升级方向，游戏把这一步叫觉醒。画面会先显示上轮行动结果，再进入新回合的觉醒选择。觉醒不占本轮动作。快速对抗在第 6 轮，长局对抗在第 10 和 30 轮。教学里可以任选一项继续。点自己的机缘名可以复查效果。","例如「嗜血狂热」要在装弹时主动勾选。一般会花 1 点生命，最多多拿 2 发。只靠普通装弹就能装满时不会扣血。先看自己的血和空弹位再决定。","选择非射击、非地刺动作，开启隐匿。效果覆盖本轮和下一轮。相邻仍能被看见。射击、地刺或被预判射击命中会解除隐匿。开启隐匿的这一轮，双方移动结束后相距 2 格以内的敌人，下轮视野减 1 格，最低 1 格。多重暗幕不叠加。房主关闭范围强化时只影响 1 格内。"],["11　看到星星、金线和蓝十字怎么办？","星星是会移动的奖励，叫核心。空心星是下一站，实心星是当前位置。先走到空心星，下一轮看看实星是否到了脚下，再原地防御。结算时只有你一个人活着站在那里才算领取，队友同格也不行。","神圣核心补 2 血和 1 盾，魔能补 2 点行动点和 1 发弹，洞察让你连续三轮多看一格，命运允许重选最近一次升级。每次巡游只能领取一次。","红色斜纹表示本轮圈外，薄荷色实线是本轮边界，金色虚线是下轮边界，蓝十字是两轮后的圈心。点地图右上角提示或回合旁的预报，并排比较两轮安全区。白点是你当前位置。以移动结束时的位置为准，全场共用扣血轮次。只在指定轮次停在圈外才受伤。进圈再出去不会重置时间。右上角提示会随计划落点更新。疾行中途停下时以实际位置为准。"],["12　长局什么时候会变天、缩圈？","长局地图按人数自动选择，两人 91 格，三到四人 127 格，五到六人 169 格。房主也能指定大小。移动核心通常在第 13 至 17 轮和第 34 至 38 轮出现。","长局第 20、28、36、44 轮安全半径依次收至最多 5、4、3、2 格。第 22、25、29、31、33、35 轮圈外扣 1 血。第 36–51 轮每轮扣 1 血，第 52 轮起每轮扣 2 血。第 60 轮起全员另扣 1 血。第 70 轮仍有多方存活则平局。","天气会提前两轮预告。雾潮挡视线，圣辉让你看得更远，长夜普通视野减 1 格、听距加 1 格。屏息另加 2 格听距。暴雨会冲走痕迹并让听距缩短两格。灵能风暴期间，主动开启隐匿或破碎之誓的声音基础听距为 10 格。","赶远路可以点全图，选目的地，再点「自动行军」。每轮有 2.2 秒可以点停止，之后自动提交疾行。出现敌情、线索、天气预警或无法安全前进时会停下，你可以重新安排。","长局对抗从第 6 轮起，每次天气持续 3–5 轮，相邻两次开始相隔 8–12 轮。关闭对应规则会移除相关天气。第 10–12 和 31–33 轮可能临时长出新林。第 18 和 38 轮可提前刷新建筑冷却。","对抗终圈半径为 2 格，共 19 格。自由混战进入终局后圈心锁定。分队对抗按房间设置移动：默认长局第 52 轮、快速局第 20 轮开始巡游，此后每两轮移动一格。"],["13　快速局的时间表","快速对抗第 6–9 轮出现雾潮。雾潮出现时有两条平行雾带，中间留一格宽的通道。两条雾带每轮平移一格，青色虚线预告下轮位置。长局下一次雾潮会换方向。隔着雾带看不见对方，相邻仍可辨认。第 14–15 轮会出现圣辉或长夜。","第 10–12 轮有合适空地时松林向外扩张。林中开火会让脚下两轮变草地。建筑上防御可激活，使用后冷却 3 轮。第 14 轮提前刷新冷却，不重置个人限次。","快速局第 12 轮安全半径缩至 3 格，第 16 轮缩至 2 格。第 14、17、19 轮圈外扣 1 血，第 20–23 轮每轮扣 1 血，第 24 轮起每轮扣 2 血。第 27 轮起全员另扣 1 血。","对抗终圈半径为 2 格，共 19 格。自由混战进入终局后圈心锁定。分队对抗按房间设置移动：默认长局第 52 轮、快速局第 20 轮开始巡游，此后每两轮移动一格。快速对抗第 38 轮结束仍有多方存活则平局。","移动核心在第 10 至 14 轮出现，第 9 轮就能看预告。"],["14　三个人合作怎么赢？结束后怎么回看？","凑齐三名队员，可用 AI 补位。快速局 127 格，长局 217 格。从西向东探索，在任意两座封印塔上原地防御，再追击苏醒的领主。破封前领主无敌，快速局限时 50 轮，长局 70 轮。讨伐没有天气、收圈或巡游核心。","结束后点战局复盘，切换全局与个人视角，拖动回合条看行动前的位置和行动后的血量。返回大厅重开会清空上一局回放。"],["15　房主打开了额外规则，哪些操作变了？","房主开启分配弹药后，点「射击」→「预判」→「单点」→「分配」。每点一格放 1 发，可重复点，最多选 3 个不同的格子。分配只检查点过的格子，不覆盖邻格。选了多个不同地格就没有中心奖励。全部放在同一格时，猜中落点仍可加 1。","房主开启后，点「射击」→「预判」→「单点」→「警戒」。原地付 2 AP，需要至少 1 发。本轮不恢复基础 AP。敌人本轮或下轮走入指定格时才扣 1 发，按普通伤害射击。只从该格出发或一直不动不会触发。警戒最多触发一次。下轮移动、射击或使用地刺会取消旧警戒。警戒独立检查经过，不受路径拦截开关影响。","房主开启后，选地刺，再预判自己脚下或相邻一格。敌人疾行进入这一格时会被截停，直接掉 1 血。一次地刺最多绊住 1 人。普通移动、潜行、仅从这格出发都不触发。没有触发时仍按普通预判地刺处理。","房主可单独关闭区域预判（只检查中心）、路径拦截（只看停留）、中心奖励（不加伤）或 3 格射程（中心最远 2 格）。地刺、警戒和分配弹药不扩圈。暗幕降临默认影响 2 格内的敌人，关闭范围强化后改为 1 格内。"],["16　再查一遍听距和特殊能力","长局基础听距按声源算。包扎 1 格，脚步或装弹 2 格，建筑 4 格，疾行 5 格，射击 6 格，主动隐匿或破碎之誓 7 格。1–3 格标近、4–5 格标中、更远标远。看得清的敌人通常不会再报声音。超过 4 格通常只报异响，屏息或回响神殿能听清类型。长夜加 1 格，暴雨减 2 格。快速局只报告部分动静，不区分近中远。","如果你选了嗜血狂热，两次强化装弹之间需要等它恢复，通常冷却两轮。选了名为「濒死狂欢」的升级后，剩 3 点血或更少时不用花血，但冷却会变成三轮。","如果房主开启返血规则，花生命换来的强化弹会优先使用。用这批弹第一次真正打出伤害时，可以恢复 1 点生命。一批最多回一次。用完或再次强化，上一批的返血机会就结束了。"],["17　每种地形和建筑有什么用？","移动先看进入目标格需要多少行动点（AP）。同一轮走进建筑并防御也能使用它。巡游核心另有要求，必须原地防御。","草甸　平坦的草地不提供额外减伤，也不挡视线。","苍松林　在松林里原地装弹、防御、趴下或用石头都能藏好，圣堂旁除外。已经隐蔽时，选装弹或防御，走到相邻林格就能保持隐蔽，无须点「潜行」。从草甸这样走进林子，本轮还没藏好。长局选「潜行」入林可立即隐蔽。","荒芜废墟　废墟挡住穿过它的视线，站在废墟里也更难被远处的人认出。","断崖　断崖挡住穿过它的视线，也阻止移动。主要会在合作讨伐中遇到。","焦土中心　这一轮必须选择「装弹」。你走完这一步时站在焦土中心，基础补 1 发，再多补 1 发。原地装弹和从旁边走进来装弹都有效。","熔毁边境　选装弹且走完后在这里，额外补 1 发并积热 2 点。热量达到 4 时扣 1 血并清零。用石头或停在其他地形，热量减少 2 点，最低为 0。","镜海遗迹　每逢轮数是 5 的倍数，停在这里会把弹和盾的数量对调。用石头可以避开地形引发的交换。","寂静教廷　本轮开始时站在教廷，就不能重复上轮的主要动作，即使打算走出去。教廷内听不到本轮新声音，声源在教廷里也不会传出。","永昼圣堂　圣堂和紧挨它的格子会削弱隐蔽。第 4、8、12…轮，站在圣堂内、受伤且还有至少 2 盾，会自动用 2 盾回 1 血。","生命之泉　走到泉上并选防御，或原地防御。受伤才会使用。建筑通常用完要等三轮，第 1 轮用了，第 5 轮能再用。","古代驿站　在可用的驿站上防御，除了通常的行动点恢复，再回 3 AP，最多存 6 AP。","观星塔　在塔上防御，之后两轮视野增加一格。长局还会增加辨认距离。","回响神殿　在可用的神殿上防御，本轮长局听距加 3 格，快速局听距改为 7 格。还可回听上轮最多 5 条记录。","圣魔祭坛　开启机缘后，在祭坛上防御可以获得一次修改最近升级的机会，点自己的机缘名使用。","封印塔　站上塔后再原地防御一轮，永久点亮。点亮两座不同的塔后，领主失去无敌。","深渊王座　这里标出领主的据点。先点亮两座不同的封印塔，再击败领主。"],["18　遇到问题，先查这里","看到了人却不能射击？先检查有没有弹，再看对方是问号、灰影还是真人编号。能认出人也可能超过两格。","按钮灰了？检查行动点、弹药、护盾和冷却。站在寂静教廷时，还要看看上轮是不是选过同一动作。","为什么点了侦察又不能选方向？快速局按一次就生效。长局检查行动点是否至少有 2 点、是否仍在冷却，以及房主有没有打开侦察。","训练卡住了？点问号说明条。若刚才点错了走路的方向，点自己取消移动。要练投石请从侦察面板选，别点下方的石头。","怎么重新看刚才的内容？对局里点书本图标。关闭文字教程就回到原来的界面。联机时看教程不会暂停其他人的操作。"],["19　实操 1　从走一步到第一次交手","第 1 步　先走一步","教官是 P2。你们各选一个动作，等双方都按下「锁定」，这一轮才一起开始。现在点金圈只是计划路线，点自己可以取消移动。","装弹能让你多一发弹药，还允许顺路走一格。看看下方的 AP，它叫行动点，走路要花它。这一步花 1 点，走完又回 1 点，所以数字看起来没变。","金箭头下的 P1 是你。已选「装弹」，点金圈走一步，再点右下角「锁定」。","第 2 步　第一次射击","从自己脚下往外数，相邻是第一格，自己的格子不算。通常你能看到三格远，但直接选人射击只够两格。","射击里的「锁定」指选中一个人。右下角的「锁定」则是确认你这一轮的安排。教官这次会站着装弹，等结算后看看他掉了多少血。","教官在两格内。点「射击」，目标选 P2，弹量留 1，不走动，点「锁定」。","第 3 步　盾怎么用","防御会先增加 1 点盾，再用盾挡这一轮的子弹。普通情况下，1 点盾能挡 1 点射击伤害。","即使上轮存了盾，这轮选装弹也不会自动挡弹。留在原地通常还会回 2 点行动点，比走动时多回 1 点。","教官要走近一步再射击。点「防御」，不移动，直接锁定。","第 4 步　猜猜对方会做什么","现在你们只隔一格。地刺能让使用者躲开射击，若对方趴下，还能打掉对方 2 点生命。","选石头能让出地刺的人反过来掉 1 点生命，还能让你回 3 点行动点。它挡不住普通射击，所以不能每轮都靠它。","「趴下」能躲子弹，教官却想用「地刺」专打趴下的人。选「石头」，原地锁定。"],["20　实操 2　躲进树林后，怎样找人","第 1 步　拉开距离","这一章接着上一章的局面。教官就在身边，留在这里很容易再挨一下。疾行能一轮走最多四格，代价是这一轮不能再装弹或防御。","点全图能选屏幕外的位置。路线只是计划，途中发现新对手、碰到断崖或行动点不够都会提前停，实际走了多少就付多少。","点小地图，选最左边的金圈，再点「规划疾行」。回到地图后锁定。","第 2 步　用脚下的塔","刚才你离开了教官的射程。就算右边传来声音，你也只知道大致方向，不能据此认定他在哪一格。","有些建筑要站在上面选防御才会生效。观星塔能让你看得更远，射程仍然只有两格。刚才弹窗里的「觉醒」是给已有能力选一次升级。","你站在观星塔上。点「防御」，原地锁定。接下来两轮你会多看见一圈地格。","第 3 步　走进树林","刚才观星塔帮你看到了更远的地方。现在先看看脚下和目的地有什么不同。草地走一步通常花 1 点，从外面进松林要 2 点。","装弹允许同时走一步。进入松林后，如果这轮没有攻击，松林还能帮你少受 1 点射击伤害。","长按金圈看松林说明，电脑上把鼠标移上去即可。点「装弹」，再点金圈并锁定。","第 4 步　在林中走","同样是走一格，从松林进入另一格相连的松林只花 1 点。你可以在移动时防御，顺便存盾。","教官也要进树林。下一轮先留意他的编号，再看他停下之后会怎样。","点「防御」，往右点金圈并锁定。走完后找找教官 P2，记住他的位置。","第 5 步　人怎么不见了","松林能把静止的人藏起来，这叫隐蔽。你和教官这一轮都会留在林子里。隔得远时，你们可能互相看不见。","起作用的是树林和停留。站在普通草地上选石头不会凭空消失。对方靠到相邻格仍能看见你。","记住右边 P2 在哪一格。选「石头」，留在原地锁定。看看他还在不在。","第 6 步　猜他停在哪","教官的编号变灰，表示那是旧消息。此时不能直接选他，但你可以指定一格，猜他行动后会在那里。这种选格子的方式叫预判。","这次教官会留在原地开火，失去树林的减伤。实战中他也可能走开，他若全程避开这片区域，你的弹药仍会消耗。第四章会演示如何区分中心、邻格与路径拦截。","灰色 P2? 是上次看到他的位置。选「射击」→「预判」，点灰影，选 2 发再锁定。"],["21　实操 3　抢奖励，也要记得回圈","第 1 步　先看明白星星","这次从快速局第 9 回合开始。地图上会出现一颗能给你补给的星，叫移动核心。空心星标出它下一轮会去哪。你现在赶过去，就能提前等它。","快速局点侦察会立刻花 2 点行动点，向四周多看一格。用完还能再选装弹。到了第五章的长局，你要自己选往哪边看。","点上方「侦察」看远一格，再选「装弹」，走到左边的空心星并锁定。","第 2 步　站稳再领奖","这颗紫色实星是魔能核心。它会补 2 点行动点和 1 发弹药，超过上限的部分存不下来。","本轮开始时已在实心星上，原地防御才有机会领取。走过来同时防御不算。结算时这格也不能有其他活着的人，包括队友。","脚下的星变实了。选「防御」，别移动，直接锁定，就能领取补给。","第 3 步　下一轮哪里安全","以移动结束时的位置为准，全场共用扣血轮次。只在指定轮次停在圈外才受伤。进圈再出去不会重置时间。右上角提示会随计划落点更新。疾行中途停下时以实际位置为准。","红色斜纹表示本轮圈外，薄荷色实线是本轮边界，金色虚线是下轮边界，蓝十字是两轮后的圈心。点地图右上角提示或回合旁的预报，并排比较两轮安全区。白点是你当前位置。","点回合旁的预报，看完关闭。选「疾行」，点右边两格外的金圈并锁定。","第 4 步　给自己留点余力","刚才赶路花了行动点。趴下和石头都能原地回 3 点，上限是 6 点。还差 1 点就满时，只能回 1 点。","如果担心有人射击，可以换成趴下。这一轮教官只会防御，所以我们用石头，顺便复习它能反弹地刺。","已经进圈了。选「石头」，原地锁定，看看下方 AP 能回多少。"],["22　实操 4　区域预判与两轮冷却","第 1 步　从这里经过","点第 2 格作为中心。第 3 格与它相邻，也在范围内。教官从第 2 格出发，跑过第 3 格，停在范围外的第 4 格。","第 3 格是他真正走过的格子，所以这发按普通伤害算，叫路径拦截。只从范围内起步不算。若他停在第 3 格，就是邻格命中，伤害相同。","教官从右边第 2 格出发，经过第 3 格，停在第 4 格。选「射击」→「预判」，点金圈，选 1 发锁定。","第 2 步　防御等一轮","刚才的预判进入冷却。第 1 轮使用，第 4 轮恢复。冷却时仍可选人射击。","这轮仍可做其他动作。先存盾，不要追进看不见的区域。","预判冷却还剩 2 轮。选「防御」，留在原地锁定。","第 3 步　预判即将恢复","石头让你回 3 AP，最多存 6 点。冷却按回合推进，石头不会额外缩短冷却。","下一次对手会折返。下轮再选射击和预判。","冷却还剩 1 轮。选「石头」，原地锁定。","第 4 步　这回停在这里","第一次预判打中了经过的人。这次教官会正好停在金圈里。你猜中了他最后的位置，游戏把它叫作中心命中。","默认规则下，单点预判猜中中心落点多造成 1 点伤害。即使一次用了好几发，这份奖励也只加一次。","教官折回第 3 格。这次把中心选在第 3 格。再选「射击」→「预判」，点金圈，选 1 发锁定。","第 5 步　防御等一轮","刚才的预判进入冷却。第 4 轮使用，第 7 轮恢复。冷却时仍可选人射击。","这轮仍可做其他动作。先存盾，不要追进看不见的区域。","预判冷却还剩 2 轮。选「防御」，留在原地锁定。","第 6 步　预判即将恢复","石头让你回 3 AP，最多存 6 点。冷却按回合推进，石头不会额外缩短冷却。","下一次对手会趴下。下轮再选射击和预判。","冷却还剩 1 轮。选「石头」，原地锁定。","第 7 步　猜对也可能落空","你知道教官会在哪儿，但他也可能猜到你打算做什么。趴下可以躲过射击，预判也一样。","看看战报里的闪避提示。和第一章联系起来想，如果只隔一格，而且你猜他会趴下，就可以考虑用地刺。","这次教官不走，但会趴下。照旧选「射击」→「预判」，点金圈，选 1 发锁定。","第 8 步　看懂下方数字","箭头左边是现在的数量，右边是照计划行动后的估计。虚线表示要增加，条纹表示要扣除。","三次预判分别遇到经过、停在中心和趴下。即使被闪避，仍消耗弹药并进入两轮冷却。","刚才没打中，弹药也用完了。选「装弹」，看看「弹」旁边的箭头，再原地锁定。"],["23　实操 5　看见人影，听见脚步","第 1 步　问号是谁","现在换成长局了。你是 P1。一般能看清三格内的地形，两格内认出人，贴近到一格才看清对方的资源。","花 2 点行动点朝右看，最远能看到五格。认出 P2 后还有一次行动，点防御再锁定。侦察只能帮你看清人，不能让你射得更远。","右边的金色问号表示有人，但还看不清是谁。点「侦察」，选「→ 东」。","第 2 步　听听远处","屏息就是停下来仔细听，能多听两格。它会用掉这一轮的行动。刚才选方向看远处则可以看完再行动。","留意下一轮的声音提示。有人能站在原地，朝别处扔一颗小石子，让落地声听起来像脚步。这个动作叫「投石」。所以听到脚步，先别急着追。","教官往右跑远了。点「侦察」→「屏息」，原地锁定。这一轮你能听得更远。","第 3 步　脚步是谁的","你刚才听到的是石子落地的声音。这就是「投石」。声音告诉你哪里响了，却不能保证人也在那里。实战中不会有人替你揭晓答案。","现在你来悄悄走一步。这叫「潜行」，比普通走路多花 1 点行动点，不发出移动声，也不留下脚印。贴得太近仍会被看见。","教官没走。他往你右边扔了石子，听起来像脚步。点「侦察」→「潜行」，点右边金圈并锁定。","第 4 步　你也试一次","你留在原处，声音从选中的格子传出。可以选三格内已经探索过的地方。要是对方听得见，他也要猜那边到底有没有人。","投石和下方的石头是两个动作。投石用来让别处响起来，石头用来反弹地刺。选了一个，这轮就不能再用另一个。","这回换你制造脚步声。点「侦察」→「投石」，点右边金圈让石子落在那里，再锁定。","第 5 步　悄悄进树林","这次你真的要走过去了。从外面进入松林花 2 点，再加 1 点潜行费用，总共要有 3 点行动点才能走。","潜行进松林可以直接藏起来。对手如果朝这边侦察，或者走到你身边，仍有可能发现你。","刚才扔的是石子，你还在原处。现在点「侦察」→「潜行」，点右边松林的金圈并锁定。","第 6 步　收拾留下的痕迹","过去的脚印能让人猜出你来过。站在松林或废墟里用石头，能清掉自己脚下和相邻格里自己的旧痕迹。","刚才你是潜行过来的，没有留下新脚印。即使地图上没有痕迹消失也很正常。记住三件事，问号表示有人，声音只说明哪里响了，脚印说明过去有人来过。","走路可能留下脚印。现在选下方的「石头」，原地锁定，试试在林中清理痕迹。"]];
+ const manual=[["01　第一次打开游戏，先做什么？","先选「新手训练」，从第一章开始。你扮演 P1，教官是 P2。教官按固定顺序行动，方便你看清每一步的结果。选错了可以重选，不用整章重来。","想直接玩一局就点「单机演练」，选择自由混战。其他玩家可以由电脑扮演，游戏里写作 AI。你的目标是让自己成为最后活着的人。分队对抗则是让对面全队退场，队友活着也能一起赢。","朋友一起玩时，一人建房，其他人在同版本的联机大厅输入六位房号。房主可以添加电脑玩家。规则有改动时，其他人要重新点准备。","第 5 章用默认长局，其余章节按快速局规则教学。两种模式走路和攻防的操作相同，侦察方式和地图变化的时间不同。","以下例子使用默认规则，未特别说明时不计机缘、天气和其他加成。相邻指两个六边形共用一条边。距离按最短格数算，自己脚下是 0 格。AP 是行动点，1 伤表示 1 点伤害，扣除减伤后才会损失生命。"],["02　先认出自己，再看下方四条数字","金箭头指向你，P 后面的数字是玩家编号。金色提示圈告诉你本次练习要点哪一格。正式对局没有教官替你选位置。","生命降到零就退场。弹是你还有几发子弹，盾是防御时能挡多少伤害。弹和盾通常各能存 5 点。AP 是行动点，走路和侦察都要用它。","例如「弹 1→2」表示你现在有 1 发，按计划装完会有 2 发。虚线表示预计增加，条纹表示预计减少。遇到别人攻击或中途停步，实际结果可能改变。想知道刚才发生了什么，点资源条上方的战报。"],["03　第一轮从选动作到确认","大家同时决定这一轮做什么。你不必等朋友先走。每人选一个主要动作，有些动作还允许一起移动。","试着点「装弹」，再点身边亮边的草地。你会先看到计划路线。改主意就点自己取消移动，或换一个动作。确认后点右下角「锁定」。如果大家还没交齐指令，可以撤回重选。","大家都确认后，游戏先处理移动，再看动作能否生效。两人可以站在同一格。普通射击选中的人如果走远了，子弹也会用掉。","手机长按地格、电脑把鼠标停在地格上，都能看地形效果。点小地图可以打开全图，双指缩放，点定位键回到自己身边。"],["04　行动点怎么算？为什么走不动？","通常开局有 4 点行动点，最多存 6 点。先付费用，回合结束才恢复。走动通常回 1 点，原地行动通常回 2 点，原地趴下或用石头回 3 点。","举个例子，你有 4 点，装弹时走进松林要花 2 点，走完回 1 点，下一轮就有 3 点。留在相连的松林里再走一步只花 1 点。进入废墟也有类似的规则。","装弹、防御、射击、包扎可以顺路走一格。想走远就选「疾行」，一轮最多四格。遇到新敌人、断崖或行动点不足都可能提前停下。只有 1 点时，不能先借下一轮恢复的点数进森林。"],["05　十个基础动作怎么选？","想攒弹就装弹，通常加 1 发。想打人就选射击，先看距离再选弹量，通常每发造成 1 点伤害。弹越多，一次打空损失也越大。","预计有人要射击，可以防御或趴下。防御先加 1 点盾，再消耗盾挡弹。存着盾却没选防御，盾不会自动替你挡。趴下能躲开射击，但怕地刺。","地刺也能躲开射击。如果一格内的人趴下或滑铲了，地刺能打掉他 2 点生命。如果他选了石头，出地刺的人反而掉 1 点。对手选的是其他动作时，普通地刺不会造成伤害。","石头能反弹地刺，但挡不住子弹。滑铲能走一步躲弹，也怕地刺。受伤后，包扎可以走一步，花 2 盾回 1 血。急救必须原地，花 3 盾回 2 血。两者共用冷却。疾行单用最多走 4 格，也能配合装弹、防御或选人射击走两步，费用见第 37 节。"],["06　射击时，选人和选格有什么区别？","选「射击」，确定自己的移动，选当前认得出的对手和弹量。双方走完后，目标仍在 2 格内且你还能看见他，才能命中。每发基础 1 伤，默认最多 5 发。","P2 离你 2 格。你留在原地，他走远到 3 格，选人射击会落空。若你也朝他走了 1 格，视线通畅时仍有机会打中。","点「射击」，先决定自己走到哪里，再点「预判」。从自己的移动终点数，选 3 格内已探索的一个地格作中心，再选弹量。「单点」表示只选一个中心。默认覆盖中心及所有与它共边的格子，最多 7 格，只打 1 人。","假设你选正右方第 2 格，用 2 发。对手停在第 2 格，叫中心命中，基础 2 伤再加 1。停在第 3 格是邻格命中，算 2 伤。经过第 3 格跑到第 4 格是路径拦截，伤害减半向上取整，算 1 伤。只从第 3 格走到第 4 格，没进入其他覆盖格，就打空。","先选停在中心的人，再看停在邻格的人，最后看途中进入范围的人。同一档随机选 1 人。原地不动也算停留。选中后若被闪避或完全挡住，不再换人。中心奖励每次只加 1 点。射程只限制选中心，外圈可延伸到第 4 格。","射击落空也扣弹。趴下、滑铲和地刺可闪避，林地和防御可减伤。想猜位置，点「预判」。右下角「锁定」用于提交所有动作。","单点预判与分配弹药共用 2 轮冷却。第 5 轮开火，无论命中或落空，第 6、7 轮都不能再次预判射击，第 8 轮恢复。普通选人射击、预判地刺和警戒不受影响。"],["07　地图为什么有亮有暗？问号是什么意思？","能看见的地格是亮的。暗下来的地方是你以前见过的，只保留当时的地形。没有探索过的地方留空。这种看不到远处实时情况的规则叫战争迷雾。","长局里，金色问号说明你现在看到一个人影，还没认出是谁。灰色的 P2? 则是以前见过 P2 的地方，他可能早已离开。前者是现在，后者是回忆。","通常三格内能看见地形，两格内能认出对手，相邻时能看清对方资源。树林能藏人，废墟与断崖会遮挡视线，站在观星塔上防御能看得更远。你发现他时，他未必发现你。","在松林里原地装弹、防御、治疗、趴下或用石头都能藏好，圣堂旁除外。已经隐蔽时，选普通装弹、防御或包扎，走到相邻林格就能保持隐蔽，无须点「潜行」。从草甸这样走进林子，本轮还没藏好。长局选「潜行」入林可立即隐蔽。射击、地刺、滑铲、疾行和离开松林会失去林地隐蔽。相邻或靠近圣堂仍可能被发现。长局的定向侦察通常能识破林地隐蔽，但自由混战终局例外。减伤独立计算，停在林中且没用射击或地刺时，本轮射击总伤害减 1，随后才用防御盾。开启林地燃烧时，射击所在林格接下来两轮变草甸。","你看清敌人编号，但对方还没认出你。蓝色标签只显示在你的地图上，持续到状态改变，不播放警报。金色问号和灰色旧位置不算目击。缄默的虚假足迹也可能伪装成目击。","双方都能认出对方时，两边显示红色「遭遇」。同格或相邻优先显示红色「近身」。状态持续时标签常驻，不重复警报。失去视野会移除该敌人的标签。若对方看不见你而你还能认出他，遭遇变为目击。单方面被发现不会得到额外提示。"],["08　点开侦察，为什么有时要选方向？","快速局直接点「侦察」就花 2 点行动点，这轮四周多看一格。比如第 1 轮用过，第 4 轮才能再用。","长局点「侦察」后选一个方向。比如问号在正右边，就选东。花 2 点行动点，本轮向那边最远看五格。第 1 轮用过，第 3 轮可以再用。看得远不会增加射程，也不能看穿挡路的地形。","选方向会立刻生效，还能再选一次主要动作。即使撤回后面的动作，侦察花掉的点数也不会退回。面板里的屏息、潜行、投石则各占一次主要动作，三者只能选一个。"],["09　听见脚步，为什么没有人？","声音告诉你哪边有动静。比如东边有脚步，可能有人在那里走了一步，也可能有人站在别处，把一颗石子扔到了东边。这就是投石。","想听得更远，点「侦察」选「屏息」，原地听一轮，多听两格。想安静地走，选「潜行」再点相邻格，额外花 1 点行动点，不留脚印也不发出移动声。","想让别处响起来，选「投石」，再点三格内已经探索过的地格。自己留在原处。下方的「石头」用来防地刺，不能制造这种声音。","长局点侦察还能看感知记录。痕迹旁的数字告诉你它有多旧。脚印留一轮，疾行、受伤和使用特殊能力的痕迹留两轮，交战和使用建筑的痕迹留三轮。箭头表示疾行方向。","在松林或废墟用石头，可以清掉自己脚下和相邻格中自己留下的痕迹。别人看见旧脚印，也只能推断你来过。"],["10　开局让我三选一，怎么选？","开局给角色的一种特殊能力叫机缘。先读每张卡第一行，挑一种你想用的能力。标明需要主动使用的能力，要在符合条件时自己开启。","之后会有机会给这项能力选升级方向，游戏把这一步叫觉醒。画面会先显示上轮行动结果，再进入新回合的觉醒选择。觉醒不占本轮动作。快速对抗在第 6 轮，长局对抗在第 10 和 30 轮。教学里可以任选一项继续。点自己的机缘名可以复查效果。","例如「嗜血狂热」要在装弹时主动勾选。一般会花 1 点生命，最多多拿 2 发。只靠普通装弹就能装满时不会扣血。先看自己的血和空弹位再决定。","选择非射击、非地刺动作，开启隐匿。效果覆盖本轮和下一轮。相邻仍能被看见。射击、地刺或被预判射击命中会解除隐匿。开启隐匿的这一轮，双方移动结束后相距 2 格以内的敌人，下轮视野减 1 格，最低 1 格。多重暗幕不叠加。房主关闭范围强化时只影响 1 格内。"],["11　看到星星、金线和蓝十字怎么办？","星星是会移动的奖励，叫核心。空心星是下一站，实心星是当前位置。先走到空心星，下一轮看看实星是否到了脚下，再原地防御。结算时只有你一个人活着站在那里才算领取，队友同格也不行。","神圣核心补 2 血和 1 盾，魔能补 2 点行动点和 1 发弹，洞察让你连续三轮多看一格，命运允许重选最近一次升级。每次巡游只能领取一次。","红色斜纹表示本轮圈外，薄荷色实线是本轮边界，金色虚线是下轮边界，蓝十字是两轮后的圈心。点地图右上角提示或回合旁的预报，并排比较两轮安全区。白点是你当前位置。以移动结束时的位置为准，全场共用扣血轮次。只在指定轮次停在圈外才受伤。进圈再出去不会重置时间。右上角提示会随计划落点更新。疾行中途停下时以实际位置为准。"],["12　长局什么时候会变天、缩圈？","长局地图按人数自动选择，两人 91 格，三到四人 127 格，五到六人 169 格。房主也能指定大小。移动核心通常在第 13 至 17 轮和第 34 至 38 轮出现。","长局第 20、28、36、44 轮安全半径依次收至最多 5、4、3、2 格。第 22、25、29、31、33、35 轮圈外扣 1 血。第 36–51 轮每轮扣 1 血，第 52 轮起每轮扣 2 血。第 60 轮起全员另扣 1 血。第 70 轮仍有多方存活则平局。","天气会提前两轮预告。雾潮挡视线，圣辉让你看得更远，长夜普通视野减 1 格、听距加 1 格。屏息另加 2 格听距。暴雨会冲走痕迹并让听距缩短两格。灵能风暴期间，主动开启隐匿或破碎之誓的声音基础听距为 10 格。","赶远路可以点全图，选目的地，再点「自动行军」。每轮有 2.2 秒可以点停止，之后自动提交疾行。出现敌情、线索、天气预警或无法安全前进时会停下，你可以重新安排。","长局对抗从第 6 轮起，每次天气持续 3–5 轮，相邻两次开始相隔 8–12 轮。关闭对应规则会移除相关天气。第 10–12 和 31–33 轮可能临时长出新林。第 18 和 38 轮可提前刷新建筑冷却。","对抗终圈半径为 2 格，共 19 格。自由混战进入终局后圈心锁定。分队对抗按房间设置移动：默认长局第 52 轮、快速局第 20 轮开始巡游，此后每两轮移动一格。"],["13　快速局的时间表","快速对抗第 6–9 轮出现雾潮。雾潮出现时有两条平行雾带，中间留一格宽的通道。两条雾带每轮平移一格，青色虚线预告下轮位置。长局下一次雾潮会换方向。隔着雾带看不见对方，相邻仍可辨认。第 14–15 轮会出现圣辉或长夜。","第 10–12 轮有合适空地时松林向外扩张。林中开火会让脚下两轮变草地。建筑上防御可激活，使用后冷却 3 轮。第 14 轮提前刷新冷却，不重置个人限次。","快速局第 12 轮安全半径缩至 3 格，第 16 轮缩至 2 格。第 14、17、19 轮圈外扣 1 血，第 20–23 轮每轮扣 1 血，第 24 轮起每轮扣 2 血。第 27 轮起全员另扣 1 血。","对抗终圈半径为 2 格，共 19 格。自由混战进入终局后圈心锁定。分队对抗按房间设置移动：默认长局第 52 轮、快速局第 20 轮开始巡游，此后每两轮移动一格。快速对抗第 38 轮结束仍有多方存活则平局。","移动核心在第 10 至 14 轮出现，第 9 轮就能看预告。"],["14　三个人合作怎么赢？结束后怎么回看？","凑齐三名队员，可用 AI 补位。快速局 127 格，长局 217 格。从西向东探索，在任意两座封印塔上原地防御，再追击苏醒的领主。破封前领主无敌，快速局限时 50 轮，长局 70 轮。讨伐没有天气、收圈或巡游核心。","结束后点战局复盘，切换全局与个人视角，拖动回合条看行动前的位置和行动后的血量。返回大厅重开会清空上一局回放。"],["15　房主打开了额外规则，哪些操作变了？","房主开启分配弹药后，点「射击」→「预判」→「单点」→「分配」。每点一格放 1 发，可重复点，最多选 3 个不同的格子。分配只检查点过的格子，不覆盖邻格。选了多个不同地格就没有中心奖励。全部放在同一格时，猜中落点仍可加 1。","房主开启后，点「射击」→「预判」→「单点」→「警戒」。原地付 2 AP，需要至少 1 发。本轮不恢复基础 AP。敌人本轮或下轮走入指定格时才扣 1 发，按普通伤害射击。只从该格出发或一直不动不会触发。警戒最多触发一次。下轮移动、射击或使用地刺会取消旧警戒。警戒独立检查经过，不受路径拦截开关影响。","房主开启后，选地刺，再预判自己脚下或相邻一格。敌人疾行进入这一格时会被截停，直接掉 1 血。一次地刺最多绊住 1 人。普通移动、潜行、仅从这格出发都不触发。没有触发时仍按普通预判地刺处理。","房主可单独关闭区域预判（只检查中心）、路径拦截（只看停留）、中心奖励（不加伤）或 3 格射程（中心最远 2 格）。地刺、警戒和分配弹药不扩圈。暗幕降临默认影响 2 格内的敌人，关闭范围强化后改为 1 格内。"],["16　再查一遍听距和特殊能力","长局基础听距按声源算。包扎和急救 1 格，脚步或装弹 2 格，建筑 4 格，疾行 5 格，射击 6 格，主动隐匿或破碎之誓 7 格。1–3 格标近、4–5 格标中、更远标远。看得清的敌人通常不会再报声音。超过 4 格通常只报异响，屏息或回响神殿能听清类型。长夜加 1 格，暴雨减 2 格。快速局只报告部分动静，不区分近中远。","如果你选了嗜血狂热，两次强化装弹之间需要等它恢复，通常冷却两轮。选了名为「濒死狂欢」的升级后，剩 3 点血或更少时不用花血，但冷却会变成三轮。","如果房主开启返血规则，花生命换来的强化弹会优先使用。用这批弹第一次真正打出伤害时，可以恢复 1 点生命。一批最多回一次。用完或再次强化，上一批的返血机会就结束了。"],["17　每种地形和建筑有什么用？","移动先看进入目标格需要多少行动点（AP）。同一轮走进建筑并防御也能使用它。巡游核心另有要求，必须原地防御。","草甸　平坦的草地不提供额外减伤，也不挡视线。","苍松林　在松林里原地装弹、防御、治疗、趴下或用石头都能藏好，圣堂旁除外。已经隐蔽时，选普通装弹、防御或包扎，走到相邻林格就能保持隐蔽，无须点「潜行」。从草甸这样走进林子，本轮还没藏好。长局选「潜行」入林可立即隐蔽。","荒芜废墟　废墟挡住穿过它的视线，站在废墟里也更难被远处的人认出。","断崖　断崖挡住穿过它的视线，也阻止移动。主要会在合作讨伐中遇到。","焦土中心　这一轮必须选择「装弹」。你走完这一步时站在焦土中心，基础补 1 发，再多补 1 发。原地装弹和从旁边走进来装弹都有效。","熔毁边境　选装弹且走完后在这里，额外补 1 发并积热 2 点。热量达到 4 时扣 1 血并清零。用石头或停在其他地形，热量减少 2 点，最低为 0。","镜海遗迹　每逢轮数是 5 的倍数，停在这里会把弹和盾的数量对调。用石头可以避开地形引发的交换。","寂静教廷　本轮开始时站在教廷，就不能重复上轮的主要动作，即使打算走出去。教廷内听不到本轮新声音，声源在教廷里也不会传出。","永昼圣堂　圣堂和紧挨它的格子会削弱隐蔽。第 4、8、12…轮，站在圣堂内、受伤且还有至少 2 盾，会自动用 2 盾回 1 血。","生命之泉　走到泉上并选防御，或原地防御。受伤才会使用。建筑通常用完要等三轮，第 1 轮用了，第 5 轮能再用。","古代驿站　在可用的驿站上防御，除了通常的行动点恢复，再回 3 AP，最多存 6 AP。","观星塔　在塔上防御，之后两轮视野增加一格。长局还会增加辨认距离。","回响神殿　在可用的神殿上防御，本轮长局听距加 3 格，快速局听距改为 7 格。还可回听上轮最多 5 条记录。","圣魔祭坛　开启机缘后，在祭坛上防御可以获得一次修改最近升级的机会，点自己的机缘名使用。","封印塔　站上塔后再原地防御一轮，永久点亮。点亮两座不同的塔后，领主失去无敌。","深渊王座　这里标出领主的据点。先点亮两座不同的封印塔，再击败领主。"],["18　遇到问题，先查这里","看到了人却不能射击？先检查有没有弹，再看对方是问号、灰影还是真人编号。能认出人也可能超过两格。","按钮灰了？检查行动点、弹药、护盾和冷却。站在寂静教廷时，还要看看上轮是不是选过同一动作。","为什么点了侦察又不能选方向？快速局按一次就生效。长局检查行动点是否至少有 2 点、是否仍在冷却，以及房主有没有打开侦察。","训练卡住了？点问号说明条。若刚才点错了走路的方向，点自己取消移动。要练投石请从侦察面板选，别点下方的石头。","怎么重新看刚才的内容？对局里点书本图标。关闭文字教程就回到原来的界面。联机时看教程不会暂停其他人的操作。"],["19　实操 1　从走一步到第一次交手","第 1 步　先走一步","教官是 P2。你们各选一个动作，等双方都按下「锁定」，这一轮才一起开始。现在点金圈只是计划路线，点自己可以取消移动。","装弹能让你多一发弹药，还允许顺路走一格。看看下方的 AP，它叫行动点，走路要花它。这一步花 1 点，走完又回 1 点，所以数字看起来没变。","金箭头下的 P1 是你。已选「装弹」，点金圈走一步，再点右下角「锁定」。","第 2 步　第一次射击","从自己脚下往外数，相邻是第一格，自己的格子不算。通常你能看到三格远，但直接选人射击只够两格。","射击里的「锁定」指选中一个人。右下角的「锁定」则是确认你这一轮的安排。教官这次会站着装弹，等结算后看看他掉了多少血。","教官在两格内。点「射击」，目标选 P2，弹量留 1，不走动，点「锁定」。","第 3 步　盾怎么用","防御会先增加 1 点盾，再用盾挡这一轮的子弹。普通情况下，1 点盾能挡 1 点射击伤害。","即使上轮存了盾，这轮选装弹也不会自动挡弹。留在原地通常还会回 2 点行动点，比走动时多回 1 点。","教官要走近一步再射击。点「防御」，不移动，直接锁定。","第 4 步　猜猜对方会做什么","现在你们只隔一格。地刺能让使用者躲开射击，若对方趴下，还能打掉对方 2 点生命。","选石头能让出地刺的人反过来掉 1 点生命，还能让你回 3 点行动点。它挡不住普通射击，所以不能每轮都靠它。","「趴下」能躲子弹，教官却想用「地刺」专打趴下的人。选「石头」，原地锁定。"],["20　实操 2　躲进树林后，怎样找人","第 1 步　拉开距离","这一章接着上一章的局面。教官就在身边，留在这里很容易再挨一下。单独疾行最多走四格。实战里也能把疾行和装弹、防御或选人射击搭配，这时只能规划两步。","点全图能选屏幕外的位置。路线只是计划，途中发现新对手、碰到断崖或行动点不够都会提前停，实际走了多少就付多少。","点小地图，选最左边的金圈，再点「规划疾行」。回到地图后锁定。","第 2 步　用脚下的塔","刚才你离开了教官的射程。就算右边传来声音，你也只知道大致方向，不能据此认定他在哪一格。","有些建筑要站在上面选防御才会生效。观星塔能让你看得更远，射程仍然只有两格。刚才弹窗里的「觉醒」是给已有能力选一次升级。","你站在观星塔上。点「防御」，原地锁定。接下来两轮你会多看见一圈地格。","第 3 步　走进树林","刚才观星塔帮你看到了更远的地方。现在先看看脚下和目的地有什么不同。草地走一步通常花 1 点，从外面进松林要 2 点。","装弹允许同时走一步。进入松林后，如果这轮没有攻击，松林还能帮你少受 1 点射击伤害。","长按金圈看松林说明，电脑上把鼠标移上去即可。点「装弹」，再点金圈并锁定。","第 4 步　在林中走","同样是走一格，从松林进入另一格相连的松林只花 1 点。你可以在移动时防御，顺便存盾。","教官也要进树林。下一轮先留意他的编号，再看他停下之后会怎样。","点「防御」，往右点金圈并锁定。走完后找找教官 P2，记住他的位置。","第 5 步　人怎么不见了","松林能把静止的人藏起来，这叫隐蔽。你和教官这一轮都会留在林子里。隔得远时，你们可能互相看不见。","起作用的是树林和停留。站在普通草地上选石头不会凭空消失。对方靠到相邻格仍能看见你。","记住右边 P2 在哪一格。选「石头」，留在原地锁定。看看他还在不在。","第 6 步　猜他停在哪","教官的编号变灰，表示那是旧消息。此时不能直接选他，但你可以指定一格，猜他行动后会在那里。这种选格子的方式叫预判。","这次教官会留在原地开火，失去树林的减伤。实战中他也可能走开，他若全程避开这片区域，你的弹药仍会消耗。第四章会演示如何区分中心、邻格与路径拦截。","灰色 P2? 是上次看到他的位置。选「射击」→「预判」，点灰影，选 2 发再锁定。"],["21　实操 3　抢奖励，也要记得回圈","第 1 步　先看明白星星","这次从快速局第 9 回合开始。地图上会出现一颗能给你补给的星，叫移动核心。空心星标出它下一轮会去哪。你现在赶过去，就能提前等它。","快速局点侦察会立刻花 2 点行动点，向四周多看一格。用完还能再选装弹。到了第五章的长局，你要自己选往哪边看。","点上方「侦察」看远一格，再选「装弹」，走到左边的空心星并锁定。","第 2 步　站稳再领奖","这颗紫色实星是魔能核心。它会补 2 点行动点和 1 发弹药，超过上限的部分存不下来。","本轮开始时已在实心星上，原地防御才有机会领取。走过来同时防御不算。结算时这格也不能有其他活着的人，包括队友。","脚下的星变实了。选「防御」，别移动，直接锁定，就能领取补给。","第 3 步　下一轮哪里安全","以移动结束时的位置为准，全场共用扣血轮次。只在指定轮次停在圈外才受伤。进圈再出去不会重置时间。右上角提示会随计划落点更新。疾行中途停下时以实际位置为准。","红色斜纹表示本轮圈外，薄荷色实线是本轮边界，金色虚线是下轮边界，蓝十字是两轮后的圈心。点地图右上角提示或回合旁的预报，并排比较两轮安全区。白点是你当前位置。","点回合旁的预报，看完关闭。选「疾行」，点右边两格外的金圈并锁定。","第 4 步　给自己留点余力","刚才赶路花了行动点。趴下和石头都能原地回 3 点，上限是 6 点。还差 1 点就满时，只能回 1 点。","如果担心有人射击，可以换成趴下。这一轮教官只会防御，所以我们用石头，顺便复习它能反弹地刺。","已经进圈了。选「石头」，原地锁定，看看下方 AP 能回多少。"],["22　实操 4　区域预判与两轮冷却","第 1 步　从这里经过","点第 2 格作为中心。第 3 格与它相邻，也在范围内。教官从第 2 格出发，跑过第 3 格，停在范围外的第 4 格。","第 3 格是他真正走过的格子，所以触发路径拦截，伤害减半向上取整，1 发仍算 1 伤。只从范围内起步不算。若他停在第 3 格，就是邻格命中，伤害相同。","教官从右边第 2 格出发，经过第 3 格，停在第 4 格。选「射击」→「预判」，点金圈，选 1 发锁定。","第 2 步　防御等一轮","刚才的预判进入冷却。第 1 轮使用，第 4 轮恢复。冷却时仍可选人射击。","这轮仍可做其他动作。先存盾，不要追进看不见的区域。","预判冷却还剩 2 轮。选「防御」，留在原地锁定。","第 3 步　预判即将恢复","石头让你回 3 AP，最多存 6 点。冷却按回合推进，石头不会额外缩短冷却。","下一次对手会折返。下轮再选射击和预判。","冷却还剩 1 轮。选「石头」，原地锁定。","第 4 步　这回停在这里","第一次预判打中了经过的人。这次教官会正好停在金圈里。你猜中了他最后的位置，游戏把它叫作中心命中。","默认规则下，单点预判猜中中心落点多造成 1 点伤害。即使一次用了好几发，这份奖励也只加一次。","教官折回第 3 格。这次把中心选在第 3 格。再选「射击」→「预判」，点金圈，选 1 发锁定。","第 5 步　防御等一轮","刚才的预判进入冷却。第 4 轮使用，第 7 轮恢复。冷却时仍可选人射击。","这轮仍可做其他动作。先存盾，不要追进看不见的区域。","预判冷却还剩 2 轮。选「防御」，留在原地锁定。","第 6 步　预判即将恢复","石头让你回 3 AP，最多存 6 点。冷却按回合推进，石头不会额外缩短冷却。","下一次对手会趴下。下轮再选射击和预判。","冷却还剩 1 轮。选「石头」，原地锁定。","第 7 步　猜对也可能落空","你知道教官会在哪儿，但他也可能猜到你打算做什么。趴下可以躲过射击，预判也一样。","看看战报里的闪避提示。和第一章联系起来想，如果只隔一格，而且你猜他会趴下，就可以考虑用地刺。","这次教官不走，但会趴下。照旧选「射击」→「预判」，点金圈，选 1 发锁定。","第 8 步　看懂下方数字","箭头左边是现在的数量，右边是照计划行动后的估计。虚线表示要增加，条纹表示要扣除。","三次预判分别遇到经过、停在中心和趴下。即使被闪避，仍消耗弹药并进入两轮冷却。","刚才没打中，弹药也用完了。选「装弹」，看看「弹」旁边的箭头，再原地锁定。"],["23　实操 5　看见人影，听见脚步","第 1 步　问号是谁","现在换成长局了。你是 P1。一般能看清三格内的地形，两格内认出人，贴近到一格才看清对方的资源。","花 2 点行动点朝右看，最远能看到五格。认出 P2 后还有一次行动，点防御再锁定。侦察只能帮你看清人，不能让你射得更远。","右边的金色问号表示有人，但还看不清是谁。点「侦察」，选「→ 东」。","第 2 步　听听远处","屏息就是停下来仔细听，能多听两格。它会用掉这一轮的行动。刚才选方向看远处则可以看完再行动。","留意下一轮的声音提示。有人能站在原地，朝别处扔一颗小石子，让落地声听起来像脚步。这个动作叫「投石」。所以听到脚步，先别急着追。","教官往右跑远了。点「侦察」→「屏息」，原地锁定。这一轮你能听得更远。","第 3 步　脚步是谁的","你刚才听到的是石子落地的声音。这就是「投石」。声音告诉你哪里响了，却不能保证人也在那里。实战中不会有人替你揭晓答案。","现在你来悄悄走一步。这叫「潜行」，比普通走路多花 1 点行动点，不发出移动声，也不留下脚印。贴得太近仍会被看见。","教官没走。他往你右边扔了石子，听起来像脚步。点「侦察」→「潜行」，点右边金圈并锁定。","第 4 步　你也试一次","你留在原处，声音从选中的格子传出。可以选三格内已经探索过的地方。要是对方听得见，他也要猜那边到底有没有人。","投石和下方的石头是两个动作。投石用来让别处响起来，石头用来反弹地刺。选了一个，这轮就不能再用另一个。","这回换你制造脚步声。点「侦察」→「投石」，点右边金圈让石子落在那里，再锁定。","第 5 步　悄悄进树林","这次你真的要走过去了。从外面进入松林花 2 点，再加 1 点潜行费用，总共要有 3 点行动点才能走。","潜行进松林可以直接藏起来。对手如果朝这边侦察，或者走到你身边，仍有可能发现你。","刚才扔的是石子，你还在原处。现在点「侦察」→「潜行」，点右边松林的金圈并锁定。","第 6 步　收拾留下的痕迹","过去的脚印能让人猜出你来过。站在松林或废墟里用石头，能清掉自己脚下和相邻格里自己的旧痕迹。","刚才你是潜行过来的，没有留下新脚印。即使地图上没有痕迹消失也很正常。记住三件事，问号表示有人，声音只说明哪里响了，脚印说明过去有人来过。","走路可能留下脚印。现在选下方的「石头」，原地锁定，试试在林中清理痕迹。"]];
  manual.push(["24　终局地貌、断脊与风暴眼裂隙","自由混战的安全区缩到半径 2 后进入终局：快速局约第 16 回合、长局约第 44 回合。圈内 19 格会改造成「断脊盆地 / 残垣石阵 / 静默林谷」之一，圈心锁定，地形会公开给所有存活玩家。","终局里，视线通畅且敌人没有隐蔽时，通常在 2 格内确认身份。你或对方站在断脊高地上，辨认距离就变成 3 格，双方都在高地也不叠加。更远处在视野内只显示人影；未确认敌人的昵称、头像、血量和锁定状态都不会显示。断脊高地视野 +1，但不能隐蔽且更易被确认；废墟挡视线、林地能隐蔽、开阔地没有掩体。","每轮终局有概率出现风暴眼裂隙：计划阶段显示橙色裂缝，站在裂缝上结束回合会额外损失 1 点生命，护盾无效。离开裂缝即可避免。裂隙、高地和终局地貌在战场图鉴里都能搜索。","终局地貌与信息分层只作用于自由混战；分队模式队友信息照常共享，合作模式保持原有讨伐规则。"]);
  manual.push(["25　开发日志、AI 初稿与人工编辑","首页底部的「开发日志」卡片显示最新一条日志。点「查看全部日志」打开完整列表，日志按创建时间从新到旧排列。","每条日志条目包含版本号或标签、类型（更新 / 修复 / 说明）、标题、正文和更新时间。AI 初稿按生成时刻记录，使用设备时区显示。早期记录只显示日期。开发者账号可以修改既有条目，也可以新建人工编辑的条目。","AI 初稿显示「AI 初稿」标记；被开发者修改后会追加「人工编辑」标记。普通账号只能阅读；只有开发者账号能看到新建、编辑和删除按钮。","开发日志与经典模式的开发者公告是两套独立数据。AI 初稿不是最终定稿，开发者需要核对后再作为正式记录使用。","新版内置的 AI 初稿在同步前也能看到。同一条日志优先显示云端编辑版。开发者账号可在开发日志页点「导入全部 AI 初稿」；导入后仍可编辑。"]);
  manual.push(["26　特工通讯、房间邀请与观战","首页「特工通讯」打开好友列表：顶部显示在线人数和好友总数。绿底实心圆表示在线，灰底空心圆表示离线，状态未知不等于离线。你还可以查看房间等待或激战中的状态，可输入 6 位 UID 添加好友，并同意或忽略好友申请。","联机战前大厅点「邀请好友」，再点在线好友旁的「邀请」；邀请有效期为 3 分钟，对方接受后直接进入房间。","好友在焦土战线对局中时可以观战。也能在联机大厅输入六位房间号，点「用房间号观战」。局外观战不占席位，不能操作或聊天。特工通讯打开时每 5 秒刷新一次，点「刷新」可立即更新好友列表。世界频道点击头像或昵称可以打开特工档案并加好友。","退场自动转为观战，分队和讨伐只看己方视野。仍能救援时保留倒地界面。单机对抗只剩 AI 时点「下一轮」继续。","经典模式主城底部的「返回焦土战线」按钮直接回到焦土战线首页，不刷新页面，也不会退出登录。"]);
@@ -7150,7 +7200,7 @@ if(typeof document!=='undefined')(()=>{
   ['29　和朋友开局，掉线后怎么办？','首页点「世界聊天」，点对方头像或昵称打开特工档案。关闭聊天时，可以点右上角 × 或输入框左侧「退出」。加好友用的是账号 UID，加入联机房间用的是房号，两者都是六位数。','掉线后先用原来的浏览器打开同一网址，在首页找「重连房间」。其他人想等队友回来，房主就先别把他替换成 AI。替换后本人不能再接管这局。','暂时离开可选「保存并返回标题」。房主点「解散房间」会结束房间，其他玩家点「退出并交给 AI」则放弃自己的位置。'],
   ['30　单机怎样续玩？换网址怎么带走进度？','单机演练中点退出按钮，选「保存并返回标题」，下次点首页「继续单机」。想先复习操作可以进新手训练，不必新开演练。新演练会覆盖旧进度。','换网址或设备前，在原页面打开「设置」→「离线、安装与存档迁移」，导出备份文件或复制迁移文本。在新页面返回标题后，从同一入口选择文件，或粘贴文本并校验。','确认预览内容后再写入，建议先备份目标页面的原有进度。本地备份不是联机房间的副本，不能靠导入备份恢复已解散的房间。']
  );
- const archive=[["reload","装弹","原地或走 1 格 · 最多存 5 发","选装弹，再决定留在原地还是走到相邻格。走完后在草甸补 1 发，在焦土中心或熔毁边境补 2 发。","原有 3 发，从草甸走进焦土中心装弹后有 5 发。从中心走回草甸装弹后有 4 发。","熔毁边境还会积热 2 点。弹仓容量限制实际补弹量。嗜血狂热和熔火之心可以提供额外弹药。","center fire guard","基础动作",""],["guard","防御","可走一格 · 先加 1 盾","选防御后可留在原地或走一步。先补 1 盾，最多存 5 盾。林地与庇护减伤后，每消耗 1 盾挡 1 点射击伤害，超过护盾的部分才扣血。","你有 1 盾，在草甸防御后有 2 盾。受到 3 点射击伤害，耗尽 2 盾并掉 1 血。同样的攻击打在装弹的你身上，原有的盾保留，但掉 3 血。","护盾只在防御时抵挡射击。不会抵消过热、反弹或安全区外的伤害。","well core heal","基础动作","护盾 格挡"],["shoot","射击","原地或走 1 格 · 选人最远 2 格","选「射击」，确定自己的移动，选当前认得出的对手和弹量。双方走完后，目标仍在 2 格内且你还能看见他，才能命中。每发基础 1 伤，默认最多 5 发。","P2 离你 2 格。你留在原地，他走远到 3 格，选人射击会落空。若你也朝他走了 1 格，视线通畅时仍有机会打中。","射击落空也扣弹。趴下和地刺可闪避，林地和防御可减伤。想猜位置，点「预判」。右下角「锁定」用于提交所有动作。单点预判与分配弹药共用 2 轮冷却。第 5 轮开火，无论命中或落空，第 6、7 轮都不能再次预判射击，第 8 轮恢复。普通选人射击、预判地刺和警戒不受影响。","predict duck wood","基础动作",""],["duck","趴下","原地 · 回 3 行动点","这一轮可以躲开射击，包括猜中位置的预判。不会消耗盾。","对方连续两轮射击，你这次可以趴下躲弹，顺便把行动点从 2 回到 5。","对方已经贴到身边时，要防着他改用地刺。趴下也躲不开圈外扣血。","spike stone zone","基础动作",""],["spike","地刺","原地 · 同格或相邻","选一个人，或点预判选一格。你能躲开射击。对手若趴下，通常掉 2 血。对手若用石头，你反而掉 1 血。","双方相邻，你出地刺，他装弹。你没打掉他的血，他照常补弹。","普通地刺不会因为对方路过就生效。房主开启「地刺绊阻」后，预判地刺才有机会截停疾行。","duck stone trap","基础动作",""],["stone","石头","原地 · 回 3 行动点","原地用石头，若对手对你用地刺且命中判定成立，使用地刺的人通常掉 1 血。石头还能散热 2 点，避开镜海的定期交换。","在废墟里出石头，除了回行动点，还能多存 1 盾。长局在松林或废墟用它，还能清掉附近自己的旧痕迹。","石头挡不住射击。想把声音引向别处，要在侦察里选「投石」。","toss rock mirror","基础动作","反伤"],["heal","包扎","原地 · 通常用 2 盾回 1 血","生命低于上限且冷却结束时可选。原地花 2 盾，先回 1 血再承受伤害。第 2 轮包扎后，第 3、4 轮不能使用，第 5 轮可再用。","你有 5 血、2 盾，包扎后又受到 2 点普通伤害。没有其他效果时，最后剩 4 血、0 盾。","包扎这一轮，即使有剩余护盾也不会自动挡弹。双向渡灵只需 1 盾。","guard well gift1","基础动作","回血 治疗"],["dash","疾行","最多四格 · 按实际路线扣点","选疾行，再点目的地。能走进未探索区域。遇到新发现的敌人、断崖或行动点不够，可能提前停下。","你剩 2 点，先走一格草地，再想进一格未知的松林。第一步后只剩 1 点，进林要 2 点，只能停在林外。","若甩开了起步时两格内看得见的所有追兵，下一轮远处的人更难认出你。触发后接下来 3 轮不能再次触发。","march tracks peak","基础动作",""],["scan","侦察","立即花 2 行动点 · 还能下令","快速局点一次，四周视野加一格。长局要选方向，本轮朝那一侧最远看五格，能看清潜行或藏在树林里的人。","第 1 轮用过，长局第 3 轮能再用，快速局要等到第 4 轮。撤回主要动作不会退这 2 点。","侦察不能看穿中间的断崖、废墟和雾带，也不能直接破解缄默的隐匿。","mist vision gift6","侦察与预判",""],["pause","屏息","长局 · 原地听远两格","从侦察面板里选屏息。这会用掉本轮动作。别人行动时，你能听见更远的动静，也更容易听出声音种类。","普通脚步最远传两格。你屏息时，四格外也可能听到。下轮打开侦察看记录。","听到的是声源方向。有人把石子丢到你右边，你也会听到右边有脚步。","toss sound rain","侦察与预判","听声"],["sneak","潜行","长局 · 走一格多花 1 点","长局点「侦察」→「潜行」，必须走到相邻已探索地格。这是本轮的主要动作。地形费用之外再付 1 AP，不发出移动声、不留脚印，停在林中可立即隐蔽。","平时从草甸进林花 2 AP，潜行要 3 AP。已在林里且已隐蔽，普通装弹走到相邻林格只花 1 AP，也能保持隐蔽，但可能留下线索。","相邻时仍会被看见。定向侦察也可能认出你。不能选潜行后留在原地。","wood scan tracks","侦察与预判",""],["toss","投石","长局 · 原地制造脚步声","点侦察、投石，再选三格内已经探索过的另一个格子。你留在原地，声音从选中的地方传出。","你在朋友左边，把石子扔到他右边。如果他听得见，提示就是右边传来脚步。","没有人真的走过，所以不会凭空多出脚印。暴雨时普通脚步的听距大幅缩短。","pause stone rain","侦察与预判","投石问路"],["predict","预判射击","中心最远 3 格 · 冷却 2 轮","点「射击」，先决定自己走到哪里，再点「预判」。从自己的移动终点数，选 3 格内已探索的一个地格作中心，再选弹量。「单点」表示只选一个中心。默认覆盖中心及所有与它共边的格子，最多 7 格，只打 1 人。","假设你选正右方第 2 格，用 2 发。对手停在第 2 格，叫中心命中，基础 2 伤再加 1。停在第 3 格是邻格命中，算 2 伤。经过第 3 格跑到第 4 格是路径拦截，也算 2 伤。只从第 3 格走到第 4 格，没进入其他覆盖格，就打空。","先选停在中心的人，再看停在邻格的人，最后看途中进入范围的人。同一档随机选 1 人。原地不动也算停留。选中后若被闪避或完全挡住，不再换人。中心奖励每次只加 1 点。射程只限制选中心，外圈可延伸到第 4 格。单点预判与分配弹药共用 2 轮冷却。第 5 轮开火，无论命中或落空，第 6、7 轮都不能再次预判射击，第 8 轮恢复。普通选人射击、预判地刺和警戒不受影响。","shoot spread watch","侦察与预判"," 范围 区域 预判 单点 路径 拦截"],["spread","分配弹药","房主选开 · 最多三格","房主开启分配弹药后，点「射击」→「预判」→「单点」→「分配」。每点一格放 1 发，可重复点，最多选 3 个不同的格子。","把 2 发放在甲格、1 发放在乙格。同一人依次穿过两格且都被选中时，只取较高的 2 伤。若两格各打到一个人，则各算各的。","分配只检查点过的格子，不覆盖邻格。选了多个不同地格就没有中心奖励。全部放在同一格时，猜中落点仍可加 1。单点预判与分配弹药共用 2 轮冷却。第 5 轮开火，无论命中或落空，第 6、7 轮都不能再次预判射击，第 8 轮恢复。普通选人射击、预判地刺和警戒不受影响。","predict watch","侦察与预判",""],["watch","警戒","房主选开 · 原地花 2 点","房主开启后，点「射击」→「预判」→「单点」→「警戒」。原地付 2 AP，需要至少 1 发。本轮不恢复基础 AP。敌人本轮或下轮走入指定格时才扣 1 发，按普通伤害射击。","对方一直站着没动，没有走进你选的格子，这一发就不会自动打出去。","只从该格出发或一直不动不会触发。警戒最多触发一次。下轮移动、射击或使用地刺会取消旧警戒。警戒独立检查经过，不受路径拦截开关影响。","predict dash","侦察与预判",""],["trap","地刺绊阻","房主选开 · 只拦疾行","房主开启后，选地刺，再预判自己脚下或相邻一格。敌人疾行进入这一格时会被截停，直接掉 1 血。","两人同时疾行经过同一个陷阱，只会随机拦下其中 1 人。","一次地刺最多绊住 1 人。普通移动、潜行、仅从这格出发都不触发。没有触发时仍按普通预判地刺处理。","spike dash","侦察与预判",""],["march","自动行军","长局 · 自动提交疾行","在全图点一个目的地，再点自动行军。每轮会给你 2.2 秒取消，随后自动提交一次疾行。","发现人影、痕迹、声响或天气预警时会停下来，让你重新决定。","路线不保证一定走到。它只替你提交，联机仍要等其他人。","dash zone","侦察与预判",""],["plain","草甸","走一步花 1 点","平坦的草地不提供额外减伤，也不挡视线。","有 4 点行动点，前面都是草地，疾行理论上能走四格。","草地上的一棵小树可能只是装饰，长按地格看名称最准。","wood dash","地图与地形",""],["wood","苍松林","从林外进入 2 AP · 林内一步 1 AP","在松林里原地装弹、防御、趴下或用石头都能藏好，圣堂旁除外。已经隐蔽时，选装弹或防御，走到相邻林格就能保持隐蔽，无须点「潜行」。从草甸这样走进林子，本轮还没藏好。长局选「潜行」入林可立即隐蔽。","你在林外有 4 AP。装弹进林花 2 AP，回 1 AP，下轮有 3 AP。再原地防御一轮就能藏好。若第一轮直接潜行入林，花 3 AP，回 1 AP，下轮有 2 AP，已经藏好。","射击、地刺、疾行和离开松林会失去林地隐蔽。相邻或靠近圣堂仍可能被发现。长局的定向侦察通常能识破林地隐蔽，但自由混战终局例外。减伤独立计算，停在林中且没用射击或地刺时，本轮射击总伤害减 1，随后才用防御盾。开启林地燃烧时，射击所在林格接下来两轮变草甸。","sneak sun scan","地图与地形","树林 森林 隐蔽 潜行 装弹 防御"],["rock","荒芜废墟","进入 2 点 · 区内 1 点","废墟挡住穿过它的视线，站在废墟里也更难被远处的人认出。","你和对方中间正好隔一格废墟，即使只相距两格，也可能互相看不见。","在这里选石头多得 1 盾。废墟可以走进去，断崖不行。","stone peak mist","地图与地形","石堆"],["peak","断崖","不能进入 · 阻挡视线","断崖挡住穿过它的视线，也阻止移动。主要会在合作讨伐中遇到。","疾行进入未知区域时遇上断崖，会停在它前面。","多存行动点也过不去，打开全图找绕行路线。","rock dash","地图与地形",""],["center","焦土中心","进入 1 AP · 在此装弹补 2 发","这一轮必须选择「装弹」。你走完这一步时站在焦土中心，基础补 1 发，再多补 1 发。原地装弹和从旁边走进来装弹都有效。","你有 3 发弹。选装弹从草甸进中心，变成 5 发。反过来，从中心走到草甸装弹，只变成 4 发。","疾行经过中心、停在中心防御都不会补弹。弹药最多 5 发，已有 4 发时只能再装 1 发。地图中心也可能在安全区外。","reload fire zone","地图与地形"," 补弹 装弹"],["fire","熔毁边境","装弹多 1 发 · 热量加 2","选装弹且走完后在这里，额外补 1 发并积热 2 点。热量达到 4 时扣 1 血并清零。用石头或停在其他地形，热量减少 2 点，最低为 0。","从 0 热、0 弹开始，连续两轮原地装弹，得到 4 发，第二轮过热掉 1 血。","弹药上限 5 发。即使无法装下全部弹药也会积热。熔火之心免疫过热扣血，热量照常清零。","stone gift5 reload","地图与地形",""],["mirror","镜海遗迹","第 5、10、15…轮交换弹盾","每逢轮数是 5 的倍数，停在这里会把弹和盾的数量对调。用石头可以避开地形引发的交换。","第 5 轮交换前你有 4 弹、1 盾，交换后变成 1 弹、4 盾。","潮汐还可能让同一声响从反方向再出现一次。镜中人的「易位」会让石头自身触发交换。","stone sound gift7","地图与地形",""],["void","寂静教廷","回合开始时在内 · 不能重复动作","本轮开始时站在教廷，就不能重复上轮的主要动作，即使打算走出去。教廷内听不到本轮新声音，声源在教廷里也不会传出。","上轮边装弹边走进教廷，这轮即使打算离开，也要先选装弹以外的动作。","长局教廷格不留痕迹。合作讨伐开启机缘时，首次进入还能获得一次重选升级的机会。","tracks sound altar","地图与地形","教堂"],["sun","永昼圣堂","合作地形 · 每四轮检查一次","圣堂和紧挨它的格子会削弱隐蔽。第 4、8、12…轮，站在圣堂内、受伤且还有至少 2 盾，会自动用 2 盾回 1 血。","第 8 轮你在圣堂旁的树林里，可能被远处的人认出来，但站在旁边不会得到治疗。","只有站在圣堂格上才会触发治疗。圣辉是影响整张地图的天气，神圣核心则是要去领取的奖励。","day holy wood","地图与地形","圣光 洗礼"],["well","生命之泉","防御 · 回 2 血","走到泉上并选防御，或原地防御。受伤才会使用。建筑通常用完要等三轮，第 1 轮用了，第 5 轮能再用。","只差 1 血也能用，但最多补到满。满血不会消耗泉水。","建筑防御可以边走边做，和领取移动核心不同。","guard heal core","建筑与目标","回血 奶"],["inn","古代驿站","防御 · 额外回 3 点","在可用的驿站上防御，除了通常的行动点恢复，再回 3 AP，最多存 6 AP。","剩 1 点时走进相邻驿站花 1 点，走动回 1 点，驿站又给 3 点，通常下轮有 4 点。","已经接近上限时，多出的点数不能留到以后。","dash guard","建筑与目标","AP"],["star","观星塔","防御 · 接下来两轮看远一格","在塔上防御，之后两轮视野增加一格。长局还会增加辨认距离。","你能在远处先认出 P2，普通选人射击仍然只有两格。","洞察核心与塔用的是同一种视野加成，不会简单相加。","eye day scan","建筑与目标",""],["echo","回响神殿","防御 · 听得更远","在可用的神殿上防御，本轮长局听距加 3 格，快速局听距改为 7 格。还可回听上轮最多 5 条记录。","平常装弹的声音能传两格，长局这一轮可以听到五格。","标有「上轮」的声音是旧记录。重复出现不代表又有人来了。","sound pause","建筑与目标",""],["altar","圣魔祭坛","防御 · 每人限一次","开启机缘后，在祭坛上防御可以获得一次修改最近升级的机会，点自己的机缘名使用。","你选过一个升级，后来发现不适合这局，就可以来这里换一个。","建筑恢复可用也不会重置你的个人次数。已有重选机会时不能再存一份。","fate","建筑与目标",""],["tower","封印塔","合作 · 在塔上原地防御","站上塔后再原地防御一轮，永久点亮。点亮两座不同的塔后，领主失去无敌。","两名队员分别到达两座塔，比两人挤在同一座塔上更快解除封印。","移动到塔上同时防御不算。前两座塔各给存活队员补 2 血和 1 弹，开启机缘时还会带来全队升级。","abyss coop","建筑与目标",""],["abyss","深渊王座","合作 · 领主据点","这里标出领主的据点。先点亮两座不同的封印塔，再击败领主。","只亮一塔时，即使猜中了领主的位置也不能伤到它。","占住王座本身不算胜利。注意剩余回合。","tower coop","建筑与目标",""],["core","移动核心","对抗 · 独占并原地防御","实心星是本轮核心位置，空心星是下一站。必须从本轮开始就站在实心星上，原地防御。受到伤害后还活着，且该格只有你一名幸存者，才能领取。","这轮走到空心星。下一轮确认它变为实心星，再原地防御。若同格还有一名幸存者，双方都领不到。","快速局第 10 至 14 轮出现，长局第 13 至 17、34 至 38 轮出现。每次巡游全场只发一份。","holy mana eye fate","建筑与目标","星星"],["holy","神圣核心","领取时回 2 血、加 1 盾","按移动核心的规则，独自在实星上原地防御。","只差 1 血时最多补 1 血，盾仍会增加到上限为止。","奖励发给结算后还活着的人，不能靠它救回本轮已退场的角色。","core sun day","建筑与目标","圣光"],["mana","魔能核心","领取时加 2 行动点、1 弹","防御本身的恢复算完后，再加这份奖励。","领取前已有 5 行动点，最多加到 6。","不能拿还没领到的行动点支付这轮的移动。","core inn","建筑与目标",""],["eye","洞察核心","接下来三轮看远一格","获得暂时的视野加成，长局中也有利于认出人影。","前面一片开阔时，看见更远的地格能帮你决定下一轮往哪走。","看不穿中间的雾带、断崖和废墟。","core star mist","建筑与目标",""],["fate","命运核心","重选最近一次升级","领取后点自己的机缘名，选择新的升级方向。","如果你已经选过升级，可以在这里改选。","只能改最近一次升级，不能重选开局机缘。改选前已经发生的数值变化不会倒退。","core altar","建筑与目标",""],["day","圣辉","圣光 · 全场视野加一格","正常能看三格地形，圣辉期间能看四格。长局里，通常能认出两格内的人，这时能认出三格内的人。双方都受影响。","晴亮时你认出了第三格的 P2，他也可能认出你。普通选人射击仍只够两格。","不会回血、不会加射程，也不会消除所有隐蔽。想找用盾换血的圣光地形，请看永昼圣堂。","sun holy vision","天气与感知","圣光 阳光 白天"],["mist","雾潮","雾气 · 白雾挡住穿过它的视线","雾潮出现时有两条平行雾带，中间留一格宽的通道。两条雾带每轮平移一格，青色虚线预告下轮位置。长局下一次雾潮会换方向。隔着雾带看不见对方，相邻仍可辨认。","你和教官隔两格，中间那格有雾，你看不见他。他走到你身旁，你又能认出他。","站进雾里不等于隐身。雾不会禁止走路，侦察也不能直接透过中间的雾带。已经探索过的格子仍可以按距离预判。","vision scan predict","天气与感知","雾气 迷雾 大雾 浓雾"],["night","长夜","黑夜 · 视野少一格","通常只能看两格地形。长局中，声音还会多传一格。快速局按自己的听声规则计算。","长局中三格外有人走动。你可能看不见他，却能听见平常只传两格的脚步声。","射程没变。不要把听见的方向直接当成对方的位置。","sound pause day","天气与感知",""],["rain","暴雨","长局 · 清旧痕、听距减二","下雨会冲掉旧痕迹，雨中不会留下新的地面记录。声音还能传多远，取决于原本的声音大小。","平常两格外的脚步可能听不到了，但六格可闻的射击声还可以传四格。","雨不会把眼前的人直接藏起来。没有脚印也不能证明这里没人经过。","tracks sound pause","天气与感知","下雨"],["storm","灵能风暴","长局 · 主动机缘声音传十格","主动发动机缘时，原本最多传七格的这类声音会传到十格。其他声音照常计算。","你在远方听见一次异响，可能是有人发动了特殊能力。信息太远时不会直接告诉你是谁。","不会让普通射击变成十格，也不代表每一种被动加成都发出声音。","sound gift6","天气与感知","闪电 雷暴"],["vision","战争迷雾","常驻 · 亮区、暗区、空白","亮区是现在能看见的地形。暗区只保留上次看到的样子。空白是没探索过的地方。长局里，金色问号代表眼前有人，灰色 P2? 是以前见到他的位置。","你看得清第三格的草地，只看到上面有个人影。走近一格或朝那边侦察，才可能认出是谁。","通常相邻才能看清对方资源。灰影最多保留两轮，也可能更早消失。没有天气，战争迷雾仍然存在。","mist day scan","天气与感知","视野 雾气 残影"],["sound","声音与回声","长局 · 方向不能当坐标","长局基础听距按声源算。包扎 1 格，脚步或装弹 2 格，建筑 4 格，疾行 5 格，射击 6 格，主动隐匿或破碎之誓 7 格。1–3 格标近、4–5 格标中、更远标远。","听见右边有脚步，也许有人移动，也许是投石。如果出现「镜海回声」，还可能是同一声音从另一边传来。","看得清的敌人通常不会再报声音。超过 4 格通常只报异响，屏息或回响神殿能听清类型。长夜加 1 格，暴雨减 2 格。快速局只报告部分动静，不区分近中远。","toss mirror echo","天气与感知",""],["tracks","脚印和痕迹","长局 · 看发生时间","普通移动在离开的格子留 1 轮脚印。疾行足迹、受伤痕迹和主动机缘残响留 2 轮，射击痕迹与建筑余光留 3 轮。疾行箭头表示离开方向。","看到一轮前的脚印，只能说明当时有人从那里离开。潜行、下雨或清理痕迹，都可能让你找不到后续脚印。","只显示视线内的敌方痕迹，通常最多查 3 格，屏息后最多 5 格。潜行不留脚印。移动后仍存活且生命不超过 3 点时，非潜行移动还会在起点留下受伤痕迹。暴雨清除痕迹，教廷不留痕。","sneak stone rain","天气与感知",""],["zone","安全区","对抗 · 分阶段扣血 · 终圈 19 格","红色斜纹表示本轮圈外，薄荷色实线是本轮边界，金色虚线是下轮边界，蓝十字是两轮后的圈心。点地图右上角提示或回合旁的预报，并排比较两轮安全区。白点是你当前位置。以移动结束时的位置为准，全场共用扣血轮次。只在指定轮次停在圈外才受伤。进圈再出去不会重置时间。右上角提示会随计划落点更新。疾行中途停下时以实际位置为准。","长局第 20 轮缩圈，你在圈外停到第 21 轮不会掉血。第 22 轮结束前回到安全区就能避开这次伤害。第 60 轮起，圈内每轮掉 1 血，圈外合计掉 3 血。","长局第 20、28、36、44 轮安全半径依次收至最多 5、4、3、2 格。第 22、25、29、31、33、35 轮圈外扣 1 血。第 36–51 轮每轮扣 1 血，第 52 轮起每轮扣 2 血。第 60 轮起全员另扣 1 血。快速局第 12 轮安全半径缩至 3 格，第 16 轮缩至 2 格。第 14、17、19 轮圈外扣 1 血，第 20–23 轮每轮扣 1 血，第 24 轮起每轮扣 2 血。第 27 轮起全员另扣 1 血。对抗终圈半径为 2 格，共 19 格。自由混战进入终局后圈心锁定。分队对抗按房间设置移动：默认长局第 52 轮、快速局第 20 轮开始巡游，此后每两轮移动一格。合作讨伐不缩圈。","dash march finale rift","天气与感知","毒圈 缩圈 跑毒 扣血"],["field1","烬潮原野","两翼建筑 · 四种大片地形","苍松林、熔毁边境、镜海遗迹和荒芜废墟会成片出现。位置每局都会变。","如果从松林走到熔毁边境，可以多补弹，但也离开了林子的掩护。","建筑种类会变。上局是泉水的地方，这局未必还能回血。","wood fire mirror rock","战场类型",""],["field2","失语回廊","中路通道 · 四种大片地形","这里有苍松林、熔毁边境、寂静教廷和镜海遗迹。地图会留出一条贯通中路的路线。","进入教廷前看一眼本轮的动作。要是你想下一轮继续装弹，这一轮就先别用装弹走进去。","随机建筑和后续林地变化会影响通行，实际花费看地格提示。","void mirror wood fire","战场类型",""],["field3","沉星环城","开阔内环 · 四种大片地形","苍松林、荒芜废墟、镜海遗迹与寂静教廷围绕中心分布。内环适合换方向。","从废墟后走到内环时，原来挡住你们视线的废墟可能不在中间了，你们会突然互相看见。","地图名称不会告诉你这局地形的具体位置，暗区也不显示最新变化。","rock wood mirror void","战场类型",""],["coop","三人讨伐","合作 · 先点两塔再找领主","三名玩家一队，可以用 AI 补位。快速局 127 格、限 50 轮，长局 217 格、限 70 轮。先让队员分别在两座不同的封印塔上原地防御，再合力击败领主。","路过永昼圣堂时看轮数，若快到第 4 的倍数轮，可以考虑留盾接受治疗。","没有对抗天气、缩圈或巡游核心，另有讨伐事件。圣堂是地形，和对抗局的天气圣辉分开计算。","tower abyss raidBoss support raidEvent raidLevel","战场类型",""],["gift0","圣盾坚壁","机缘 · 三种觉醒方向","防御加 2 盾。一次最多射击 2 发。","只有 1 盾时防御，再加 2 盾，通常能挡 3 点射击伤害。","即使存满 5 发，也不能一次把它们全打出去。","guard shoot","机缘与觉醒","技能 升级",[["不动如山","原地防御再回 1 AP。"],["圣域庇护","防御时为相邻队友抵挡 1 点射击，独行时自身多挡 1。"],["破碎之誓","射击时可消耗 1 盾，伤害加 1。"]]],["gift1","双向渡灵","机缘 · 三种觉醒方向","包扎只需 1 盾，同时为最近的受伤队友恢复 1 血。","你和队友都受伤了。你用 1 盾包扎自己，最近的受伤队友也能恢复 1 血。","自己满血时不能为了给队友治疗而包扎。","heal","机缘与觉醒","技能 升级",[["余光","包扎多回 1 血。"],["回流","包扎后立即补 1 弹。"],["恩典","每逢第 4 回合结束，自己和相邻队友恢复 1 血。"]]],["gift2","巡光之眼","机缘 · 三种觉醒方向","常驻视野增加 1 格，射程不变。","空旷地形下，平常看三格，你能看四格。","看见对方后，普通选人射击仍只有两格。","vision day","机缘与觉醒","技能 升级",[["远望","原地装弹后下一回合视野再加 1。"],["寻径","森林每格仅耗 1 AP。"],["先知","选人射击按对手落点、预判按所选地格计算。距自己移动终点正好 2 格时，伤害加 1。"]]],["gift3","嗜血狂热","机缘 · 三种觉醒方向","勾选嗜血装弹，普通装弹后还有空位、当前生命高于 1 且冷却结束时，花 1 血，最多多装 2 发。之后两轮冷却。开启命中返还时，这批强化弹首次造成实际伤害回复 1 血。","剩 2 血、1 发时主动勾选强化装弹，通常会剩 1 血、4 发。","开启濒死狂欢且生命不超过 3 时，允许 1 血发动，不扣血也没有这批强化弹的返血机会，之后三轮冷却。","reload","机缘与觉醒","技能 升级",[["狂猎","嗜血触发时恢复 1 AP。"],["贪婪吞噬","射击穿过防护造成伤害时回复 1 血。"],["濒死狂欢","生命 ≤3 时嗜血不扣血，冷却改为 3 回合。"]]],["gift4","猎魂印记","机缘 · 三种觉醒方向","射击生命不高于一半的对手，伤害加 1。","对方最多 8 血，现在剩 4 血，已满足额外伤害条件。","对手的盾或闪避仍然有效。","shoot guard","机缘与觉醒","技能 升级",[["追风","射击时允许移动 2 格。"],["回收","射击命中每名对手返还 1 发，盾完全挡住也返还，闪避不返还。"],["绝境","自身生命不高于一半时，射击伤害再加 1。"]]],["gift5","熔火之心","机缘 · 三种觉醒方向","免疫过热伤害。每第 3 回合装弹额外加 1 弹。","第 3 轮在熔毁边境装弹，通常可以补 3 发。","依然会积热，只免掉过热造成的扣血。","fire","机缘与觉醒","技能 升级",[["烈焰","原地射击至少 2 发时伤害加 1。分配弹药时按各格发数分别检查。"],["余烬","地刺击中趴下者多造成 1 伤。"],["炽甲","使用石头后额外获得 1 盾。"]]],["gift6","缄默","主动隐匿 · 冷却 3 轮","选择非射击、非地刺动作，开启隐匿。效果覆盖本轮和下一轮。相邻仍能被看见。射击、地刺或被预判射击命中会解除隐匿。","第 5 轮发动，正常到第 6 轮结束。第 7、8 轮仍在冷却，第 9 轮可再用。若已学暗幕降临，敌人走完后距你 2 格，第 6 轮普通视野从 3 格降到 2 格。","暗幕只在主动开启时触发一次，按双方移动后的距离判断。不会阻止相邻识别，也不会缩短定向侦察的 5 格范围。圣堂及其邻格会让隐匿失效。","scan sun","机缘与觉醒","技能 升级 暗幕 隐匿 视野",[["无声行者","本轮开始时已隐匿，进入松林的地形费用降为 1 AP。潜行仍另付 1 AP。"],["虚假足迹","隐匿移动时留下原地残影，欺骗远处敌人一回合。"],["暗幕降临","开启隐匿的这一轮，双方移动结束后相距 2 格以内的敌人，下轮视野减 1 格，最低 1 格。多重暗幕不叠加。房主关闭范围强化时只影响 1 格内。"]]],["gift7","镜中人","机缘 · 三种觉醒方向","趴下成功避开射击时获得 1 弹，每回合一次。","对方开火时你选了趴下，成功躲开后能补一发。","只有真的躲开了射击才补弹，同轮躲过多次也只补一次。","duck mirror","机缘与觉醒","技能 升级",[["折射","趴下避弹时同时获得 1 盾。"],["倒影","石头反弹地刺的伤害加 1。"],["易位","使用石头后交换自身弹药与护盾。即使在镜海交换轮也只换一次。"]]],["gift8","归光还魂","机缘 · 三种觉醒方向","首次受到致命伤时复活至 2 血，清空弹盾。","第一次生命掉到零，棋子会重新聚合，带着 2 血回到场上。","弹和盾都清空，下一次受到致命伤不会再复活。","reload guard","机缘与觉醒","技能 升级",[["复苏","立刻恢复 2 血。"],["遗志","每次包扎后补 1 盾。"],["轮回","每第 4 回合结束恢复 1 AP。"]]],["spot","目击","蓝色 · 仅你认出对方","你看清敌人编号，但对方还没认出你。蓝色标签只显示在你的地图上，持续到状态改变，不播放警报。","你用定向侦察认出三格外的 P2。若他只看见一个人影，你看到蓝色「P2 · 目击」，他不会收到被发现提醒。","金色问号和灰色旧位置不算目击。缄默的虚假足迹也可能伪装成目击。","meet vision scan gift6","天气与感知","发现 单向 监视 蓝色"],["meet","遭遇","红色 · 双方互相认出","双方都能认出对方时，两边显示红色「遭遇」。同格或相邻优先显示红色「近身」。状态持续时标签常驻，不重复警报。","你与 P2 互相发现，同时只有你看见 P3。你会同时看到红色「P2 · 遭遇」和蓝色「P3 · 目击」。","失去视野会移除该敌人的标签。若对方看不见你而你还能认出他，遭遇变为目击。单方面被发现不会得到额外提示。","spot vision mist","天气与感知","互相发现 近身 红色 警示"]],checks=[["长局里圣辉亮起。你看清了三格外的人，自己留在原地，普通选人射击够得着吗？",["够得着","够不着"],1,"圣辉扩大视野和辨认范围。普通选人射击仍只够两格。","day"],["你和教官相邻，他脚下正好有雾。还能认出他吗？",["能","不能"],0,"相邻时你们之间没有第三格。雾带挡住的是穿过它的视线。","mist"],["你有 2 点行动点，想从草地潜行进松林。没有额外能力，够吗？",["够","还差 1 点"],1,"入林花 2 点，潜行多花 1 点。回合结束才回点。","sneak"],["这轮你走到实心星上并防御，结算时只有你在这里。能拿核心吗？",["能","不能"],1,"移动核心要求原地防御。提前一轮走到空心星，下一轮再防御。","core"],["你有 3 盾，这一轮选了装弹。草地上受到 2 点普通射击伤害，掉几血？",["0 血","2 血"],1,"存着盾不等于正在防御。没有额外能力时，要选防御才会消耗盾挡弹。","guard"],["教官在你右边听见脚步。他能确定你刚才走了一步吗？",["不能","可以"],0,"投石也能制造脚步声。记录只能告诉他声源的大致方向。","toss"],["第 5 轮在镜海遗迹，想保住现有的 4 发弹和 1 点盾，没有额外能力。选哪个？",["石头","趴下"],0,"石头能避免这次地形交换。趴下能躲弹，但不会阻止交换。","mirror"],["暴雨中没有看到脚印，说明附近没人经过吗？",["一定没人经过","不能确定"],1,"暴雨会清掉地上的痕迹。即使没有下雨，潜行也能不留脚印。","rain"],["区域预判开着，2 发全打同一个中心。对手停在中心，默认奖励算几次？",["一次，共 3 伤","两次，共 4 伤"],0,"只给这次中心命中加 1 点，减伤另算。","predict"],["区域预判开启，对手穿过中心停在邻格。算哪一种？",["中心命中","邻格命中"],1,"看最终停留格。停在邻格按普通伤害计算。","predict"],["对手从外圈直接走出范围，没有走入其他覆盖格。能拦到吗？",["能","不能"],1,"起点不算经过。","predict"],["已经在普通松林里藏好，想走到相邻林格保持隐蔽，必须潜行吗？",["必须","装弹走一步也行"],1,"保持隐蔽不要求潜行。避免移动声和脚印才需要潜行。","wood"],["有 3 发弹，从中心走到草甸装弹。没有机缘，最后有几发？",["4 发","5 发"],0,"装弹时人已在草甸，只补 1 发。","center"],["默认暗幕降临发动时敌人距你 1 格，双方走完相距 3 格。下轮他受影响吗？",["会","不会"],1,"按移动后的距离判断，3 格超过默认的 2 格。","gift6"],["快速局第 12 轮刚缩圈，你还在圈外。这一轮会被毒圈扣血吗？",["会","不会"],1,"首个扣血轮是第 14 轮。","zone"],["第 5 轮预判落空，最早哪一轮能再预判射击？",["第 7 轮","第 8 轮"],1,"第 6 和 7 轮完整冷却。","predict"],["两条雾带之间的通道里，可以隔着雾带看清远处的敌人吗？",["可以","不可以"],1,"通道本身没有雾，但穿过任一雾带的视线仍被阻挡。","mist"]];
+ const archive=[["reload","装弹","原地或走 1 格 · 最多存 5 发","选装弹，再决定留在原地还是走到相邻格。走完后在草甸补 1 发，在焦土中心或熔毁边境补 2 发。","原有 3 发，从草甸走进焦土中心装弹后有 5 发。从中心走回草甸装弹后有 4 发。","熔毁边境还会积热 2 点。弹仓容量限制实际补弹量。嗜血狂热和熔火之心可以提供额外弹药。","center fire guard","基础动作",""],["guard","防御","可走一格 · 先加 1 盾","选防御后可留在原地或走一步。先补 1 盾，最多存 5 盾。林地与庇护减伤后，每消耗 1 盾挡 1 点射击伤害，超过护盾的部分才扣血。","你有 1 盾，在草甸防御后有 2 盾。受到 3 点射击伤害，耗尽 2 盾并掉 1 血。同样的攻击打在装弹的你身上，原有的盾保留，但掉 3 血。","护盾只在防御时抵挡射击。不会抵消过热、反弹或安全区外的伤害。","well core heal","基础动作","护盾 格挡"],["shoot","射击","原地或走 1 格 · 选人最远 2 格","选「射击」，确定自己的移动，选当前认得出的对手和弹量。双方走完后，目标仍在 2 格内且你还能看见他，才能命中。每发基础 1 伤，默认最多 5 发。","P2 离你 2 格。你留在原地，他走远到 3 格，选人射击会落空。若你也朝他走了 1 格，视线通畅时仍有机会打中。","射击落空也扣弹。趴下、滑铲和地刺可闪避，林地和防御可减伤。想猜位置，点「预判」。右下角「锁定」用于提交所有动作。单点预判与分配弹药共用 2 轮冷却。第 5 轮开火，无论命中或落空，第 6、7 轮都不能再次预判射击，第 8 轮恢复。普通选人射击、预判地刺和警戒不受影响。","predict duck wood","基础动作",""],["duck","趴下","原地 · 回 3 行动点","这一轮可以躲开射击，包括猜中位置的预判。不会消耗盾。","对方连续两轮射击，你这次可以趴下躲弹，顺便把行动点从 2 回到 5。","对方已经贴到身边时，要防着他改用地刺。趴下也躲不开圈外扣血。","spike stone zone","基础动作",""],["spike","地刺","原地 · 同格或相邻","选一个人，或点预判选一格。你能躲开射击。对手若趴下或滑铲，通常掉 2 血。对手若用石头，你反而掉 1 血。","双方相邻，你出地刺，他装弹。你没打掉他的血，他照常补弹。","普通地刺不会因为对方路过就生效。房主开启「地刺绊阻」后，预判地刺才有机会截停疾行。","duck stone trap","基础动作",""],["stone","石头","原地 · 回 3 行动点","原地用石头，若对手对你用地刺且命中判定成立，使用地刺的人通常掉 1 血。石头还能散热 2 点，避开镜海的定期交换。","在废墟里出石头，除了回行动点，还能多存 1 盾。长局在松林或废墟用它，还能清掉附近自己的旧痕迹。","石头挡不住射击。想把声音引向别处，要在侦察里选「投石」。","toss rock mirror","基础动作","反伤"],["heal","包扎","可走 1 格 · 1 AP 和 2 盾","生命低于上限且冷却结束时可选。消耗 1 AP 和 2 盾，也可另付地形费用走一步。先回 1 血再承受伤害。第 2 轮包扎后，第 3、4 轮两种治疗都不能使用，第 5 轮可再用。","你有 5 血、2 盾，包扎后又受到 2 点普通伤害。没有其他效果时，最后剩 4 血、0 盾。","包扎这一轮，即使有剩余护盾也不会自动挡弹。双向渡灵只需 1 盾。","guard well gift1","基础动作","回血 治疗"],["dash","疾行","最多四格 · 按实际路线扣点","选疾行，再点目的地。能走进未探索区域。遇到新发现的敌人、断崖或行动点不够，可能提前停下。","你剩 2 点，先走一格草地，再想进一格未知的松林。第一步后只剩 1 点，进林要 2 点，只能停在林外。","若甩开了起步时两格内看得见的所有追兵，下一轮远处的人更难认出你。触发后接下来 3 轮不能再次触发。","march tracks peak","基础动作",""],["scan","侦察","立即花 2 行动点 · 还能下令","快速局点一次，四周视野加一格。长局要选方向，本轮朝那一侧最远看五格，能看清潜行或藏在树林里的人。","第 1 轮用过，长局第 3 轮能再用，快速局要等到第 4 轮。撤回主要动作不会退这 2 点。","侦察不能看穿中间的断崖、废墟和雾带，也不能直接破解缄默的隐匿。","mist vision gift6","侦察与预判",""],["pause","屏息","长局 · 原地听远两格","从侦察面板里选屏息。这会用掉本轮动作。别人行动时，你能听见更远的动静，也更容易听出声音种类。","普通脚步最远传两格。你屏息时，四格外也可能听到。下轮打开侦察看记录。","听到的是声源方向。有人把石子丢到你右边，你也会听到右边有脚步。","toss sound rain","侦察与预判","听声"],["sneak","潜行","长局 · 走一格多花 1 点","长局点「侦察」→「潜行」，必须走到相邻已探索地格。这是本轮的主要动作。地形费用之外再付 1 AP，不发出移动声、不留脚印，停在林中可立即隐蔽。","平时从草甸进林花 2 AP，潜行要 3 AP。已在林里且已隐蔽，普通装弹走到相邻林格只花 1 AP，也能保持隐蔽，但可能留下线索。","相邻时仍会被看见。定向侦察也可能认出你。不能选潜行后留在原地。","wood scan tracks","侦察与预判",""],["toss","投石","长局 · 原地制造脚步声","点侦察、投石，再选三格内已经探索过的另一个格子。你留在原地，声音从选中的地方传出。","你在朋友左边，把石子扔到他右边。如果他听得见，提示就是右边传来脚步。","没有人真的走过，所以不会凭空多出脚印。暴雨时普通脚步的听距大幅缩短。","pause stone rain","侦察与预判","投石问路"],["predict","预判射击","中心最远 3 格 · 冷却 2 轮","点「射击」，先决定自己走到哪里，再点「预判」。从自己的移动终点数，选 3 格内已探索的一个地格作中心，再选弹量。「单点」表示只选一个中心。默认覆盖中心及所有与它共边的格子，最多 7 格，只打 1 人。","假设你选正右方第 2 格，用 2 发。对手停在第 2 格，叫中心命中，基础 2 伤再加 1。停在第 3 格是邻格命中，算 2 伤。经过第 3 格跑到第 4 格是路径拦截，伤害减半向上取整，算 1 伤。只从第 3 格走到第 4 格，没进入其他覆盖格，就打空。","先选停在中心的人，再看停在邻格的人，最后看途中进入范围的人。同一档随机选 1 人。原地不动也算停留。选中后若被闪避或完全挡住，不再换人。中心奖励每次只加 1 点。射程只限制选中心，外圈可延伸到第 4 格。单点预判与分配弹药共用 2 轮冷却。第 5 轮开火，无论命中或落空，第 6、7 轮都不能再次预判射击，第 8 轮恢复。普通选人射击、预判地刺和警戒不受影响。","shoot spread watch","侦察与预判"," 范围 区域 预判 单点 路径 拦截"],["spread","分配弹药","房主选开 · 最多三格","房主开启分配弹药后，点「射击」→「预判」→「单点」→「分配」。每点一格放 1 发，可重复点，最多选 3 个不同的格子。","把 2 发放在甲格、1 发放在乙格。同一人依次穿过两格且都被选中时，只取较高的 2 点，再按路径拦截减半为 1 伤。若两格各打到一个人，则各算各的。","分配只检查点过的格子，不覆盖邻格。选了多个不同地格就没有中心奖励。全部放在同一格时，猜中落点仍可加 1。单点预判与分配弹药共用 2 轮冷却。第 5 轮开火，无论命中或落空，第 6、7 轮都不能再次预判射击，第 8 轮恢复。普通选人射击、预判地刺和警戒不受影响。","predict watch","侦察与预判",""],["watch","警戒","房主选开 · 原地花 2 点","房主开启后，点「射击」→「预判」→「单点」→「警戒」。原地付 2 AP，需要至少 1 发。本轮不恢复基础 AP。敌人本轮或下轮走入指定格时才扣 1 发，按普通伤害射击。","对方一直站着没动，没有走进你选的格子，这一发就不会自动打出去。","只从该格出发或一直不动不会触发。警戒最多触发一次。下轮移动、射击或使用地刺会取消旧警戒。警戒独立检查经过，不受路径拦截开关影响。","predict dash","侦察与预判",""],["trap","地刺绊阻","房主选开 · 只拦疾行","房主开启后，选地刺，再预判自己脚下或相邻一格。敌人疾行进入这一格时会被截停，直接掉 1 血。","两人同时疾行经过同一个陷阱，只会随机拦下其中 1 人。","一次地刺最多绊住 1 人。普通移动、潜行、仅从这格出发都不触发。没有触发时仍按普通预判地刺处理。","spike dash","侦察与预判",""],["march","自动行军","长局 · 自动提交疾行","在全图点一个目的地，再点自动行军。每轮会给你 2.2 秒取消，随后自动提交一次疾行。","发现人影、痕迹、声响或天气预警时会停下来，让你重新决定。","路线不保证一定走到。它只替你提交，联机仍要等其他人。","dash zone","侦察与预判",""],["plain","草甸","走一步花 1 点","平坦的草地不提供额外减伤，也不挡视线。","有 4 点行动点，前面都是草地，疾行理论上能走四格。","草地上的一棵小树可能只是装饰，长按地格看名称最准。","wood dash","地图与地形",""],["wood","苍松林","从林外进入 2 AP · 林内一步 1 AP","在松林里原地装弹、防御、治疗、趴下或用石头都能藏好，圣堂旁除外。已经隐蔽时，选普通装弹、防御或包扎，走到相邻林格就能保持隐蔽，无须点「潜行」。从草甸这样走进林子，本轮还没藏好。长局选「潜行」入林可立即隐蔽。","你在林外有 4 AP。装弹进林花 2 AP，回 1 AP，下轮有 3 AP。再原地防御一轮就能藏好。若第一轮直接潜行入林，花 3 AP，回 1 AP，下轮有 2 AP，已经藏好。","射击、地刺、滑铲、疾行和离开松林会失去林地隐蔽。相邻或靠近圣堂仍可能被发现。长局的定向侦察通常能识破林地隐蔽，但自由混战终局例外。减伤独立计算，停在林中且没用射击或地刺时，本轮射击总伤害减 1，随后才用防御盾。开启林地燃烧时，射击所在林格接下来两轮变草甸。","sneak sun scan","地图与地形","树林 森林 隐蔽 潜行 装弹 防御"],["rock","荒芜废墟","进入 2 点 · 区内 1 点","废墟挡住穿过它的视线，站在废墟里也更难被远处的人认出。","你和对方中间正好隔一格废墟，即使只相距两格，也可能互相看不见。","在这里选石头多得 1 盾。废墟可以走进去，断崖不行。","stone peak mist","地图与地形","石堆"],["peak","断崖","不能进入 · 阻挡视线","断崖挡住穿过它的视线，也阻止移动。主要会在合作讨伐中遇到。","疾行进入未知区域时遇上断崖，会停在它前面。","多存行动点也过不去，打开全图找绕行路线。","rock dash","地图与地形",""],["center","焦土中心","进入 1 AP · 在此装弹补 2 发","这一轮必须选择「装弹」。你走完这一步时站在焦土中心，基础补 1 发，再多补 1 发。原地装弹和从旁边走进来装弹都有效。","你有 3 发弹。选装弹从草甸进中心，变成 5 发。反过来，从中心走到草甸装弹，只变成 4 发。","疾行经过中心、停在中心防御都不会补弹。弹药最多 5 发，已有 4 发时只能再装 1 发。地图中心也可能在安全区外。","reload fire zone","地图与地形"," 补弹 装弹"],["fire","熔毁边境","装弹多 1 发 · 热量加 2","选装弹且走完后在这里，额外补 1 发并积热 2 点。热量达到 4 时扣 1 血并清零。用石头或停在其他地形，热量减少 2 点，最低为 0。","从 0 热、0 弹开始，连续两轮原地装弹，得到 4 发，第二轮过热掉 1 血。","弹药上限 5 发。即使无法装下全部弹药也会积热。熔火之心免疫过热扣血，热量照常清零。","stone gift5 reload","地图与地形",""],["mirror","镜海遗迹","第 5、10、15…轮交换弹盾","每逢轮数是 5 的倍数，停在这里会把弹和盾的数量对调。用石头可以避开地形引发的交换。","第 5 轮交换前你有 4 弹、1 盾，交换后变成 1 弹、4 盾。","潮汐还可能让同一声响从反方向再出现一次。镜中人的「易位」会让石头自身触发交换。","stone sound gift7","地图与地形",""],["void","寂静教廷","回合开始时在内 · 不能重复动作","本轮开始时站在教廷，就不能重复上轮的主要动作，即使打算走出去。教廷内听不到本轮新声音，声源在教廷里也不会传出。","上轮边装弹边走进教廷，这轮即使打算离开，也要先选装弹以外的动作。","长局教廷格不留痕迹。合作讨伐开启机缘时，首次进入还能获得一次重选升级的机会。","tracks sound altar","地图与地形","教堂"],["sun","永昼圣堂","合作地形 · 每四轮检查一次","圣堂和紧挨它的格子会削弱隐蔽。第 4、8、12…轮，站在圣堂内、受伤且还有至少 2 盾，会自动用 2 盾回 1 血。","第 8 轮你在圣堂旁的树林里，可能被远处的人认出来，但站在旁边不会得到治疗。","只有站在圣堂格上才会触发治疗。圣辉是影响整张地图的天气，神圣核心则是要去领取的奖励。","day holy wood","地图与地形","圣光 洗礼"],["well","生命之泉","防御 · 回 2 血","走到泉上并选防御，或原地防御。受伤才会使用。建筑通常用完要等三轮，第 1 轮用了，第 5 轮能再用。","只差 1 血也能用，但最多补到满。满血不会消耗泉水。","建筑防御可以边走边做，和领取移动核心不同。","guard heal core","建筑与目标","回血 奶"],["inn","古代驿站","防御 · 额外回 3 点","在可用的驿站上防御，除了通常的行动点恢复，再回 3 AP，最多存 6 AP。","剩 1 点时走进相邻驿站花 1 点，走动回 1 点，驿站又给 3 点，通常下轮有 4 点。","已经接近上限时，多出的点数不能留到以后。","dash guard","建筑与目标","AP"],["star","观星塔","防御 · 接下来两轮看远一格","在塔上防御，之后两轮视野增加一格。长局还会增加辨认距离。","你能在远处先认出 P2，普通选人射击仍然只有两格。","洞察核心与塔用的是同一种视野加成，不会简单相加。","eye day scan","建筑与目标",""],["echo","回响神殿","防御 · 听得更远","在可用的神殿上防御，本轮长局听距加 3 格，快速局听距改为 7 格。还可回听上轮最多 5 条记录。","平常装弹的声音能传两格，长局这一轮可以听到五格。","标有「上轮」的声音是旧记录。重复出现不代表又有人来了。","sound pause","建筑与目标",""],["altar","圣魔祭坛","防御 · 每人限一次","开启机缘后，在祭坛上防御可以获得一次修改最近升级的机会，点自己的机缘名使用。","你选过一个升级，后来发现不适合这局，就可以来这里换一个。","建筑恢复可用也不会重置你的个人次数。已有重选机会时不能再存一份。","fate","建筑与目标",""],["tower","封印塔","合作 · 在塔上原地防御","站上塔后再原地防御一轮，永久点亮。点亮两座不同的塔后，领主失去无敌。","两名队员分别到达两座塔，比两人挤在同一座塔上更快解除封印。","移动到塔上同时防御不算。前两座塔各给存活队员补 2 血和 1 弹，开启机缘时还会带来全队升级。","abyss coop","建筑与目标",""],["abyss","深渊王座","合作 · 领主据点","这里标出领主的据点。先点亮两座不同的封印塔，再击败领主。","只亮一塔时，即使猜中了领主的位置也不能伤到它。","占住王座本身不算胜利。注意剩余回合。","tower coop","建筑与目标",""],["core","移动核心","对抗 · 独占并原地防御","实心星是本轮核心位置，空心星是下一站。必须从本轮开始就站在实心星上，原地防御。受到伤害后还活着，且该格只有你一名幸存者，才能领取。","这轮走到空心星。下一轮确认它变为实心星，再原地防御。若同格还有一名幸存者，双方都领不到。","快速局第 10 至 14 轮出现，长局第 13 至 17、34 至 38 轮出现。每次巡游全场只发一份。","holy mana eye fate","建筑与目标","星星"],["holy","神圣核心","领取时回 2 血、加 1 盾","按移动核心的规则，独自在实星上原地防御。","只差 1 血时最多补 1 血，盾仍会增加到上限为止。","奖励发给结算后还活着的人，不能靠它救回本轮已退场的角色。","core sun day","建筑与目标","圣光"],["mana","魔能核心","领取时加 2 行动点、1 弹","防御本身的恢复算完后，再加这份奖励。","领取前已有 5 行动点，最多加到 6。","不能拿还没领到的行动点支付这轮的移动。","core inn","建筑与目标",""],["eye","洞察核心","接下来三轮看远一格","获得暂时的视野加成，长局中也有利于认出人影。","前面一片开阔时，看见更远的地格能帮你决定下一轮往哪走。","看不穿中间的雾带、断崖和废墟。","core star mist","建筑与目标",""],["fate","命运核心","重选最近一次升级","领取后点自己的机缘名，选择新的升级方向。","如果你已经选过升级，可以在这里改选。","只能改最近一次升级，不能重选开局机缘。改选前已经发生的数值变化不会倒退。","core altar","建筑与目标",""],["day","圣辉","圣光 · 全场视野加一格","正常能看三格地形，圣辉期间能看四格。长局里，通常能认出两格内的人，这时能认出三格内的人。双方都受影响。","晴亮时你认出了第三格的 P2，他也可能认出你。普通选人射击仍只够两格。","不会回血、不会加射程，也不会消除所有隐蔽。想找用盾换血的圣光地形，请看永昼圣堂。","sun holy vision","天气与感知","圣光 阳光 白天"],["mist","雾潮","雾气 · 白雾挡住穿过它的视线","雾潮出现时有两条平行雾带，中间留一格宽的通道。两条雾带每轮平移一格，青色虚线预告下轮位置。长局下一次雾潮会换方向。隔着雾带看不见对方，相邻仍可辨认。","你和教官隔两格，中间那格有雾，你看不见他。他走到你身旁，你又能认出他。","站进雾里不等于隐身。雾不会禁止走路，侦察也不能直接透过中间的雾带。已经探索过的格子仍可以按距离预判。","vision scan predict","天气与感知","雾气 迷雾 大雾 浓雾"],["night","长夜","黑夜 · 视野少一格","通常只能看两格地形。长局中，声音还会多传一格。快速局按自己的听声规则计算。","长局中三格外有人走动。你可能看不见他，却能听见平常只传两格的脚步声。","射程没变。不要把听见的方向直接当成对方的位置。","sound pause day","天气与感知",""],["rain","暴雨","长局 · 清旧痕、听距减二","下雨会冲掉旧痕迹，雨中不会留下新的地面记录。声音还能传多远，取决于原本的声音大小。","平常两格外的脚步可能听不到了，但六格可闻的射击声还可以传四格。","雨不会把眼前的人直接藏起来。没有脚印也不能证明这里没人经过。","tracks sound pause","天气与感知","下雨"],["storm","灵能风暴","长局 · 主动机缘声音传十格","主动发动机缘时，原本最多传七格的这类声音会传到十格。其他声音照常计算。","你在远方听见一次异响，可能是有人发动了特殊能力。信息太远时不会直接告诉你是谁。","不会让普通射击变成十格，也不代表每一种被动加成都发出声音。","sound gift6","天气与感知","闪电 雷暴"],["vision","战争迷雾","常驻 · 亮区、暗区、空白","亮区是现在能看见的地形。暗区只保留上次看到的样子。空白是没探索过的地方。长局里，金色问号代表眼前有人，灰色 P2? 是以前见到他的位置。","你看得清第三格的草地，只看到上面有个人影。走近一格或朝那边侦察，才可能认出是谁。","通常相邻才能看清对方资源。灰影最多保留两轮，也可能更早消失。没有天气，战争迷雾仍然存在。","mist day scan","天气与感知","视野 雾气 残影"],["sound","声音与回声","长局 · 方向不能当坐标","长局基础听距按声源算。包扎和急救 1 格，脚步或装弹 2 格，建筑 4 格，疾行 5 格，射击 6 格，主动隐匿或破碎之誓 7 格。1–3 格标近、4–5 格标中、更远标远。","听见右边有脚步，也许有人移动，也许是投石。如果出现「镜海回声」，还可能是同一声音从另一边传来。","看得清的敌人通常不会再报声音。超过 4 格通常只报异响，屏息或回响神殿能听清类型。长夜加 1 格，暴雨减 2 格。快速局只报告部分动静，不区分近中远。","toss mirror echo","天气与感知",""],["tracks","脚印和痕迹","长局 · 看发生时间","普通移动在离开的格子留 1 轮脚印。疾行足迹、受伤痕迹和主动机缘残响留 2 轮，射击痕迹与建筑余光留 3 轮。疾行箭头表示离开方向。","看到一轮前的脚印，只能说明当时有人从那里离开。潜行、下雨或清理痕迹，都可能让你找不到后续脚印。","只显示视线内的敌方痕迹，通常最多查 3 格，屏息后最多 5 格。潜行不留脚印。移动后仍存活且生命不超过 3 点时，非潜行移动还会在起点留下受伤痕迹。暴雨清除痕迹，教廷不留痕。","sneak stone rain","天气与感知",""],["zone","安全区","对抗 · 分阶段扣血 · 终圈 19 格","红色斜纹表示本轮圈外，薄荷色实线是本轮边界，金色虚线是下轮边界，蓝十字是两轮后的圈心。点地图右上角提示或回合旁的预报，并排比较两轮安全区。白点是你当前位置。以移动结束时的位置为准，全场共用扣血轮次。只在指定轮次停在圈外才受伤。进圈再出去不会重置时间。右上角提示会随计划落点更新。疾行中途停下时以实际位置为准。","长局第 20 轮缩圈，你在圈外停到第 21 轮不会掉血。第 22 轮结束前回到安全区就能避开这次伤害。第 60 轮起，圈内每轮掉 1 血，圈外合计掉 3 血。","长局第 20、28、36、44 轮安全半径依次收至最多 5、4、3、2 格。第 22、25、29、31、33、35 轮圈外扣 1 血。第 36–51 轮每轮扣 1 血，第 52 轮起每轮扣 2 血。第 60 轮起全员另扣 1 血。快速局第 12 轮安全半径缩至 3 格，第 16 轮缩至 2 格。第 14、17、19 轮圈外扣 1 血，第 20–23 轮每轮扣 1 血，第 24 轮起每轮扣 2 血。第 27 轮起全员另扣 1 血。对抗终圈半径为 2 格，共 19 格。自由混战进入终局后圈心锁定。分队对抗按房间设置移动：默认长局第 52 轮、快速局第 20 轮开始巡游，此后每两轮移动一格。合作讨伐不缩圈。","dash march finale rift","天气与感知","毒圈 缩圈 跑毒 扣血"],["field1","烬潮原野","两翼建筑 · 四种大片地形","苍松林、熔毁边境、镜海遗迹和荒芜废墟会成片出现。位置每局都会变。","如果从松林走到熔毁边境，可以多补弹，但也离开了林子的掩护。","建筑种类会变。上局是泉水的地方，这局未必还能回血。","wood fire mirror rock","战场类型",""],["field2","失语回廊","中路通道 · 四种大片地形","这里有苍松林、熔毁边境、寂静教廷和镜海遗迹。地图会留出一条贯通中路的路线。","进入教廷前看一眼本轮的动作。要是你想下一轮继续装弹，这一轮就先别用装弹走进去。","随机建筑和后续林地变化会影响通行，实际花费看地格提示。","void mirror wood fire","战场类型",""],["field3","沉星环城","开阔内环 · 四种大片地形","苍松林、荒芜废墟、镜海遗迹与寂静教廷围绕中心分布。内环适合换方向。","从废墟后走到内环时，原来挡住你们视线的废墟可能不在中间了，你们会突然互相看见。","地图名称不会告诉你这局地形的具体位置，暗区也不显示最新变化。","rock wood mirror void","战场类型",""],["coop","三人讨伐","合作 · 先点两塔再找领主","三名玩家一队，可以用 AI 补位。快速局 127 格、限 50 轮，长局 217 格、限 70 轮。先让队员分别在两座不同的封印塔上原地防御，再合力击败领主。","路过永昼圣堂时看轮数，若快到第 4 的倍数轮，可以考虑留盾接受治疗。","没有对抗天气、缩圈或巡游核心，另有讨伐事件。圣堂是地形，和对抗局的天气圣辉分开计算。","tower abyss raidBoss support raidEvent raidLevel","战场类型",""],["gift0","圣盾坚壁","机缘 · 三种觉醒方向","防御加 2 盾。一次最多射击 2 发。","只有 1 盾时防御，再加 2 盾，通常能挡 3 点射击伤害。","即使存满 5 发，也不能一次把它们全打出去。","guard shoot","机缘与觉醒","技能 升级",[["不动如山","原地防御再回 1 AP。"],["圣域庇护","防御时为相邻队友抵挡 1 点射击，独行时自身多挡 1。"],["破碎之誓","射击时可消耗 1 盾，伤害加 1。"]]],["gift1","双向渡灵","机缘 · 三种觉醒方向","包扎或急救少用 1 盾，并为最近的受伤队友恢复 1 血。","你和队友都受伤了。你用 1 盾包扎自己，最近的受伤队友也能恢复 1 血。","自己满血时不能为了给队友治疗而包扎。","heal","机缘与觉醒","技能 升级",[["余光","包扎或急救多回 1 血。"],["回流","包扎或急救后立即补 1 弹。"],["恩典","每逢第 4 回合结束，自己和相邻队友恢复 1 血。"]]],["gift2","巡光之眼","机缘 · 三种觉醒方向","常驻视野增加 1 格，射程不变。","空旷地形下，平常看三格，你能看四格。","看见对方后，普通选人射击仍只有两格。","vision day","机缘与觉醒","技能 升级",[["远望","原地装弹后下一回合视野再加 1。"],["寻径","森林每格仅耗 1 AP。"],["先知","选人射击按对手落点、预判按所选地格计算。距自己移动终点正好 2 格时，伤害加 1。"]]],["gift3","嗜血狂热","机缘 · 三种觉醒方向","勾选嗜血装弹，普通装弹后还有空位、当前生命高于 1 且冷却结束时，花 1 血，最多多装 2 发。之后两轮冷却。开启命中返还时，这批强化弹首次造成实际伤害回复 1 血。","剩 2 血、1 发时主动勾选强化装弹，通常会剩 1 血、4 发。","开启濒死狂欢且生命不超过 3 时，允许 1 血发动，不扣血也没有这批强化弹的返血机会，之后三轮冷却。","reload","机缘与觉醒","技能 升级",[["狂猎","嗜血触发时恢复 1 AP。"],["贪婪吞噬","射击穿过防护造成伤害时回复 1 血。"],["濒死狂欢","生命 ≤3 时嗜血不扣血，冷却改为 3 回合。"]]],["gift4","猎魂印记","机缘 · 三种觉醒方向","射击生命不高于一半的对手，伤害加 1。","对方最多 8 血，现在剩 4 血，已满足额外伤害条件。","对手的盾或闪避仍然有效。","shoot guard","机缘与觉醒","技能 升级",[["追风","疾行射击的附加费用从 3 AP 降至 1 AP，地形费用照付。"],["回收","射击命中每名对手返还 1 发，盾完全挡住也返还，闪避不返还。"],["绝境","自身生命不高于一半时，射击伤害再加 1。"]]],["gift5","熔火之心","机缘 · 三种觉醒方向","免疫过热伤害。每第 3 回合装弹额外加 1 弹。","第 3 轮在熔毁边境装弹，通常可以补 3 发。","依然会积热，只免掉过热造成的扣血。","fire","机缘与觉醒","技能 升级",[["烈焰","原地射击至少 2 发时伤害加 1。分配弹药时按各格发数分别检查。"],["余烬","地刺击中趴下或滑铲的对手多造成 1 伤。"],["炽甲","使用石头后额外获得 1 盾。"]]],["gift6","缄默","主动隐匿 · 冷却 3 轮","选择非射击、非地刺动作，开启隐匿。效果覆盖本轮和下一轮。相邻仍能被看见。射击、地刺或被预判射击命中会解除隐匿。","第 5 轮发动，正常到第 6 轮结束。第 7、8 轮仍在冷却，第 9 轮可再用。若已学暗幕降临，敌人走完后距你 2 格，第 6 轮普通视野从 3 格降到 2 格。","暗幕只在主动开启时触发一次，按双方移动后的距离判断。不会阻止相邻识别，也不会缩短定向侦察的 5 格范围。圣堂及其邻格会让隐匿失效。","scan sun","机缘与觉醒","技能 升级 暗幕 隐匿 视野",[["无声行者","本轮开始时已隐匿，进入松林的地形费用降为 1 AP。潜行仍另付 1 AP。"],["虚假足迹","隐匿移动时留下原地残影，欺骗远处敌人一回合。"],["暗幕降临","开启隐匿的这一轮，双方移动结束后相距 2 格以内的敌人，下轮视野减 1 格，最低 1 格。多重暗幕不叠加。房主关闭范围强化时只影响 1 格内。"]]],["gift7","镜中人","机缘 · 三种觉醒方向","趴下成功避开射击时获得 1 弹，每回合一次。","对方开火时你选了趴下，成功躲开后能补一发。","只有真的躲开了射击才补弹，同轮躲过多次也只补一次。","duck mirror","机缘与觉醒","技能 升级",[["折射","趴下避弹时同时获得 1 盾。"],["倒影","石头反弹地刺的伤害加 1。"],["易位","使用石头后交换自身弹药与护盾。即使在镜海交换轮也只换一次。"]]],["gift8","归光还魂","机缘 · 三种觉醒方向","首次受到致命伤时复活至 2 血，清空弹盾。","第一次生命掉到零，棋子会重新聚合，带着 2 血回到场上。","弹和盾都清空，下一次受到致命伤不会再复活。","reload guard","机缘与觉醒","技能 升级",[["复苏","立刻恢复 2 血。"],["遗志","每次包扎后补 1 盾。"],["轮回","每第 4 回合结束恢复 1 AP。"]]],["spot","目击","蓝色 · 仅你认出对方","你看清敌人编号，但对方还没认出你。蓝色标签只显示在你的地图上，持续到状态改变，不播放警报。","你用定向侦察认出三格外的 P2。若他只看见一个人影，你看到蓝色「P2 · 目击」，他不会收到被发现提醒。","金色问号和灰色旧位置不算目击。缄默的虚假足迹也可能伪装成目击。","meet vision scan gift6","天气与感知","发现 单向 监视 蓝色"],["meet","遭遇","红色 · 双方互相认出","双方都能认出对方时，两边显示红色「遭遇」。同格或相邻优先显示红色「近身」。状态持续时标签常驻，不重复警报。","你与 P2 互相发现，同时只有你看见 P3。你会同时看到红色「P2 · 遭遇」和蓝色「P3 · 目击」。","失去视野会移除该敌人的标签。若对方看不见你而你还能认出他，遭遇变为目击。单方面被发现不会得到额外提示。","spot vision mist","天气与感知","互相发现 近身 红色 警示"]],checks=[["长局里圣辉亮起。你看清了三格外的人，自己留在原地，普通选人射击够得着吗？",["够得着","够不着"],1,"圣辉扩大视野和辨认范围。普通选人射击仍只够两格。","day"],["你和教官相邻，他脚下正好有雾。还能认出他吗？",["能","不能"],0,"相邻时你们之间没有第三格。雾带挡住的是穿过它的视线。","mist"],["你有 2 点行动点，想从草地潜行进松林。没有额外能力，够吗？",["够","还差 1 点"],1,"入林花 2 点，潜行多花 1 点。回合结束才回点。","sneak"],["这轮你走到实心星上并防御，结算时只有你在这里。能拿核心吗？",["能","不能"],1,"移动核心要求原地防御。提前一轮走到空心星，下一轮再防御。","core"],["你有 3 盾，这一轮选了装弹。草地上受到 2 点普通射击伤害，掉几血？",["0 血","2 血"],1,"存着盾不等于正在防御。没有额外能力时，要选防御才会消耗盾挡弹。","guard"],["教官在你右边听见脚步。他能确定你刚才走了一步吗？",["不能","可以"],0,"投石也能制造脚步声。记录只能告诉他声源的大致方向。","toss"],["第 5 轮在镜海遗迹，想保住现有的 4 发弹和 1 点盾，没有额外能力。选哪个？",["石头","趴下"],0,"石头能避免这次地形交换。趴下能躲弹，但不会阻止交换。","mirror"],["暴雨中没有看到脚印，说明附近没人经过吗？",["一定没人经过","不能确定"],1,"暴雨会清掉地上的痕迹。即使没有下雨，潜行也能不留脚印。","rain"],["区域预判开着，2 发全打同一个中心。对手停在中心，默认奖励算几次？",["一次，共 3 伤","两次，共 4 伤"],0,"只给这次中心命中加 1 点，减伤另算。","predict"],["区域预判开启，对手穿过中心停在邻格。算哪一种？",["中心命中","邻格命中"],1,"看最终停留格。停在邻格按普通伤害计算。","predict"],["对手从外圈直接走出范围，没有走入其他覆盖格。能拦到吗？",["能","不能"],1,"起点不算经过。","predict"],["已经在普通松林里藏好，想走到相邻林格保持隐蔽，必须潜行吗？",["必须","装弹走一步也行"],1,"保持隐蔽不要求潜行。避免移动声和脚印才需要潜行。","wood"],["有 3 发弹，从中心走到草甸装弹。没有机缘，最后有几发？",["4 发","5 发"],0,"装弹时人已在草甸，只补 1 发。","center"],["默认暗幕降临发动时敌人距你 1 格，双方走完相距 3 格。下轮他受影响吗？",["会","不会"],1,"按移动后的距离判断，3 格超过默认的 2 格。","gift6"],["快速局第 12 轮刚缩圈，你还在圈外。这一轮会被毒圈扣血吗？",["会","不会"],1,"首个扣血轮是第 14 轮。","zone"],["第 5 轮预判落空，最早哪一轮能再预判射击？",["第 7 轮","第 8 轮"],1,"第 6 和 7 轮完整冷却。","predict"],["两条雾带之间的通道里，可以隔着雾带看清远处的敌人吗？",["可以","不可以"],1,"通道本身没有雾，但穿过任一雾带的视线仍被阻挡。","mist"]];
  archive.push(
   ["ridge","断脊高地","终局地形 · 视野 +1 / 容易暴露","进入 1 AP。站在断脊上视野 +1；但不能隐蔽，敌人确认你的距离也更远。","你和对手相距 3 格，视线通畅、双方都未隐蔽。只要有一人站在断脊上，双方就能认出彼此，但普通射击仍只够 2 格。","断脊只出现在终局地貌，是视野换暴露的风险地形；小心被集火。","plain rock wood finale","终局地形",""],
   ["finale","终局地貌","安全区缩到半径 2 的决战场","快速局约第 16 回合、长局约第 44 回合进入半径 2 的终局圈。圈内 19 格会被改造成对称的断脊、废墟、松林与开阔地，圈心锁定。","终局地貌出现时，这 19 格地形会公开。你可以提前占高地或躲进掩体，但圈里没有绝对安全的位置。","终局地貌只作用于自由混战；分队与合作模式保持原有规则。","ridge rift rock","终局规则",""],
@@ -7224,6 +7274,16 @@ if(typeof document!=='undefined')(()=>{
   '自由混战、分队对抗和经典模式看个人评级。胜方为 A，败方为 C；全场最高伤害大于 0 时，伤害最高的胜方升到 S，败方升到 B，并列同享。平局统一为 B。分队按队伍胜负判断，即使自己已退场也能随队获胜。',
   '三人讨伐看团队评级。个人总伤害包含小怪，队伍对比条只统计领主伤害。点「评级说明」可查看本模式规则。经典模式显示对手间的伤害、完整格挡次数和剩余生命。评级不改变账号战绩。']);
  archive.push(['scoreboard','战后结算','本局等第 · 伤害与队伍贡献','结算页按伤害排序，自己的数据高亮。点「评级说明」查看依据。','在分队对抗中，即使本队落败，只要你的伤害并列或独占全场最高且大于 0，就能获得 B。','平局为 B，讨伐沿用团队评级。对比条表示相对于本场最高值的比例，不是伤害占比。','replay raidLevel log','回合速查','评分 等第 成绩 S A B C 战绩']);
+ archive.push(
+  ['slide','滑铲','走 1 格 · 另付 2 AP','选滑铲，点已探索的相邻格。本轮能闪避选人射击、预判射击和警戒，回 1 AP。','从草甸滑进松林需要 4 AP。原有 5 AP，结算后剩 2 AP。','落点被地刺命中通常掉 2 血。不能保持林地隐蔽，也不触发趴下专属奖励。','duck spike wood','基础动作','移动 闪避'],
+  ['aid','急救','原地 · 2 AP 和 3 盾','受伤且治疗冷却结束后使用。先回 2 血，再受伤害。原地回 2 AP，余盾不会挡弹。','第 5 轮急救，第 6 至 8 轮两种治疗都不能用，第 9 轮恢复。','双向渡灵只需 2 盾。急救只能治疗自己，机缘额外治疗队友。讨伐支援有单独的按钮。','heal guard gift1 support','基础动作','回血 治疗'],
+  ['rush','疾行组合','计划两步 · 额外 1 至 3 AP','主动点疾行和装弹、防御、射击之一，顺序不限。选已探索的两步落点，再锁定。两步地形费之外分别加收 1、2、3 AP。','从 6 AP 出发，疾行射击走两步草甸，先付 5 点，再回 1 点。若第一步发现新敌人停下，只付 4 点，回 1 点。','截停后仍在实际落点执行。射击限可见目标，最多 3 发，原有更低的上限仍有效。不可预判、分配或警戒。','dash shoot reload guard gift4','基础动作','疾行射击 疾行防御 疾行装弹 组合 追风']
+ );
+ for(const row of archive)if(['shoot','guard','reload','dash','gift4'].includes(row[0]))row[6]+=' rush';
+ checks.push(['走两步草甸并疾行防御，至少需要多少 AP？',['2 点','3 点','4 点'],2,'两步地形费 2 点，另付 2 点防御费用。','rush'],
+ ['第 3 轮使用急救，最早何时可以包扎？',['第 5 轮','第 6 轮','第 7 轮'],2,'接下来 3 轮两种治疗都不能使用。','aid']);
+ manual.push(['37　十键操作和疾行组合','十个动作都在地图旁。长按或用鼠标悬停查看说明。按钮上的金色加号表示可以搭配。开局默认的装弹不会自动组成疾行装弹。','主动点「疾行」，再点「装弹」「防御」或「射击」，也可以反过来点。两个动作同时亮起后，选已探索的两步落点。再点其中一个亮键，只留下另一个。','除地形费用外，装弹加 1 AP，防御加 2 AP，射击加 3 AP。走完回 1 AP。遇到新敌人或地刺绊阻可提前停下，按实走收费，动作附加费照付。疾行射击限选人，最多 3 发。双方移动后仍须看得见目标且相距不超过 2 格。追风把射击附加费减到 1 AP。','滑铲只能走 1 格。另付 2 AP，回 1 AP。能躲射击，落点怕地刺。原地趴下不用付费，回 3 AP。','包扎花 1 AP，可另付地形费用走一步，回 1 AP。急救花 2 AP，只能原地，回 2 AP。两种治疗共用冷却，包扎后等 2 轮，急救后等 3 轮。','预判射击若只拦到途经者，先合计伤害，再减半向上取整，之后才算减伤。停在邻格仍吃普通伤害，中心默认加 1。警戒按原规则。'],
+ ['38　实操 9　从滑铲到疾行组合',...workshops.motion.steps.flatMap(([,,name,tip,why,limit],i)=>['第 '+(i+1)+' 步　'+name,why,limit,tip])]);
  const shelves=[...new Set(archive.map(x=>x[7]))],lookup=Object.fromEntries(archive.map(x=>[x[0],x]));
  let shelf=0,needle='',scrollBook=0;
  function art63(id){
@@ -7254,7 +7314,7 @@ if(typeof document!=='undefined')(()=>{
   const input=$('find63');input.value=needle;
   input.oninput=()=>{needle=input.value;render63()};render63();pop.scrollTop=scrollBook
  }
- const referenceNotes={"reload":"基础行动点（AP）恢复量为原地 2 点，移动后 1 点。最多存 6 点。移动费用要先付。","guard":"基础行动点（AP）恢复量为原地 2 点，移动后 1 点。最多存 6 点。移动费用要先付。","shoot":"基础行动点（AP）恢复量为原地 2 点，移动后 1 点。最多存 6 点。移动费用要先付。警戒另算。","duck":"基础行动点（AP）恢复量为原地 3 点。最多存 6 点。移动费用要先付。","spike":"基础行动点（AP）恢复量为原地 2 点。最多存 6 点。移动费用要先付。","stone":"基础行动点（AP）恢复量为原地 3 点。最多存 6 点。移动费用要先付。","heal":"基础行动点（AP）恢复量为原地 2 点。最多存 6 点。移动费用要先付。","dash":"基础行动点（AP）恢复量为原地 2 点，移动后 1 点。最多存 6 点。移动费用要先付。","pause":"仅限长局。点侦察面板选择。占用本轮主要动作，不能再装弹或防御。原地行动恢复 2 AP。","sneak":"仅限长局。点侦察面板选择。占用本轮主要动作，不能再装弹或防御。走完恢复 1 AP。","toss":"仅限长局。点侦察面板选择。占用本轮主要动作，不能再装弹或防御。原地行动恢复 2 AP。","predict":"中心必须已探索，可以是暗格。从自己走完后的位置量距离。房主关闭 3 格射程后最远选 2 格。关闭区域预判只判中心。关闭路径拦截只判停留。关闭中心奖励则命中中心也不加伤。","spread":"中心必须已探索，可以是暗格。从自己走完后的位置量距离。房主关闭 3 格射程后最远选 2 格。该方式只判指定格，不覆盖邻格。","watch":"中心必须已探索，可以是暗格。从自己走完后的位置量距离。房主关闭 3 格射程后最远选 2 格。该方式只判指定格，不覆盖邻格。","fire":"进入此格消耗 1 AP。按本轮移动结束时的位置检查效果。","mirror":"进入此格消耗 1 AP。按本轮移动结束时的位置检查效果。","void":"进入此格消耗 1 AP。是否禁止重复动作取决于本轮开始时的位置。","sun":"进入此格消耗 1 AP。按本轮移动结束时的位置检查效果。","well":"走到建筑上防御也有效。同轮符合条件的人可一起触发。第 5 轮使用后，第 6 至 8 轮冷却，第 9 轮恢复。对抗开启建筑复苏时，快速局第 14 轮、长局第 18 和 38 轮可提前恢复。","inn":"走到建筑上防御也有效。同轮符合条件的人可一起触发。第 5 轮使用后，第 6 至 8 轮冷却，第 9 轮恢复。对抗开启建筑复苏时，快速局第 14 轮、长局第 18 和 38 轮可提前恢复。","star":"走到建筑上防御也有效。同轮符合条件的人可一起触发。第 5 轮使用后，第 6 至 8 轮冷却，第 9 轮恢复。对抗开启建筑复苏时，快速局第 14 轮、长局第 18 和 38 轮可提前恢复。","echo":"走到建筑上防御也有效。同轮符合条件的人可一起触发。第 5 轮使用后，第 6 至 8 轮冷却，第 9 轮恢复。对抗开启建筑复苏时，快速局第 14 轮、长局第 18 和 38 轮可提前恢复。","altar":"走到建筑上防御也有效。同轮符合条件的人可一起触发。第 5 轮使用后，第 6 至 8 轮冷却，第 9 轮恢复。对抗开启建筑复苏时，快速局第 14 轮、长局第 18 和 38 轮可提前恢复。","holy":"仅限对抗。站在实心星原地防御，承受伤害后仍存活且独占此格，才获得奖励。快速局第 10–14 轮，长局第 13–17、34–38 轮，每段只发一份。","mana":"仅限对抗。站在实心星原地防御，承受伤害后仍存活且独占此格，才获得奖励。快速局第 10–14 轮，长局第 13–17、34–38 轮，每段只发一份。","eye":"仅限对抗。站在实心星原地防御，承受伤害后仍存活且独占此格，才获得奖励。快速局第 10–14 轮，长局第 13–17、34–38 轮，每段只发一份。","fate":"仅限对抗。站在实心星原地防御，承受伤害后仍存活且独占此格，才获得奖励。快速局第 10–14 轮，长局第 13–17、34–38 轮，每段只发一份。","day":"默认长局对抗从第 6 轮起出现天气，每次持续 3–5 轮，两次开始间隔 8–12 轮。快速对抗第 14 至 15 轮出现圣辉或长夜之一。合作讨伐没有天气。","mist":"默认长局对抗从第 6 轮起出现天气，每次持续 3–5 轮，两次开始间隔 8–12 轮。快速对抗第 6 至 9 轮有雾带。合作讨伐没有天气。","night":"默认长局对抗从第 6 轮起出现天气，每次持续 3–5 轮，两次开始间隔 8–12 轮。快速对抗第 14 至 15 轮出现圣辉或长夜之一。合作讨伐没有天气。","rain":"默认长局对抗从第 6 轮起出现天气，每次持续 3–5 轮，两次开始间隔 8–12 轮。快速局没有这种天气。合作讨伐没有天气。","storm":"默认长局对抗从第 6 轮起出现天气，每次持续 3–5 轮，两次开始间隔 8–12 轮。快速局没有这种天气。合作讨伐没有天气。","field1":"对抗地图。长局自动按 2、3–4、5–6 人分配 91、127、169 格。位置每局变化，长按地格或用鼠标悬停可查地形。","field2":"对抗地图。长局自动按 2、3–4、5–6 人分配 91、127、169 格。位置每局变化，长按地格或用鼠标悬停可查地形。","field3":"对抗地图。长局自动按 2、3–4、5–6 人分配 91、127、169 格。位置每局变化，长按地格或用鼠标悬停可查地形。","gift0":"开启机缘并选中「圣盾坚壁」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift1":"开启机缘并选中「双向渡灵」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift2":"开启机缘并选中「巡光之眼」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift3":"开启机缘并选中「嗜血狂热」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift4":"开启机缘并选中「猎魂印记」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift5":"开启机缘并选中「熔火之心」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift6":"开启机缘并选中「缄默」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift7":"开启机缘并选中「镜中人」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift8":"开启机缘并选中「归光还魂」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。"};
+ const referenceNotes={"reload":"基础行动点（AP）恢复量为原地 2 点，移动后 1 点。最多存 6 点。移动费用要先付。","guard":"基础行动点（AP）恢复量为原地 2 点，移动后 1 点。最多存 6 点。移动费用要先付。","shoot":"基础行动点（AP）恢复量为原地 2 点，移动后 1 点。最多存 6 点。移动费用要先付。警戒另算。","duck":"基础行动点（AP）恢复量为原地 3 点。最多存 6 点。移动费用要先付。","spike":"基础行动点（AP）恢复量为原地 2 点。最多存 6 点。移动费用要先付。","stone":"基础行动点（AP）恢复量为原地 3 点。最多存 6 点。移动费用要先付。","heal":"包扎无论是否移动都回 1 AP。先付费再恢复。","dash":"基础行动点（AP）恢复量为原地 2 点，移动后 1 点。最多存 6 点。移动费用要先付。","pause":"仅限长局。点侦察面板选择。占用本轮主要动作，不能再装弹或防御。原地行动恢复 2 AP。","sneak":"仅限长局。点侦察面板选择。占用本轮主要动作，不能再装弹或防御。走完恢复 1 AP。","toss":"仅限长局。点侦察面板选择。占用本轮主要动作，不能再装弹或防御。原地行动恢复 2 AP。","predict":"中心必须已探索，可以是暗格。从自己走完后的位置量距离。房主关闭 3 格射程后最远选 2 格。关闭区域预判只判中心。关闭路径拦截只判停留。关闭中心奖励则命中中心也不加伤。","spread":"中心必须已探索，可以是暗格。从自己走完后的位置量距离。房主关闭 3 格射程后最远选 2 格。该方式只判指定格，不覆盖邻格。","watch":"中心必须已探索，可以是暗格。从自己走完后的位置量距离。房主关闭 3 格射程后最远选 2 格。该方式只判指定格，不覆盖邻格。","fire":"进入此格消耗 1 AP。按本轮移动结束时的位置检查效果。","mirror":"进入此格消耗 1 AP。按本轮移动结束时的位置检查效果。","void":"进入此格消耗 1 AP。是否禁止重复动作取决于本轮开始时的位置。","sun":"进入此格消耗 1 AP。按本轮移动结束时的位置检查效果。","well":"走到建筑上防御也有效。同轮符合条件的人可一起触发。第 5 轮使用后，第 6 至 8 轮冷却，第 9 轮恢复。对抗开启建筑复苏时，快速局第 14 轮、长局第 18 和 38 轮可提前恢复。","inn":"走到建筑上防御也有效。同轮符合条件的人可一起触发。第 5 轮使用后，第 6 至 8 轮冷却，第 9 轮恢复。对抗开启建筑复苏时，快速局第 14 轮、长局第 18 和 38 轮可提前恢复。","star":"走到建筑上防御也有效。同轮符合条件的人可一起触发。第 5 轮使用后，第 6 至 8 轮冷却，第 9 轮恢复。对抗开启建筑复苏时，快速局第 14 轮、长局第 18 和 38 轮可提前恢复。","echo":"走到建筑上防御也有效。同轮符合条件的人可一起触发。第 5 轮使用后，第 6 至 8 轮冷却，第 9 轮恢复。对抗开启建筑复苏时，快速局第 14 轮、长局第 18 和 38 轮可提前恢复。","altar":"走到建筑上防御也有效。同轮符合条件的人可一起触发。第 5 轮使用后，第 6 至 8 轮冷却，第 9 轮恢复。对抗开启建筑复苏时，快速局第 14 轮、长局第 18 和 38 轮可提前恢复。","holy":"仅限对抗。站在实心星原地防御，承受伤害后仍存活且独占此格，才获得奖励。快速局第 10–14 轮，长局第 13–17、34–38 轮，每段只发一份。","mana":"仅限对抗。站在实心星原地防御，承受伤害后仍存活且独占此格，才获得奖励。快速局第 10–14 轮，长局第 13–17、34–38 轮，每段只发一份。","eye":"仅限对抗。站在实心星原地防御，承受伤害后仍存活且独占此格，才获得奖励。快速局第 10–14 轮，长局第 13–17、34–38 轮，每段只发一份。","fate":"仅限对抗。站在实心星原地防御，承受伤害后仍存活且独占此格，才获得奖励。快速局第 10–14 轮，长局第 13–17、34–38 轮，每段只发一份。","day":"默认长局对抗从第 6 轮起出现天气，每次持续 3–5 轮，两次开始间隔 8–12 轮。快速对抗第 14 至 15 轮出现圣辉或长夜之一。合作讨伐没有天气。","mist":"默认长局对抗从第 6 轮起出现天气，每次持续 3–5 轮，两次开始间隔 8–12 轮。快速对抗第 6 至 9 轮有雾带。合作讨伐没有天气。","night":"默认长局对抗从第 6 轮起出现天气，每次持续 3–5 轮，两次开始间隔 8–12 轮。快速对抗第 14 至 15 轮出现圣辉或长夜之一。合作讨伐没有天气。","rain":"默认长局对抗从第 6 轮起出现天气，每次持续 3–5 轮，两次开始间隔 8–12 轮。快速局没有这种天气。合作讨伐没有天气。","storm":"默认长局对抗从第 6 轮起出现天气，每次持续 3–5 轮，两次开始间隔 8–12 轮。快速局没有这种天气。合作讨伐没有天气。","field1":"对抗地图。长局自动按 2、3–4、5–6 人分配 91、127、169 格。位置每局变化，长按地格或用鼠标悬停可查地形。","field2":"对抗地图。长局自动按 2、3–4、5–6 人分配 91、127、169 格。位置每局变化，长按地格或用鼠标悬停可查地形。","field3":"对抗地图。长局自动按 2、3–4、5–6 人分配 91、127、169 格。位置每局变化，长按地格或用鼠标悬停可查地形。","gift0":"开启机缘并选中「圣盾坚壁」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift1":"开启机缘并选中「双向渡灵」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift2":"开启机缘并选中「巡光之眼」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift3":"开启机缘并选中「嗜血狂热」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift4":"开启机缘并选中「猎魂印记」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift5":"开启机缘并选中「熔火之心」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift6":"开启机缘并选中「缄默」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift7":"开启机缘并选中「镜中人」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift8":"开启机缘并选中「归光还魂」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。"};
  function entry63(id){
   if(!lookup[id])return;
   if($('find63'))scrollBook=pop.scrollTop;
@@ -7415,7 +7475,7 @@ if(typeof document!=='undefined')(()=>{
   const win=!!training||wonBy(g,p);
   const title=workshops[training]?'训练完成 · '+workshops[training].title:training==='hunt'?'训练完成 · 雾中猎场':training==='read'?'训练完成 · 洞察':training==='tide'?'训练完成 · 流转圣域':training&&win?'训练完成 · 预判命中':win?(g.mode==='free'?'最后的生还者':g.mode==='team'?(p.side===1?'青队 · 战旗高扬':'红队 · 战旗高扬'):'深渊已净化'):g.result==='同归于尽'?'无人生还':g.result;
   const stats=[['造成伤害',Math.round(p.dealt*10)/10],['移动',p.steps+' 格'],['探索',Math.round(100*p.seen.length/(1+3*g.radius*(g.radius+1)))+'%'],['击败',p.kills]];
-  dialog(title,'<div class="vDossier">'+av(p)+'<div><b>'+F.clean(p.name)+(p.ai?' · AI':'')+'</b><small>P'+p.id+' · 第 '+g.round+' 回合结束</small></div></div>'+'<div class="fFinal '+(win?'won':'')+'">'+(win?Array.from({length:20},(_,i)=>'<i style="left:'+i*5+'%;animation-delay:-'+(i%7)*.33+'s"></i>').join(''):'')+'<strong>'+(win?g.mode==='team'?'<span style="color:'+(p.side===1?'#76fff3':'#ff8070')+'">⚑</span>':g.mode==='coop'?'✧':'♛':'◇')+'</strong><p>'+g.result+'　·　第 '+g.round+' 回合</p><div>'+stats.map(([k,v])=>'<span>'+k+'<b>'+v+'</b></span>').join('')+'</div><p>'+giftName(p)+' '+(p.branches||[]).map(i=>F.gifts[p.core][i+2][0]).join(' · ')+'</p></div>'+(training?(training==='raid'?b('academy','返回新手训练','fprimary'):training==='terrain'?b('home','完成训练','fprimary'):training==='aid'?b('workshop:terrain','下一章 · 熔毁与镜海','fprimary'):training==='hunt'?b('workshop:aid','下一章 · 废墟包扎','fprimary'):training==='read'?b('hunter','下一章 · 雾中猎场','fprimary'):training==='tide'?b('drill','下一章 · 预判对练','fprimary'):b('tideLesson','下一章 · 战场潮汐','fprimary')):b('replay','战局复盘','fsecondary'))+(!training&&g.me===1?b('reset','返回战前大厅','fprimary'):b('close','查看战场','fprimary')));
+  dialog(title,'<div class="vDossier">'+av(p)+'<div><b>'+F.clean(p.name)+(p.ai?' · AI':'')+'</b><small>P'+p.id+' · 第 '+g.round+' 回合结束</small></div></div>'+'<div class="fFinal '+(win?'won':'')+'">'+(win?Array.from({length:20},(_,i)=>'<i style="left:'+i*5+'%;animation-delay:-'+(i%7)*.33+'s"></i>').join(''):'')+'<strong>'+(win?g.mode==='team'?'<span style="color:'+(p.side===1?'#76fff3':'#ff8070')+'">⚑</span>':g.mode==='coop'?'✧':'♛':'◇')+'</strong><p>'+g.result+'　·　第 '+g.round+' 回合</p><div>'+stats.map(([k,v])=>'<span>'+k+'<b>'+v+'</b></span>').join('')+'</div><p>'+giftName(p)+' '+(p.branches||[]).map(i=>F.gifts[p.core][i+2][0]).join(' · ')+'</p></div>'+(training?(['motion','raid'].includes(training)?b('academy','返回新手训练','fprimary'):training==='terrain'?b('workshop:motion','机动练习','fprimary'):training==='aid'?b('workshop:terrain','下一章 · 熔毁与镜海','fprimary'):training==='hunt'?b('workshop:aid','下一章 · 废墟包扎','fprimary'):training==='read'?b('hunter','下一章 · 雾中猎场','fprimary'):training==='tide'?b('drill','下一章 · 预判对练','fprimary'):b('tideLesson','下一章 · 战场潮汐','fprimary')):b('replay','战局复盘','fsecondary'))+(!training&&g.me===1?b('reset','返回战前大厅','fprimary'):b('close','查看战场','fprimary')));
   if(win&&speed){tone(520);setTimeout(()=>tone(660),185);setTimeout(()=>tone(790),390)}
  }
  function tileMap(g,p,mini,paths,watchBox){
@@ -7452,8 +7512,11 @@ if(typeof document!=='undefined')(()=>{
    if(mini&&seen&&(F.stations.includes(t)||t==='tower'||t==='center'||t==='abyss'))over+=at+'<path d="M0-20 19 0 0 20-19 0Z" fill="#ffdd88" stroke="#37282a" stroke-width="4"/></g>';
    if(mini&&paths[k]&&Object.keys(paths).length>8)over+=at+'<circle r="6" fill="#c1fff7"/></g>';
    if(!playing&&training==='read'&&drill[g.round-1]?.[0]==='shoot'&&!mini&&k===drill[g.round-1][1])over+=at+'<polygon points="'+hex+'" fill="#ffe47a30" stroke="#ffdb68" stroke-width="5" stroke-dasharray="11 4" class="fAimCue"/></g>';
-   if(!playing&&!cellAim&&['shoot','spike'].includes(action)&&!mini&&F.dist(dest,k)===(action==='shoot'?2:1))over+=at+'<polygon points="'+hex+'" fill="#ff8f651c" stroke="#ffb880" stroke-width="2" transform="scale(.82)"/></g>';
-   if(!playing&&!mini&&action==='dash'&&paths[k]?.cost)over+=at+'<text y="-14" font-size="17" fill="#fff5ad" text-anchor="middle" paint-order="stroke" stroke="#192839" stroke-width="4">'+paths[k].cost+'</text></g>';
+   if(!playing&&!cellAim&&(!rush7||paths[dest])&&['shoot','spike'].includes(action)&&!mini&&F.dist(dest,k)===(action==='shoot'?2:1))over+=at+'<polygon points="'+hex+'" fill="#ff8f651c" stroke="#ffb880" stroke-width="2" transform="scale(.82)"/></g>';
+   if(!playing&&!mini&&k!==p.pos&&(rush7||['slide','dash','heal'].includes(action))&&paths[k]?.cost){
+    const dx=F.stations.includes(t)||g.units.some(u=>u.pos===k)?-23:0;
+    over+=at+'<g transform="translate('+dx+' -19)"><circle r="12" stroke="'+(active?'#fff8dc':'#bfe5df')+'" fill="'+(active?'#ffda83':'#0b243b')+'"/><text y="6" font-weight="bold" font-size="17" fill="'+(active?'#102339':'#fff5ad')+'" text-anchor="middle">'+paths[k].cost+'</text></g></g>'
+   }
    if(cellAim&&!playing&&seen&&(F.dist(dest,k)===F.aimRange(g,action)||blindCell===k||mini&&F.dist(dest,k)<=F.aimRange(g,action)))over+=at+'<circle r="29" stroke="#ffb990" stroke-width="3" stroke-dasharray="6 5" fill="'+(blindCell===k?'#ea573880':'none')+'"/></g>';
    if(!playing&&cellAim&&action==='shoot'&&method==='single'&&g.rules.area&&blindCell&&F.dist(blindCell,k)<=1){
     const center=k===blindCell;
@@ -7472,7 +7535,8 @@ if(typeof document!=='undefined')(()=>{
    if(!watchBox)hits+=at+'<polygon data-cell="'+k+'" data-mini="'+Number(mini)+'" points="'+hex+'" fill="transparent"></polygon></g>'
   }
   const rift=(g.rift&&g.rift.cells?g.rift.cells:[]).map(k=>{const [x,y]=center(k);return '<g class="tRift" transform="translate('+x+' '+y+')"><polygon points="'+hex+'" fill="#ff6a3c24" stroke="#ffc06a" stroke-width="'+(mini?3:2.8)+'" stroke-dasharray="8 5"/><circle class="riftGlow" r="34" fill="#ff7a3c12" stroke="#ffce7f" stroke-width="2.6"/><circle class="riftGlow2" r="22" fill="none" stroke="#ffe0a1" stroke-width="1.4" stroke-dasharray="4 7"/><path class="riftCrack" d="M-30-9 -13 2 -2-6 12 7 27-1 34 9M-6-27 2-8 12-15 20 2M-25 20 -8 9 5 18" fill="none" stroke="#ffd79c" stroke-width="2.6" stroke-linecap="round"/><circle class="riftSpark" cx="-9" cy="6" r="2.8" fill="#fff1bc"/><circle class="riftSpark" cx="18" cy="-4" r="2.2" fill="#ffd27a" style="animation-delay:-.7s"/><circle class="riftSpark" cx="3" cy="20" r="1.8" fill="#ffb36a" style="animation-delay:-1.1s"/></g>'}).join('');
-  const path=road.length&&!mini?'<polyline points="'+[p.pos,...road].map(k=>center(k).join(',')).join(' ')+'" stroke="#ffe8a4" fill="none" stroke-dasharray="7 5" stroke-width="4"/>':'';
+  const points=road.length&&!mini?[p.pos,...road].map(k=>center(k).join(',')).join(' '):'';
+  const path=points?'<polyline points="'+points+'" stroke="#302612" fill="none" stroke-width="7"/><polyline points="'+points+'" stroke="#ffe69d" fill="none" stroke-dasharray="8 4" stroke-width="4"/>':'';
   return '<svg class="'+(watchBox?'castSvg':mini?'fmini':'fbig')+'" id="'+(watchBox?'castSvg':mini?'fmini':'fbig')+'" viewBox="'+view.join(' ')+'" aria-label="'+(mini?'个人小地图':'六角战场')+'">'+(mini?'':defs)+land+over+path+actors+rift+(mini?'<rect id="fcam" fill="none" stroke="#fff" stroke-width="6" opacity=".7"/>':'')+hits+'</svg>'
  }
   const skies={mist:'雾潮',rain:'暴雨',storm:'灵能风暴',day:'圣辉',night:'长夜'};
@@ -7533,7 +7597,13 @@ if(typeof document!=='undefined')(()=>{
  }
 
  let volley=[],method='single';
- function clearAim(){method='single';volley=[];blindCell='';cellAim=false}
+ let rush7=false,explicit7=false;
+ const rushKeys=['reload','shoot','guard'];
+ function pairing(id){
+  if((training&&training!=='motion')||rush7||!explicit7||cellAim)return '';
+  return action==='dash'&&rushKeys.includes(id)?id:id==='dash'&&rushKeys.includes(action)?action:''
+ }
+ function clearAim(){rush7=explicit7=false;method='single';volley=[];blindCell='';cellAim=false}
  function aimCell(k){
   const me=F.at(state,state.me);
   if(!me.seen.includes(k)||F.dist(dest,k)>F.aimRange(state,action)){toast('请选择射程内已探索的地格');return}
@@ -7550,7 +7620,7 @@ if(typeof document!=='undefined')(()=>{
   const up=(x,i)=>F.up(p,x,i);
   if(active){
    ap-=cost;
-   if(method!=='watch')ap+=1+Number(!cost)+Number(['duck','stone'].includes(a));
+   if(method!=='watch')ap+=F.returns(a,path?.path.length||0);
    if(up(8,2)&&g.round%4===0)ap++;
    if(a==='shoot'&&method!=='watch'){ammo-=count;if(cast&&up(0,2))shield--}
    if(a==='reload'){
@@ -7561,7 +7631,7 @@ if(typeof document!=='undefined')(()=>{
    }
    if(a==='guard'){shield+=p.core===0?2:1;if(up(0,0)&&!cost)ap++}
    if(a==='stone')shield+=Number(t==='rock')+Number(up(5,2));
-   if(a==='heal'){shield-=F.healCost(p);hp+=up(1,0)?2:1;if(up(1,1))ammo++;if(up(8,1))shield++}
+   if(F.medical(a)){shield-=F.healCost(p,a);hp+=(a==='aid'?2:1)+Number(up(1,0));if(up(1,1))ammo++;if(up(8,1))shield++}
    if(a==='guard'&&!(g.readyAt[k]>g.round)){if(t==='well')hp+=2;if(t==='inn')ap+=3}
    hp=Math.min(hp,p.max);
    if(g.mode!=='coop')hp-=F.storm(g).loss*Number(F.dist(k,g.z.c)>g.z.rad)+F.storm(g).global
@@ -7575,6 +7645,12 @@ if(typeof document!=='undefined')(()=>{
  function feedback(g,p){
   const k=dest,a=action,risk=g.mode!=='coop'&&F.dist(k,g.z.c)>g.z.rad?'圈外 '+(F.storm(g).loss?'−'+F.storm(g).loss:'本轮免伤')+'　':'';
   if(p.order)return '已锁定 · 等待其他玩家';
+  if(rush7||a==='slide'||F.medical(a)){
+   const path=F.routes(g,p,a,rush7)[dest],mode=(rush7?'疾行＋':'')+F.skills[a][0];
+   if(!path)return mode+' · 选'+(rush7?'两步':'相邻')+'落点 · 另付 '+F.fee(p,a,rush7)+' AP';
+   const paid=p.ap-path.cost;
+   return risk+mode+' · AP '+p.ap+' → '+paid+' → '+Math.min(6,paid+F.returns(a,path.path.length))+'（基础）'
+  }
   if(a==='toss')return blindCell?'投石 · '+blindCell:'点三格内的落点';
   if(a==='sneak')return '潜行 · 选相邻格，额外 1 AP';
   if(a==='pause')return '屏息 · 本轮听距 +2，原地回 2 AP';
@@ -7587,7 +7663,7 @@ if(typeof document!=='undefined')(()=>{
    if(cellAim)return risk+'预判 '+F.aimRange(g,a)+' 格 · '+(blindCell?'已选 '+blindCell:'点格指定，可用全图');
    return risk+'锁定 '+(target?'P'+target+' · '+F.dist(dest,F.at(g,target).pos)+' 格':'需可见敌人')+' · 移出射程会落空'
   }
-  if(a==='dash')return risk+'疾行 · 图上数字为累计 AP，途中可能停步';
+  if(a==='dash')return risk+(training&&training!=='motion'?'疾行 · 按金圈提示选择路线':'疾行 · 可搭配装弹、射击或防御');
   return risk+(p.news[0]||'箭头为预计资源 · 点此看战报')
  }
  const drill=[["shoot","2,0","从这里经过","教官从右边第 2 格出发，经过第 3 格，停在第 4 格。选「射击」→「预判」，点金圈，选 1 发锁定。"],["guard","0,0","防御等一轮","预判冷却还剩 2 轮。选「防御」，留在原地锁定。"],["stone","0,0","预判即将恢复","冷却还剩 1 轮。选「石头」，原地锁定。"],["shoot","3,0","这回停在这里","教官折回第 3 格。这次把中心选在第 3 格。再选「射击」→「预判」，点金圈，选 1 发锁定。"],["guard","0,0","防御等一轮","预判冷却还剩 2 轮。选「防御」，留在原地锁定。"],["stone","0,0","预判即将恢复","冷却还剩 1 轮。选「石头」，原地锁定。"],["shoot","3,0","猜对也可能落空","这次教官不走，但会趴下。照旧选「射击」→「预判」，点金圈，选 1 发锁定。"],["reload","0,0","看懂下方数字","刚才没打中，弹药也用完了。选「装弹」，看看「弹」旁边的箭头，再原地锁定。"]];
@@ -7605,22 +7681,22 @@ if(typeof document!=='undefined')(()=>{
   F.check(solo,p,o);
   F.apply(solo,'coach',{...c,order:{a:['dash','stone','stone','reload','stone','stone','duck','stone'][i],to:i>=3?'3,0':'4,0',n:1}})
  }
- const lessonNotes=[["先走一步","金箭头下的 P1 是你。已选「装弹」，点金圈走一步，再点右下角「锁定」。","教官是 P2。你们各选一个动作，等双方都按下「锁定」，这一轮才一起开始。现在点金圈只是计划路线，点自己可以取消移动。","装弹能让你多一发弹药，还允许顺路走一格。看看下方的 AP，它叫行动点，走路要花它。这一步花 1 点，走完又回 1 点，所以数字看起来没变。"],["第一次射击","教官在两格内。点「射击」，目标选 P2，弹量留 1，不走动，点「锁定」。","从自己脚下往外数，相邻是第一格，自己的格子不算。通常你能看到三格远，但直接选人射击只够两格。","射击里的「锁定」指选中一个人。右下角的「锁定」则是确认你这一轮的安排。教官这次会站着装弹，等结算后看看他掉了多少血。"],["盾怎么用","教官要走近一步再射击。点「防御」，不移动，直接锁定。","防御会先增加 1 点盾，再用盾挡这一轮的子弹。普通情况下，1 点盾能挡 1 点射击伤害。","即使上轮存了盾，这轮选装弹也不会自动挡弹。留在原地通常还会回 2 点行动点，比走动时多回 1 点。"],["猜猜对方会做什么","「趴下」能躲子弹，教官却想用「地刺」专打趴下的人。选「石头」，原地锁定。","现在你们只隔一格。地刺能让使用者躲开射击，若对方趴下，还能打掉对方 2 点生命。","选石头能让出地刺的人反过来掉 1 点生命，还能让你回 3 点行动点。它挡不住普通射击，所以不能每轮都靠它。"],["拉开距离","点小地图，选最左边的金圈，再点「规划疾行」。回到地图后锁定。","这一章接着上一章的局面。教官就在身边，留在这里很容易再挨一下。疾行能一轮走最多四格，代价是这一轮不能再装弹或防御。","点全图能选屏幕外的位置。路线只是计划，途中发现新对手、碰到断崖或行动点不够都会提前停，实际走了多少就付多少。"],["用脚下的塔","你站在观星塔上。点「防御」，原地锁定。接下来两轮你会多看见一圈地格。","刚才你离开了教官的射程。就算右边传来声音，你也只知道大致方向，不能据此认定他在哪一格。","有些建筑要站在上面选防御才会生效。观星塔能让你看得更远，射程仍然只有两格。刚才弹窗里的「觉醒」是给已有能力选一次升级。"],["走进树林","长按金圈看松林说明，电脑上把鼠标移上去即可。点「装弹」，再点金圈并锁定。","刚才观星塔帮你看到了更远的地方。现在先看看脚下和目的地有什么不同。草地走一步通常花 1 点，从外面进松林要 2 点。","装弹允许同时走一步。进入松林后，如果这轮没有攻击，松林还能帮你少受 1 点射击伤害。"],["在林中走","点「防御」，往右点金圈并锁定。走完后找找教官 P2，记住他的位置。","同样是走一格，从松林进入另一格相连的松林只花 1 点。你可以在移动时防御，顺便存盾。","教官也要进树林。下一轮先留意他的编号，再看他停下之后会怎样。"],["人怎么不见了","记住右边 P2 在哪一格。选「石头」，留在原地锁定。看看他还在不在。","松林能把静止的人藏起来，这叫隐蔽。你和教官这一轮都会留在林子里。隔得远时，你们可能互相看不见。","起作用的是树林和停留。站在普通草地上选石头不会凭空消失。对方靠到相邻格仍能看见你。"],["猜他停在哪","灰色 P2? 是上次看到他的位置。选「射击」→「预判」，点灰影，选 2 发再锁定。","教官的编号变灰，表示那是旧消息。此时不能直接选他，但你可以指定一格，猜他行动后会在那里。这种选格子的方式叫预判。","这次教官会留在原地开火，失去树林的减伤。实战中他也可能走开，他若全程避开这片区域，你的弹药仍会消耗。第四章会演示如何区分中心、邻格与路径拦截。"],["先看明白星星","点上方「侦察」看远一格，再选「装弹」，走到左边的空心星并锁定。","这次从快速局第 9 回合开始。地图上会出现一颗能给你补给的星，叫移动核心。空心星标出它下一轮会去哪。你现在赶过去，就能提前等它。","快速局点侦察会立刻花 2 点行动点，向四周多看一格。用完还能再选装弹。到了第五章的长局，你要自己选往哪边看。"],["站稳再领奖","脚下的星变实了。选「防御」，别移动，直接锁定，就能领取补给。","这颗紫色实星是魔能核心。它会补 2 点行动点和 1 发弹药，超过上限的部分存不下来。","本轮开始时已在实心星上，原地防御才有机会领取。走过来同时防御不算。结算时这格也不能有其他活着的人，包括队友。"],["下一轮哪里安全","点回合旁的预报，看完关闭。选「疾行」，点右边两格外的金圈并锁定。","以移动结束时的位置为准，全场共用扣血轮次。只在指定轮次停在圈外才受伤。进圈再出去不会重置时间。右上角提示会随计划落点更新。疾行中途停下时以实际位置为准。","红色斜纹表示本轮圈外，薄荷色实线是本轮边界，金色虚线是下轮边界，蓝十字是两轮后的圈心。点地图右上角提示或回合旁的预报，并排比较两轮安全区。白点是你当前位置。"],["给自己留点余力","已经进圈了。选「石头」，原地锁定，看看下方 AP 能回多少。","刚才赶路花了行动点。趴下和石头都能原地回 3 点，上限是 6 点。还差 1 点就满时，只能回 1 点。","如果担心有人射击，可以换成趴下。这一轮教官只会防御，所以我们用石头，顺便复习它能反弹地刺。"],["从这里经过","教官从右边第 2 格出发，经过第 3 格，停在第 4 格。选「射击」→「预判」，点金圈，选 1 发锁定。","点第 2 格作为中心。第 3 格与它相邻，也在范围内。教官从第 2 格出发，跑过第 3 格，停在范围外的第 4 格。","第 3 格是他真正走过的格子，所以这发按普通伤害算，叫路径拦截。只从范围内起步不算。若他停在第 3 格，就是邻格命中，伤害相同。"],["防御等一轮","预判冷却还剩 2 轮。选「防御」，留在原地锁定。","刚才的预判进入冷却。第 1 轮使用，第 4 轮恢复。冷却时仍可选人射击。","这轮仍可做其他动作。先存盾，不要追进看不见的区域。"],["预判即将恢复","冷却还剩 1 轮。选「石头」，原地锁定。","石头让你回 3 AP，最多存 6 点。冷却按回合推进，石头不会额外缩短冷却。","下一次对手会折返。下轮再选射击和预判。"],["这回停在这里","教官折回第 3 格。这次把中心选在第 3 格。再选「射击」→「预判」，点金圈，选 1 发锁定。","第一次预判打中了经过的人。这次教官会正好停在金圈里。你猜中了他最后的位置，游戏把它叫作中心命中。","默认规则下，单点预判猜中中心落点多造成 1 点伤害。即使一次用了好几发，这份奖励也只加一次。"],["防御等一轮","预判冷却还剩 2 轮。选「防御」，留在原地锁定。","刚才的预判进入冷却。第 4 轮使用，第 7 轮恢复。冷却时仍可选人射击。","这轮仍可做其他动作。先存盾，不要追进看不见的区域。"],["预判即将恢复","冷却还剩 1 轮。选「石头」，原地锁定。","石头让你回 3 AP，最多存 6 点。冷却按回合推进，石头不会额外缩短冷却。","下一次对手会趴下。下轮再选射击和预判。"],["猜对也可能落空","这次教官不走，但会趴下。照旧选「射击」→「预判」，点金圈，选 1 发锁定。","你知道教官会在哪儿，但他也可能猜到你打算做什么。趴下可以躲过射击，预判也一样。","看看战报里的闪避提示。和第一章联系起来想，如果只隔一格，而且你猜他会趴下，就可以考虑用地刺。"],["看懂下方数字","刚才没打中，弹药也用完了。选「装弹」，看看「弹」旁边的箭头，再原地锁定。","箭头左边是现在的数量，右边是照计划行动后的估计。虚线表示要增加，条纹表示要扣除。","三次预判分别遇到经过、停在中心和趴下。即使被闪避，仍消耗弹药并进入两轮冷却。"],["问号是谁","右边的金色问号表示有人，但还看不清是谁。点「侦察」，选「→ 东」。","现在换成长局了。你是 P1。一般能看清三格内的地形，两格内认出人，贴近到一格才看清对方的资源。","花 2 点行动点朝右看，最远能看到五格。认出 P2 后还有一次行动，点防御再锁定。侦察只能帮你看清人，不能让你射得更远。"],["听听远处","教官往右跑远了。点「侦察」→「屏息」，原地锁定。这一轮你能听得更远。","屏息就是停下来仔细听，能多听两格。它会用掉这一轮的行动。刚才选方向看远处则可以看完再行动。","留意下一轮的声音提示。有人能站在原地，朝别处扔一颗小石子，让落地声听起来像脚步。这个动作叫「投石」。所以听到脚步，先别急着追。"],["脚步是谁的","教官没走。他往你右边扔了石子，听起来像脚步。点「侦察」→「潜行」，点右边金圈并锁定。","你刚才听到的是石子落地的声音。这就是「投石」。声音告诉你哪里响了，却不能保证人也在那里。实战中不会有人替你揭晓答案。","现在你来悄悄走一步。这叫「潜行」，比普通走路多花 1 点行动点，不发出移动声，也不留下脚印。贴得太近仍会被看见。"],["你也试一次","这回换你制造脚步声。点「侦察」→「投石」，点右边金圈让石子落在那里，再锁定。","你留在原处，声音从选中的格子传出。可以选三格内已经探索过的地方。要是对方听得见，他也要猜那边到底有没有人。","投石和下方的石头是两个动作。投石用来让别处响起来，石头用来反弹地刺。选了一个，这轮就不能再用另一个。"],["悄悄进树林","刚才扔的是石子，你还在原处。现在点「侦察」→「潜行」，点右边松林的金圈并锁定。","这次你真的要走过去了。从外面进入松林花 2 点，再加 1 点潜行费用，总共要有 3 点行动点才能走。","潜行进松林可以直接藏起来。对手如果朝这边侦察，或者走到你身边，仍有可能发现你。"],["收拾留下的痕迹","走路可能留下脚印。现在选下方的「石头」，原地锁定，试试在林中清理痕迹。","过去的脚印能让人猜出你来过。站在松林或废墟里用石头，能清掉自己脚下和相邻格里自己的旧痕迹。","刚才你是潜行过来的，没有留下新脚印。即使地图上没有痕迹消失也很正常。记住三件事，问号表示有人，声音只说明哪里响了，脚印说明过去有人来过。"]];
+ const lessonNotes=[["先走一步","金箭头下的 P1 是你。已选「装弹」，点金圈走一步，再点右下角「锁定」。","教官是 P2。你们各选一个动作，等双方都按下「锁定」，这一轮才一起开始。现在点金圈只是计划路线，点自己可以取消移动。","装弹能让你多一发弹药，还允许顺路走一格。看看下方的 AP，它叫行动点，走路要花它。这一步花 1 点，走完又回 1 点，所以数字看起来没变。"],["第一次射击","教官在两格内。点「射击」，目标选 P2，弹量留 1，不走动，点「锁定」。","从自己脚下往外数，相邻是第一格，自己的格子不算。通常你能看到三格远，但直接选人射击只够两格。","射击里的「锁定」指选中一个人。右下角的「锁定」则是确认你这一轮的安排。教官这次会站着装弹，等结算后看看他掉了多少血。"],["盾怎么用","教官要走近一步再射击。点「防御」，不移动，直接锁定。","防御会先增加 1 点盾，再用盾挡这一轮的子弹。普通情况下，1 点盾能挡 1 点射击伤害。","即使上轮存了盾，这轮选装弹也不会自动挡弹。留在原地通常还会回 2 点行动点，比走动时多回 1 点。"],["猜猜对方会做什么","「趴下」能躲子弹，教官却想用「地刺」专打趴下的人。选「石头」，原地锁定。","现在你们只隔一格。地刺能让使用者躲开射击，若对方趴下，还能打掉对方 2 点生命。","选石头能让出地刺的人反过来掉 1 点生命，还能让你回 3 点行动点。它挡不住普通射击，所以不能每轮都靠它。"],["拉开距离","点小地图，选最左边的金圈，再点「规划疾行」。回到地图后锁定。","这一章接着上一章的局面。教官就在身边，留在这里很容易再挨一下。单独疾行最多走四格。实战里也能把疾行和装弹、防御或选人射击搭配，这时只能规划两步。","点全图能选屏幕外的位置。路线只是计划，途中发现新对手、碰到断崖或行动点不够都会提前停，实际走了多少就付多少。"],["用脚下的塔","你站在观星塔上。点「防御」，原地锁定。接下来两轮你会多看见一圈地格。","刚才你离开了教官的射程。就算右边传来声音，你也只知道大致方向，不能据此认定他在哪一格。","有些建筑要站在上面选防御才会生效。观星塔能让你看得更远，射程仍然只有两格。刚才弹窗里的「觉醒」是给已有能力选一次升级。"],["走进树林","长按金圈看松林说明，电脑上把鼠标移上去即可。点「装弹」，再点金圈并锁定。","刚才观星塔帮你看到了更远的地方。现在先看看脚下和目的地有什么不同。草地走一步通常花 1 点，从外面进松林要 2 点。","装弹允许同时走一步。进入松林后，如果这轮没有攻击，松林还能帮你少受 1 点射击伤害。"],["在林中走","点「防御」，往右点金圈并锁定。走完后找找教官 P2，记住他的位置。","同样是走一格，从松林进入另一格相连的松林只花 1 点。你可以在移动时防御，顺便存盾。","教官也要进树林。下一轮先留意他的编号，再看他停下之后会怎样。"],["人怎么不见了","记住右边 P2 在哪一格。选「石头」，留在原地锁定。看看他还在不在。","松林能把静止的人藏起来，这叫隐蔽。你和教官这一轮都会留在林子里。隔得远时，你们可能互相看不见。","起作用的是树林和停留。站在普通草地上选石头不会凭空消失。对方靠到相邻格仍能看见你。"],["猜他停在哪","灰色 P2? 是上次看到他的位置。选「射击」→「预判」，点灰影，选 2 发再锁定。","教官的编号变灰，表示那是旧消息。此时不能直接选他，但你可以指定一格，猜他行动后会在那里。这种选格子的方式叫预判。","这次教官会留在原地开火，失去树林的减伤。实战中他也可能走开，他若全程避开这片区域，你的弹药仍会消耗。第四章会演示如何区分中心、邻格与路径拦截。"],["先看明白星星","点上方「侦察」看远一格，再选「装弹」，走到左边的空心星并锁定。","这次从快速局第 9 回合开始。地图上会出现一颗能给你补给的星，叫移动核心。空心星标出它下一轮会去哪。你现在赶过去，就能提前等它。","快速局点侦察会立刻花 2 点行动点，向四周多看一格。用完还能再选装弹。到了第五章的长局，你要自己选往哪边看。"],["站稳再领奖","脚下的星变实了。选「防御」，别移动，直接锁定，就能领取补给。","这颗紫色实星是魔能核心。它会补 2 点行动点和 1 发弹药，超过上限的部分存不下来。","本轮开始时已在实心星上，原地防御才有机会领取。走过来同时防御不算。结算时这格也不能有其他活着的人，包括队友。"],["下一轮哪里安全","点回合旁的预报，看完关闭。选「疾行」，点右边两格外的金圈并锁定。","以移动结束时的位置为准，全场共用扣血轮次。只在指定轮次停在圈外才受伤。进圈再出去不会重置时间。右上角提示会随计划落点更新。疾行中途停下时以实际位置为准。","红色斜纹表示本轮圈外，薄荷色实线是本轮边界，金色虚线是下轮边界，蓝十字是两轮后的圈心。点地图右上角提示或回合旁的预报，并排比较两轮安全区。白点是你当前位置。"],["给自己留点余力","已经进圈了。选「石头」，原地锁定，看看下方 AP 能回多少。","刚才赶路花了行动点。趴下和石头都能原地回 3 点，上限是 6 点。还差 1 点就满时，只能回 1 点。","如果担心有人射击，可以换成趴下。这一轮教官只会防御，所以我们用石头，顺便复习它能反弹地刺。"],["从这里经过","教官从右边第 2 格出发，经过第 3 格，停在第 4 格。选「射击」→「预判」，点金圈，选 1 发锁定。","点第 2 格作为中心。第 3 格与它相邻，也在范围内。教官从第 2 格出发，跑过第 3 格，停在范围外的第 4 格。","第 3 格是他真正走过的格子，所以触发路径拦截，伤害减半向上取整，1 发仍算 1 伤。只从范围内起步不算。若他停在第 3 格，就是邻格命中，伤害相同。"],["防御等一轮","预判冷却还剩 2 轮。选「防御」，留在原地锁定。","刚才的预判进入冷却。第 1 轮使用，第 4 轮恢复。冷却时仍可选人射击。","这轮仍可做其他动作。先存盾，不要追进看不见的区域。"],["预判即将恢复","冷却还剩 1 轮。选「石头」，原地锁定。","石头让你回 3 AP，最多存 6 点。冷却按回合推进，石头不会额外缩短冷却。","下一次对手会折返。下轮再选射击和预判。"],["这回停在这里","教官折回第 3 格。这次把中心选在第 3 格。再选「射击」→「预判」，点金圈，选 1 发锁定。","第一次预判打中了经过的人。这次教官会正好停在金圈里。你猜中了他最后的位置，游戏把它叫作中心命中。","默认规则下，单点预判猜中中心落点多造成 1 点伤害。即使一次用了好几发，这份奖励也只加一次。"],["防御等一轮","预判冷却还剩 2 轮。选「防御」，留在原地锁定。","刚才的预判进入冷却。第 4 轮使用，第 7 轮恢复。冷却时仍可选人射击。","这轮仍可做其他动作。先存盾，不要追进看不见的区域。"],["预判即将恢复","冷却还剩 1 轮。选「石头」，原地锁定。","石头让你回 3 AP，最多存 6 点。冷却按回合推进，石头不会额外缩短冷却。","下一次对手会趴下。下轮再选射击和预判。"],["猜对也可能落空","这次教官不走，但会趴下。照旧选「射击」→「预判」，点金圈，选 1 发锁定。","你知道教官会在哪儿，但他也可能猜到你打算做什么。趴下可以躲过射击，预判也一样。","看看战报里的闪避提示。和第一章联系起来想，如果只隔一格，而且你猜他会趴下，就可以考虑用地刺。"],["看懂下方数字","刚才没打中，弹药也用完了。选「装弹」，看看「弹」旁边的箭头，再原地锁定。","箭头左边是现在的数量，右边是照计划行动后的估计。虚线表示要增加，条纹表示要扣除。","三次预判分别遇到经过、停在中心和趴下。即使被闪避，仍消耗弹药并进入两轮冷却。"],["问号是谁","右边的金色问号表示有人，但还看不清是谁。点「侦察」，选「→ 东」。","现在换成长局了。你是 P1。一般能看清三格内的地形，两格内认出人，贴近到一格才看清对方的资源。","花 2 点行动点朝右看，最远能看到五格。认出 P2 后还有一次行动，点防御再锁定。侦察只能帮你看清人，不能让你射得更远。"],["听听远处","教官往右跑远了。点「侦察」→「屏息」，原地锁定。这一轮你能听得更远。","屏息就是停下来仔细听，能多听两格。它会用掉这一轮的行动。刚才选方向看远处则可以看完再行动。","留意下一轮的声音提示。有人能站在原地，朝别处扔一颗小石子，让落地声听起来像脚步。这个动作叫「投石」。所以听到脚步，先别急着追。"],["脚步是谁的","教官没走。他往你右边扔了石子，听起来像脚步。点「侦察」→「潜行」，点右边金圈并锁定。","你刚才听到的是石子落地的声音。这就是「投石」。声音告诉你哪里响了，却不能保证人也在那里。实战中不会有人替你揭晓答案。","现在你来悄悄走一步。这叫「潜行」，比普通走路多花 1 点行动点，不发出移动声，也不留下脚印。贴得太近仍会被看见。"],["你也试一次","这回换你制造脚步声。点「侦察」→「投石」，点右边金圈让石子落在那里，再锁定。","你留在原处，声音从选中的格子传出。可以选三格内已经探索过的地方。要是对方听得见，他也要猜那边到底有没有人。","投石和下方的石头是两个动作。投石用来让别处响起来，石头用来反弹地刺。选了一个，这轮就不能再用另一个。"],["悄悄进树林","刚才扔的是石子，你还在原处。现在点「侦察」→「潜行」，点右边松林的金圈并锁定。","这次你真的要走过去了。从外面进入松林花 2 点，再加 1 点潜行费用，总共要有 3 点行动点才能走。","潜行进松林可以直接藏起来。对手如果朝这边侦察，或者走到你身边，仍有可能发现你。"],["收拾留下的痕迹","走路可能留下脚印。现在选下方的「石头」，原地锁定，试试在林中清理痕迹。","过去的脚印能让人猜出你来过。站在松林或废墟里用石头，能清掉自己脚下和相邻格里自己的旧痕迹。","刚才你是潜行过来的，没有留下新脚印。即使地图上没有痕迹消失也很正常。记住三件事，问号表示有人，声音只说明哪里响了，脚印说明过去有人来过。"]];
  function why(){
   if(!training||state.state!=='fight')return;
   const item=workshops[training]?workshops[training].steps[state.round-1].slice(2):lessonNotes[state.round-1+({hunt:22,read:14,tide:2}[training]||0)];
   dialog(item[0],'<p>'+item[2]+'</p><p>'+item[3]+'</p><h3>现在试一试</h3><p>'+item[1]+'</p>'+b('close','回到这一轮','fprimary')+b('guide','查纯文字教程','fsecondary')+b('academy','返回训练目录','fsecondary'))
  }
- function order(g,p){return {noise:action==='toss'?blindCell:null,volley:method==='spread'?volley.slice():null,sentry:method==='watch',blood:action==='reload'&&blood,a:action,to:dest,id:cellAim?0:target,aim:cellAim?blindCell:null,n:count,cast}}
+ function order(g,p){return {rush:rush7,noise:action==='toss'?blindCell:null,volley:method==='spread'?volley.slice():null,sentry:method==='watch',blood:action==='reload'&&blood,a:action,to:dest,id:cellAim?0:target,aim:cellAim?blindCell:null,n:count,cast}}
  function board(){
   if(menu==='spectate'||state?.watch&&!training){spectateRender();return}
   const g=state,p=F.at(g,g.me),big=g.mode==='coop',active=g.state==='fight'&&!g.choosing&&!p.dead&&!p.order;
-  if(p.order){method=p.order.sentry?'watch':p.order.volley?'spread':'single';volley=p.order.volley||[];blood=!!p.order.blood;blindCell=p.order.noise||p.order.aim||'';cellAim=!!p.order.aim;action=p.order.a;dest=p.order.to;target=p.order.id;count=p.order.n||1}
-  const paths=active||p.order?F.routes(g,p,action):{};
+  if(p.order){rush7=!!p.order.rush;method=p.order.sentry?'watch':p.order.volley?'spread':'single';volley=p.order.volley||[];blood=!!p.order.blood;blindCell=p.order.noise||p.order.aim||'';cellAim=!!p.order.aim;action=p.order.a;dest=p.order.to;target=p.order.id;count=p.order.n||1}
+  const paths=active||p.order?F.routes(g,p,action,rush7):{};
   if(!paths[dest])dest=p.pos;
   const aimed=['shoot','spike'].includes(action),foes=aimed?F.targets(g,p,action,dest):[];
   if(cellAim)target=0;else if(!foes.find(u=>u.id===target))target=foes[0]?.id||0;
-  count=Math.max(1,Math.min(count,F.maxShot(p)));
+  count=Math.max(1,Math.min(count,F.burstLimit(p,rush7)));
   let reason='';
   if(active&&cellAim&&!blindCell)reason='点格';else if(active)try{F.check(g,p,order(g,p))}catch(e){reason=e.message}
   let tile=g.map[focus],visible=g.vis.includes(focus),detail=!tile?'未探索':!visible?'地形记忆 · '+F.terrains[tile][0]:F.terrains[tile][0]+'　'+(tile==='peak'?'不可达':F.entry(g,p,p.pos,focus)+' AP');
@@ -7628,14 +7704,18 @@ if(typeof document!=='undefined')(()=>{
    let goal=big?(g.litCount>=2?'破封 · 追击领主':'点亮封印塔　'+g.litCount+' / 2'):(g.round>=(F.hunt(g)?60:27)?'全域衰竭 · 每回合扣血':g.round<(F.hunt(g)?20:12)?(F.hunt(g)?'第 20 轮开始收束':'第 12 回合开始缩圈'):'安全半径 '+F.safe(g)+' 格 · 预报');
    if(!training&&g.finale)goal=g.rift?'⚠ 裂隙 '+g.rift.cells.length+' 处 · 回合结束前离开':'终局 · '+g.finaleName+' · 通常 2 格确认，断脊 3 格';
     const roster=g.units.map(u=>'<div class="funit '+(u.dead?'fdead':'')+(u.unknown?' unknown':'')+'">'+av(u)+'<i style="color:'+alignColor(u)+'">P'+u.id+'</i><span>'+(g.mode==='team'?(u.side===1?'青 · ':'红 · '):'')+F.clean(u.name)+(u.id===p.id?' · 你':u.ai?' · AI · '+F.styles[u.style]:'')+'</span><small>'+(u.down?'倒地 '+u.down+' 轮':u.dead?'退场':u.unknown?(u.pos?'已目击':'人影'):u.pos&&u.hp==null?'已目击':u.pos?'♥ '+u.hp+'　弹 '+u.ammo+'　盾 '+u.shield:'视野外')+'</small></div>').join('');
-  const cards=Object.entries(F.skills).filter(([a])=>a!=='support'&&!tactics.includes(a)).map(([id,[name,max,txt]])=>{
-   const off=!active||F.locked(g,p,id)||id==='heal'&&(p.shield<F.healCost(p)||p.hp===p.max||p.cd)||id==='shoot'&&!p.ammo;
-   return b('act:'+id,icon(id)+'<span>'+name+'<small>'+(F.locked(g,p,id)?'教廷禁令':id==='heal'&&p.cd?'冷却 '+p.cd:txt)+'</small></span>',action===id?'sel':'',!!off)
+  const cards=['reload','shoot','guard','duck','spike','heal','aid','stone','slide','dash'].map(id=>{
+   const name=F.skills[id][0],pair=pairing(id),med=F.medical(id);
+   const selected=action===id||rush7&&id==='dash';
+   const off=!active||F.locked(g,p,id)||med&&(p.shield<F.healCost(p,id)||p.hp===p.max||p.cd||p.ap<F.fee(p,id))||id==='slide'&&!Object.keys(F.routes(g,p,id)).length||id==='shoot'&&!p.ammo;
+   const ready=pair&&!off&&Object.keys(F.routes(g,p,pair,true)).length;
+   const tag=med&&p.cd?'冷却 '+p.cd:F.locked(g,p,id)?'禁用':active&&med&&p.hp<p.max&&off?(p.shield<F.healCost(p,id)?'需'+F.healCost(p,id)+'盾':'缺AP'):active&&id==='slide'&&off?'无落点':'';
+   return b('act:'+id,icon(id)+'<span>'+name+'</span>'+(tag?'<small>'+tag+'</small>':''),selected?'sel':ready?'link7':'',!!off).replace('<button ','<button title="'+lore[id]+'" aria-pressed="'+selected+'" ')
   }).join('');
   const cooling=action==='shoot'?F.recoil(g,p):0;
   const chooseMethod=cellAim&&action==='shoot'&&(g.rules.spread||g.rules.sentry);
-  const aim=aimed?'<div class="faim">'+(action==='shoot'&&method==='single'?'<label>弹量 <select id="fshots">'+Array.from({length:F.maxShot(p)},(_,i)=>'<option '+(count===i+1?'selected':'')+'>'+(i+1)+'</option>').join('')+'</select></label>':'')+b('aimMode',cellAim?'预判 ✓':cooling?(g.rules.sentry?'警戒':'预判 '+cooling):'预判',cellAim?'sel':'',!!cooling&&!g.rules.sentry)+(cellAim?(chooseMethod?b('method',method==='spread'?'分配':method==='watch'?'警戒':'单点')+(method==='spread'?b('erase','清空'):''):'<small>'+(blindCell?'已指定':'点格')+'</small>'):foes.length?'<label>目标 <select id="ftarget">'+foes.map(x=>'<option value="'+x.id+'" '+(target===x.id?'selected':'')+'>P'+x.id+' '+F.clean(x.name)+'</option>').join('')+'</select></label>':cooling?'<small>冷却中</small>':'<small>可预判</small>')+'</div>':'';
-  let status=g.state==='end'&&training?b('home','完成训练','fprimary'):g.choosing?(p.offer?b('choice',p.core==null?'选择机缘':'选择觉醒','fprimary'):b('roster','等待选择 · '+g.units.filter(x=>x.pending).length+' 人','fsecondary')):g.state==='end'?b('summary','结算')+(g.me===1?b('reset','返回战前大厅','fprimary'):'等待房主重开'):p.dead?(p.down?'倒地 · 还可救援 '+p.down+' 轮':'你已退场，等待战局结束'):p.order?b('undo','已锁定 · 撤回','fsecondary'):b('lock',(reason?(action==='sneak'?'请选择邻格':action==='toss'?'指定落点':cellAim?'请选择地格':'选择目标'):'锁定 · '+(method==='watch'?'警戒':F.skills[action][0])+' /'+(method==='watch'?2:paths[dest]?.cost||0)+' AP'),'fprimary',!!reason);
+  const aim=aimed?'<div class="faim">'+(action==='shoot'&&method==='single'?'<label>弹量 <select id="fshots">'+Array.from({length:F.burstLimit(p,rush7)},(_,i)=>'<option '+(count===i+1?'selected':'')+'>'+(i+1)+'</option>').join('')+'</select></label>':'')+(rush7?'':b('aimMode',cellAim?'预判 ✓':cooling?(g.rules.sentry?'警戒':'预判 '+cooling):'预判',cellAim?'sel':'',!!cooling&&!g.rules.sentry))+(cellAim?(chooseMethod?b('method',method==='spread'?'分配':method==='watch'?'警戒':'单点')+(method==='spread'?b('erase','清空'):''):'<small>'+(blindCell?'已指定':'点格')+'</small>'):foes.length?'<label>目标 <select id="ftarget">'+foes.map(x=>'<option value="'+x.id+'" '+(target===x.id?'selected':'')+'>P'+x.id+' '+F.clean(x.name)+'</option>').join('')+'</select></label>':rush7?'<small>需可见目标</small>':cooling?'<small>冷却中</small>':'<small>可预判</small>')+'</div>':'';
+  let status=g.state==='end'&&training?b('home','完成训练','fprimary'):g.choosing?(p.offer?b('choice',p.core==null?'选择机缘':'选择觉醒','fprimary'):b('roster','等待选择 · '+g.units.filter(x=>x.pending).length+' 人','fsecondary')):g.state==='end'?b('summary','结算')+(g.me===1?b('reset','返回战前大厅','fprimary'):'等待房主重开'):p.dead?(p.down?'倒地 · 还可救援 '+p.down+' 轮':'你已退场，等待战局结束'):p.order?b('undo','已锁定 · 撤回','fsecondary'):b('lock',(reason?(!paths[dest]?'请选择落点':action==='sneak'?'请选择邻格':action==='toss'?'指定落点':cellAim?'请选择地格':'选择目标'):(rush7?'疾行＋':'锁定 · ')+(method==='watch'?'警戒':F.skills[action][0])+' /'+(method==='watch'?2:paths[dest]?.cost||0)+' AP'),'fprimary',!!reason);
   hideTip();const oldScroll=root.scrollTop;
   const here=g.map[p.pos];
   const terrainHint=here==='mirror'?'镜海 · '+(g.round%5===0?'本轮弹盾互换':'再过 '+(5-g.round%5)+' 轮弹盾互换'):here==='fire'?'熔毁 · 热量 '+p.heat+' / 4':here==='sun'?'圣堂 · '+(g.round%4?'再过 '+(4-g.round%4)+' 轮洗礼':'本轮洗礼'):here==='void'?'教廷 · 指令不可连用':'';
@@ -7647,8 +7727,8 @@ if(typeof document!=='undefined')(()=>{
     '<div class="fviewport">'+zoneChip(g,p)+tileMap(g,p,false,paths)+(speed&&density&&g.weather==='storm'?'<svg aria-hidden="true" class="pxBolt" viewBox="0 0 400 400" preserveAspectRatio="none"><path d="M300 -8L312 27 285 22 320 64 309 68 358 117 328 66 337 64 304 32 320 35Z" fill="#e4c7ff"/><path d="M322 58L357 49 358 61 397 54M311 68L292 72 304 83 265 98" fill="none" stroke="#b4aeff" stroke-width="2"/></svg>':'')+'<div class="contact66" aria-live="polite">'+g.units.filter(u=>u.contact).map(u=>'<span class="'+(u.contact==='目击'?'seen66':'danger66')+'">P'+u.id+' · '+u.contact+'</span>').join('')+'</div><div class="fSense">'+(march?b('halt','行军中 · 停止','hStop'):'')+(g.rift?'<i class="fRiftWarn">⚠ 风暴眼裂隙 ×'+g.rift.cells.length+'</i>':'')+(g.shadows?.length?'<i>◇ 未辨认人影 ×'+g.shadows.length+'</i>':'')+(p.silent?'潜行中 ':p.focused?'已屏息 ':'')+(p.hidden&&!p.reveal?'林中隐蔽 ':p.veil?'隐匿 ':p.evade?'脱离接触 ':'')+(p.signals||[]).slice(0,3).map(x=>'<i>'+['→','↘','↙','←','↖','↗'][x.dir]+' '+F.dirs[x.dir]+' · '+x.type+'</i>').join('')+'</div><div class="fzoom">'+tool('atlas','map','战场全图')+tool('zin','plus','放大')+tool('zout','minus','缩小')+tool('center','focus','定位自己')+'</div></div>'+
     raidBanner(g,p)+(training?lessonTip(g,p).replace('<b>', '<b data-f="why">？ ').replace('class="ftip"','class="ftip" data-f="why" role="button" tabindex="0"'):'<div class="finspect"><strong>'+detail+'</strong><small>'+(visible?F.terrains[tile][3]:'进入视野后可查看详情')+'</small></div>')+'</section>'+
     '<aside><div class="frow"><strong>战场概览</strong><small>已探索 '+p.seen.length+' / '+(1+3*g.radius*(g.radius+1))+'</small></div>'+tileMap(g,p,true,paths)+'<div class="frow"><b>参战者</b>'+ (g.me===1&&code?b('manage','管理'): '<small>锁定 '+locked+'/'+humanCount+'</small>')+'</div>'+roster+'<div class="frecent">'+(p.news[0]||'点击亮边格规划路线')+'</div></aside></div>'+
-    '<section class="fdock"><div class="fintel">'+b('log',active?feedback(g,p):p.news[0]||'查看战报')+(p.core!=null?b('profile:'+p.id,'◆ '+giftName(p)+(p.branches.length?' +'+p.branches.length:''),'fcore'):'')+'</div><div class="fstats">'+meters(g,p,paths[dest],active)+(p.charged?'<small>强化 '+p.charged+'</small>':p.heat?'<small>热 '+p.heat+'</small>':'')+enhancement(p)+'</div>'+
-    '<div class="fcmds">'+cards+'</div><div class="forder"><div>'+(active&&!aimed?'<span>'+F.skills[action][0]+' · '+(dest===p.pos?F.moveLimit(p,action)?'可点亮边格移动':'原地行动':'移动 '+paths[dest].path.length+' 格')+'</span>':p.order?'等待其他玩家　'+locked+'/'+humanCount:g.choosing?'命运抉择':g.state==='end'?'本局结束':'')+(active&&action==='reload'&&F.has(p,3)?b('blood',p.skillCD?'嗜血 '+p.skillCD:blood?'嗜血 ✓':'嗜血',blood?'sel':'',!!p.skillCD||p.hp<=1&&!F.up(p,3,2)||p.ammo>=4):'')+(active?aim:'')+'</div><div>'+status+'</div></div></section>'+waitingScreen(g,p)+'</div>';
+    '<section class="fdock"><div class="fintel">'+b('log',active?feedback(g,p):p.news[0]||'查看战报')+(p.core!=null?b('profile:'+p.id,'◆ '+giftName(p)+(p.branches.length?' +'+p.branches.length:''),'fcore'):'')+'</div><div class="fstats">'+meters(g,p,paths[dest],active&&!!paths[dest])+(p.charged?'<small>强化 '+p.charged+'</small>':p.heat?'<small>热 '+p.heat+'</small>':'')+enhancement(p)+'</div>'+
+    '<div class="fcmds">'+cards+'</div><div class="forder"><div>'+(active&&!aimed?'<span>'+F.skills[action][0]+' · '+(dest===p.pos?rush7?'选两步落点':action==='slide'?'选相邻格':F.moveLimit(p,action)?'可点亮边格移动':'原地行动':'移动 '+paths[dest].path.length+' 格')+'</span>':p.order?'等待其他玩家　'+locked+'/'+humanCount:g.choosing?'命运抉择':g.state==='end'?'本局结束':'')+(active&&action==='reload'&&F.has(p,3)?b('blood',p.skillCD?'嗜血 '+p.skillCD:blood?'嗜血 ✓':'嗜血',blood?'sel':'',!!p.skillCD||p.hp<=1&&!F.up(p,3,2)||p.ammo>=4):'')+(active?aim:'')+'</div><div>'+status+'</div></div></section>'+waitingScreen(g,p)+'</div>';
   if(awakeningPause)mountAwakening();
    setCam();lessonCue(g,p);root.scrollTop=oldScroll;hydrateAvatars(g.units)
  }
@@ -7675,8 +7755,8 @@ if(typeof document!=='undefined')(()=>{
    if(training===true&&state.round===10&&action==='shoot'&&!cellAim){toast('先点预判，再点灰色残影。');return}
    if(action==='toss'){if(k!==p.pos&&F.dist(k,p.pos)<=3)blindCell=k;else toast('点三格内其他地块');board();return}
    if(cellAim){aimCell(k);return}
-   else if(t&&['shoot','spike'].includes(action))target=t.id;
-   else if(F.routes(state,p,action)[k])dest=k;
+   else if(t&&['shoot','spike'].includes(action)&&!(rush7&&dest!==k&&F.routes(state,p,action,true)[k]))target=t.id;
+   else if(F.routes(state,p,action,rush7)[k])dest=k;
    else if(!state.map[k])toast('尚未探索这片区域');
    else if(k!==p.pos)toast('当前指令无法抵达，试试疾行或积攒 AP')
   }
@@ -7769,7 +7849,7 @@ if(typeof document!=='undefined')(()=>{
   if(id==='replay')replay();
   if(id==='forward'||id==='rewind')replay(replayIndex+(id==='forward'?1:-1),replaySeat);
   if(id==='skipIntro')pop.close();
-  if(id==='aimMode'){const was=cellAim;clearAim();cellAim=!was;if(cellAim&&action==='shoot'&&F.recoil(state,u)){method='watch';count=1;cast=false;dest=u.pos}board()}
+  if(id==='aimMode'&&!rush7){const was=cellAim;clearAim();cellAim=!was;if(cellAim&&action==='shoot'&&F.recoil(state,u)){method='watch';count=1;cast=false;dest=u.pos}board()}
   if(id==='method'){
    const cd=F.recoil(state,u);dialog('选择预判方式',b('plan:single','单点 · 选一个中心，指定弹量','fprimary',!!cd)+(state.rules.spread?b('plan:spread','分配 · 点一次放一发，最多三格','fsecondary',!!cd):'')+(state.rules.sentry?b('plan:watch','警戒 · 原地 2 AP，保留一发','fsecondary',u.ap<2):'')+'<p>切换方式会清空已选地格。警戒本轮不恢复基础 AP，未触发时持续至下一轮，移动或进攻取消。</p>')
   }
@@ -7795,7 +7875,7 @@ if(typeof document!=='undefined')(()=>{
   if(id==='hub66'){
    const acct=(window.PSAccount&&PSAccount.isLoggedIn())?PSAccount.profile():null;
    const who=acct?(acct.nickname||acct.username):F.clean($('fname')?.value||load('name',''));
-   const context={version:window.__PS_APP_VERSION__||'6.8.2',who:who,uid:acct?String(acct.uid):''};
+   const context={version:window.__PS_APP_VERSION__||'7.0.0',who:who,uid:acct?String(acct.uid):''};
    if(state&&state.state!=='lobby'&&u)Object.assign(context,{round:state.round,mode:modes[state.mode],map:F.fields[state.field]?.[0]||'合作讨伐',seat:u.id,hp:u.hp,ammo:u.ammo,shield:u.shield,ap:u.ap,log:(u.news||[]).slice(0,5)});
    const hash='#cloud=1&who='+encodeURIComponent(who)+'&uid='+encodeURIComponent(acct?String(acct.uid):'')+'&report='+encodeURIComponent(JSON.stringify(context));
    window.open('./devhub.html'+hash,'_blank','noopener');
@@ -7830,7 +7910,22 @@ if(typeof document!=='undefined')(()=>{
   if(id==='ready')send({type:'ready',value:!u.ready});
   if(id==='rm'||id==='side')send({type:id==='rm'?'remove':'side',id:+arg});
   if(id==='copy')navigator.clipboard?.writeText(code).then(()=>toast('已复制房间号')).catch(()=>toast(code));
-  if(id==='act'){clearAim();if(arg!=='reload')blood=false;if(training===true&&state.round===10)dest=u.pos;blindCell='';cellAim=false;cast=false;action=arg;target=0;if(!F.routes(state,u,action)[dest])dest=u.pos;board()}
+  if(id==='act'){
+   const pair=pairing(arg),old=action,combined=rush7;
+   clearAim();explicit7=true;
+   if(combined&&(arg==='dash'||arg===old))action=arg==='dash'?old:'dash';
+   else if(pair&&Object.keys(F.routes(state,u,pair,true)).length){action=pair;rush7=true}
+   else{
+    action=arg;
+    if(pair)toast('没有可负担的两步路线，已单选'+F.skills[arg][0]);
+    if(arg===old&&!combined){explicit7=false;if(arg==='dash')action=F.locked(state,u,'reload')?'guard':'reload'}
+   }
+   if(action!=='reload')blood=false;
+   if(training===true&&state.round===10)dest=u.pos;
+   cast=false;target=0;
+   if(!F.routes(state,u,action,rush7)[dest])dest=u.pos;
+   board()
+  }
   if(id==='lock')send({type:'order',order:order(state,u)});
   if(id==='zin'||id==='zout')changeZoom(id==='zin'?1.25:.8);
   if(id==='center'){zoom=1;recenter(u.pos);setCam()}

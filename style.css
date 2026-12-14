@@ -2573,3 +2573,36 @@ dialog.ps-pwa-modal::backdrop {
  .cast68 header,.cast68>.castEmpty{grid-column:1/-1}
  .castSide{max-height:none}.castRows{grid-template-columns:1fr}
 }
+
+/* V7 战术机动 */
+#front .fgame .fcmds{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+#front .fgame .fcmds button{position:relative;display:flex;align-items:center;justify-content:center;gap:4px;flex-direction:column;min-height:52px;line-height:1.18;padding:4px 0;font-size:14px;border-radius:10px}
+#front .fgame .fcmds button .fico{display:block;width:21px;height:21px;color:#a8dbff}
+#front .fgame .fcmds button:is(:nth-child(2),:nth-child(5)) .fico{color:#ffab83}
+#front .fgame .fcmds button:is(:nth-child(6),:nth-child(7)) .fico{color:#99f0c0}
+#front .fgame .fcmds button:nth-child(n+9) .fico{color:#f5d38d}
+#front .fgame .fcmds button small{display:block;position:absolute;top:5px;padding:3px;background:#0b1b2a;color:white;border-radius:6px;font-size:11px}
+#front .fgame .fcmds button.link7{border-color:#ffda86;animation:join7 .6s ease-out}
+#front .fcmds button.link7:after{content:'+';position:absolute;right:5px;top:1px;color:#ffda86;font-weight:bold}
+@keyframes join7{from{box-shadow:inset 0 0 20px #ffdd8a66}}
+@media(prefers-reduced-motion:reduce){#front .fgame .fcmds button.link7{animation:none}}
+@media(max-height:700px){#front .fgame .fcmds button{min-height:42px;font-size:13px;gap:2px}#front .fgame .fcmds button .fico{width:16px;height:16px}}
+@media(min-width:1050px) and (min-height:660px){
+ #front .fgame{grid-template-columns:minmax(0,1fr) 310px;grid-template-rows:auto minmax(0,1fr);column-gap:12px}
+ #front .fgame header{grid-column:1/-1}
+ #front .fgame .fdock{display:flex;flex-direction:column;gap:10px;overflow:auto;margin:0;padding:12px}
+ #front .fgame .fcmds{flex:1;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #front .fgame .fcmds button{flex-direction:row;font-size:17px;gap:10px}
+ #front .fgame .fcmds button small{top:0;right:0}
+ #front .fgame .fintel,#front .fgame .forder{display:flex;flex-direction:column;gap:8px}
+ #front .fgame .fintel button{white-space:normal;line-height:1.4}
+ #front .fgame .forder>div{justify-content:center;width:100%;flex-wrap:wrap}
+ #front .fgame .forder>div:last-child button{width:100%}
+ #front .fgame .faim{flex-wrap:wrap;justify-content:center}
+ #front .fgame .fstats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+}
+@media(orientation:landscape) and (max-height:540px){
+ #front .fgame .fcmds{grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+ #front .fgame .fcmds button{min-height:30px;flex-direction:row;gap:5px;padding:2px}
+ #front .fgame .fcmds button small{right:0;top:0}
+}

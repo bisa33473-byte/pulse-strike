@@ -72,7 +72,7 @@ for (const [id,lab] of Object.entries(workshops)) {
     assert.throws(()=>workshopTurn({...cmd,order:{a:'dash',to}}),{message:tip});
     assert(!g.units[1].order);
     const view=F.view(g,'student');
-    const order=a==='support'?{a,to,id:2,kind}:{a,to};
+    const order=a==='support'?{a,to,id:2,kind}:{a,to,rush:id==='motion'&&a==='reload'};
     F.check(view,view.units[0],order);
     workshopTurn({...cmd,order});
     const i=cmd.round-1;
@@ -82,6 +82,11 @@ for (const [id,lab] of Object.entries(workshops)) {
       if(i===2)assert.equal(g.units[1].hp,3);
       if(i===3)assert.equal(p.hp,p.max);
       if(i===4)assert.equal(p.stats.give,1);
+    }else if(id==='motion'){
+      assert.equal(p.hp,p.max-[3,2,2,2,0,0][i]);
+      assert.equal(p.ap,[4,3,5,6,6,4][i]);
+      if(!i)assert(p.dodged);
+      if(i===5)assert(p.rushed);
     }else if(id==='aid') {
       assert.equal(p.shield,[1,2,0,0,1,2,0][i]);
       assert.equal(p.hp,p.max-[2,2,1,1,1,1,0][i]);
