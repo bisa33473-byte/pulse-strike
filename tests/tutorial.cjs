@@ -66,13 +66,14 @@ assert.equal(index,lessonNotes.length);
 for (const [id,lab] of Object.entries(workshops)) {
   workshopStart(id);
   const g=current(), p=g.units[0];
-  for (const [a,to,,tip,,,kind] of lab.steps) {
+  for (const step of lab.steps) {
+    const [a,to,,tip]=step,kind=id==='raid'?step[6]:undefined,work=id==='earth'?step[7]:undefined,target=id==='earth'?step[8]:undefined;
     assert(manual.flat().includes(tip));
     const cmd={type:'order',session:g.session,round:g.round};
     assert.throws(()=>workshopTurn({...cmd,order:{a:'dash',to}}),{message:tip});
     assert(!g.units[1].order);
     const view=F.view(g,'student');
-    const order=id==='forge'&&a==='shoot'?{a,to,aim:'2,0',n:2}:a==='support'?{a,to,id:2,kind}:{a,to,rush:id==='motion'&&a==='reload'};
+    const order=id==='earth'?(work?{a,to,work,aim:target}:a==='shoot'?{a,to,aim:target,n:2}:{a,to}):id==='forge'&&a==='shoot'?{a,to,aim:'2,0',n:2}:a==='support'?{a,to,id:2,kind}:{a,to,rush:id==='motion'&&a==='reload'};
     F.check(view,view.units[0],order);
     workshopTurn({...cmd,order});
     const i=cmd.round-1;
@@ -92,6 +93,11 @@ for (const [id,lab] of Object.entries(workshops)) {
       assert.equal(p.ap,[4,3,5,6,6,4][i]);
       if(!i)assert(p.dodged);
       if(i===5)assert(p.rushed);
+    }else if(id==='earth'){
+      if(i===0)assert.equal(g.map['1,0'],'ruins');
+      if(i===2)assert.equal(g.map['3,0'],'broken');
+      if(i===3){assert.equal(p.pos,'2,0');assert.equal(p.ap,5)}
+      if(i===4)assert.equal(g.map['3,0'],'bridge');
     }else if(id==='aid') {
       assert.equal(p.shield,[1,2,0,0,1,2,0][i]);
       assert.equal(p.hp,p.max-[2,2,1,1,1,1,0][i]);

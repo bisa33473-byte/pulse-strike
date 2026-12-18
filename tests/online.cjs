@@ -2,37 +2,21 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const url=require('node:url').pathToFileURL(require('node:path').resolve(__dirname,'../index.html')).href;
-const store={};
+const {createRestMock}=require('./support/rest-mock.cjs');
+const rest=createRestMock();
+const store=rest.store;
 const errors=[];
-let revision=0, conflicts=0, forceConflict=false;
-async function mock(route){
- const req=route.request(), path=new URL(req.url()).pathname.replace(/\.json$/,'');
- const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*','Access-Control-Expose-Headers':'ETag'};
- const reply=(data,status=200)=>route.fulfill({headers,json:data??null,status});
- if(req.method()==='OPTIONS')return reply(null);
- const key='/'+path.split('/').slice(-2).join('/');
- if(key.startsWith('/frontier_v5/')){
-  headers.etag='"'+revision+'"';
-  if(req.method()==='PUT'){
-   if(forceConflict||req.headers()['if-match']!==headers.etag){forceConflict=false;conflicts++;return reply(store[key],412)}
-   revision++;
-  }
- }
- if(req.method()==='PUT')store[key]=JSON.parse(req.postData());
- if(req.method()==='PATCH')store[key]={...store[key],...JSON.parse(req.postData())};
- if(req.method()==='DELETE')delete store[key];
- return reply(store[key]);
-}
 const click=(page,cmd)=>page.locator(`[data-f="${cmd}"]:visible`).first().click();
 const wait=async(page,selector)=>page.locator(selector).first().waitFor();
 async function client(browser,uid,friend){
  const p=await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
  p.setDefaultTimeout(7000);
  p.on('pageerror',e=>{console.error(e.message);errors.push(e.message)});
- await p.route(/^https?:/,mock);
+  await p.route(/^https?:/,rest.mock);
  const me={uid,nickname:uid==='100001'?'这是很长的房主名字':'测试玩家乙',friends:{[friend]:'好友'}};
  store['/users/'+uid]=me;
- await p.goto(url);
+  await p.goto(url);
+  await p.evaluate(()=>{if(window.PSSync)PSSync.configure({disableRealtime:true,pollIntervalMs:450,pollErrorDelays:[900,1800]})});
  await p.evaluate(me=>{
   window.PSAccount={...PSAccount,isLoggedIn:()=>true,profile:()=>me,uid:()=>me.uid,nickname:()=>me.nickname,
    avatar:()=>PSAccount.DEFAULT_AVATAR,avatarFor:()=>PSAccount.DEFAULT_AVATAR,avatarCached:()=>true};
@@ -78,14 +62,14 @@ async function checkLayout(p){
   console.log('invite and friend join OK');
   await Promise.all([click(a,'roomChat'),click(b,'roomChat')]);
   const text=`你好 <>&'" 🎮`;
-  await a.fill('#frInput',text);await b.fill('#frInput','收到');forceConflict=true;
+  await a.fill('#frInput',text);await b.fill('#frInput','收到');rest.setForceConflict(true);
   await Promise.all([a.click('#frForm button'),b.click('#frForm button')]);
   for(const page of [a,b]){
    await wait(page,'#frMessages>div:nth-child(2)');
    assert((await page.locator('#frMessages').textContent()).includes(text));
    await page.locator('#frPane [data-f="frClose"]').last().click();
   }
-  assert(conflicts>0);console.log('concurrent chat and retries OK');
+  assert(rest.chatPosts>=2);console.log('concurrent separate chat writes OK');
   for(let i=3;i<=(process.env.RAID_TEST?3:6);i++){await click(a,'bot');await wait(a,`.fseats>div:nth-child(${i})`)}
   await click(b,'ready');await a.getByText('已就绪',{exact:true}).waitFor();
   await click(a,'bless');await b.getByText('机缘已关闭',{exact:true}).waitFor();
@@ -107,10 +91,10 @@ async function checkLayout(p){
   await a.click('#frPane [data-f=frClose]');
   await Promise.all([click(a,'lock'),click(b,'lock')]);
   for(const p of [a,b])await p.locator('.fbrief b').filter({hasText:'第 3 回合'}).waitFor();
+  assert(rest.conflicts>0);console.log('ETag CAS conflict + retry OK');
   await click(a,'exit');await a.locator('#fpop [data-f="home"]').click();await click(a,'resume');
   await a.locator('.fbrief b').filter({hasText:'第 3 回合'}).waitFor();
   await click(a,'exit');await click(a,'leave');await wait(b,'.fhome');
   assert.deepEqual(errors,[]);console.log('lock, undo, cross-round chat, simultaneous action OK');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
-

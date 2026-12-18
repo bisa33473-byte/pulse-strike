@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "version": "8.0.0.4",
+  "build": "20261218-31",
+  "notes": "稳链更新：自动更新与实时联机",
+  "generatedAt": "2026-12-18T15:53:26.779Z",
+  "files": [
+    {
+      "url": "./index.html",
+      "size": 80870,
+      "sha256": "d86e0abc1d2f71665162892e2656139455c10e7942254cfe1a33899023df5ee9"
+    },
+    {
+      "url": "./style.css?v=8.0.0.4",
+      "size": 168172,
+      "sha256": "9dd2c0af6ee038669da3c65dd98027fefd3cea7700298252593a4bb9ceea6581"
+    },
+    {
+      "url": "./updater.js?v=8.0.0.4",
+      "size": 41487,
+      "sha256": "e7fc0d3f5f9d97e81c52d626b7e457e08008b65c6004aecd582382db9614d2dc"
+    },
+    {
+      "url": "./pwa.js?v=8.0.0.4",
+      "size": 22360,
+      "sha256": "2aa16ad429084ff205476d1e60bda6b9fcc88ab7c89baf2613faeec82e0bcdcd"
+    },
+    {
+      "url": "./network.js?v=8.0.0.4",
+      "size": 91179,
+      "sha256": "0ec992c25db90e033e4d2949e6f0c6e88a8cb176687dc9118fcdf3d78fdf7cf1"
+    },
+    {
+      "url": "./network-diagnostics.js?v=8.0.0.4",
+      "size": 27684,
+      "sha256": "45feb904852a4e031f6c005b9503ce2d859516f7151e18e5b3124be43937f513"
+    },
+    {
+      "url": "./script.js?v=8.0.0.4",
+      "size": 677381,
+      "sha256": "850548ef60c2c738333a2e4564cf6974d444083ea7246ef1d9d73d37d97472cf"
+    },
+    {
+      "url": "./account.js?v=8.0.0.4",
+      "size": 44176,
+      "sha256": "b372b44c91c35d56da4cb4ae51786b543ed77bf3f272e08713a6657f64b0a8ef"
+    },
+    {
+      "url": "./social.js?v=8.0.0.4",
+      "size": 30852,
+      "sha256": "a8947ab7e4a4a04a0d54ac377ad1a40c57689ba0828ed0f2a6400bb3ee1ec301"
+    },
+    {
+      "url": "./devhub.html",
+      "size": 85153,
+      "sha256": "43e81416b17f24b4b7760dd0718982938dd818fd75b02b11acc4adbaf843f4c2"
+    },
+    {
+      "url": "./manifest.webmanifest",
+      "size": 1197,
+      "sha256": "ea8e14310e8a7a623a0a614b1749211553c5aba446635cc67d2c2115d84dd8bc"
+    },
+    {
+      "url": "./assets/icons/apple-touch-icon.png",
+      "size": 23458,
+      "sha256": "38b3ae38538251812c924215c4b4266ff021b5bc9f3bbce8600adc8837288360"
+    },
+    {
+      "url": "./assets/icons/favicon-32.png",
+      "size": 2247,
+      "sha256": "8b3f8a2e2e1425c7cfbe6acb0d0119bf49893264e65b34cc859b60edb5acb77c"
+    },
+    {
+      "url": "./assets/icons/icon-192.png",
+      "size": 25244,
+      "sha256": "33bf97fb8bc899d09e8d380b5014db03690c4d078a3dba24ead0a54e00173049"
+    },
+    {
+      "url": "./assets/icons/icon-512.png",
+      "size": 69892,
+      "sha256": "9515c7ce0058973339d70d2608ce79c5cac7b59328c070969cefef11ec58c670"
+    },
+    {
+      "url": "./assets/icons/icon-maskable-192.png",
+      "size": 22227,
+      "sha256": "3baf3b6233bf2561829883cf12b3d135203a75645a1f8d1c971244757842b5aa"
+    },
+    {
+      "url": "./assets/icons/icon-maskable-512.png",
+      "size": 63549,
+      "sha256": "a7d917e370b8360b6d2dae15c2bb622b17281d1b4fd85f0e33d7e85c23ac0895"
+    },
+    {
+      "url": "./assets/icons/icon.svg",
+      "size": 1473,
+      "sha256": "c81c849d9cf66d304281b3c8db91c850e8f936708b18252ceba443cf4fce3de3"
+    },
+    {
+      "url": "./assets/world-bg.webp",
+      "size": 246224,
+      "sha256": "27ffcd11d209c0ed5867d143120bb90590f5af05b87b945b5bb34b35ea6fa433"
+    },
+    {
+      "url": "./vendor/firebase/firebase-app-compat.js",
+      "size": 21237,
+      "sha256": "bc7b153d73228aea950273d2a75918c1409c6fbf05a9c7ce2eac975828344e2a"
+    },
+    {
+      "url": "./vendor/firebase/firebase-database-compat.js",
+      "size": 168226,
+      "sha256": "4d5eceeb3dfca69f997c88e4e24460ad2314241cb35eadda069b63a2b5d37214"
+    },
+    {
+      "url": "./vendor/fflate.min.js",
+      "size": 35397,
+      "sha256": "4e99995e82d74cc3b5524016dfb416c8233cd68abc09ff8e21a36400e567d09c"
+    }
+  ]
+}

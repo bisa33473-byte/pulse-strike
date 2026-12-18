@@ -1,0 +1,105 @@
+{
+  "note": "本地模拟：fake Firebase/内存后端；latency 为每次后端/REST 请求的人工延迟；从玩家B点击“准备就绪”到玩家A页面显示“已就绪”的墙钟时间，包含 Playwright 点击与 UI 渲染开销。非公网/真机数据。",
+  "date": "2026-12-18T15:51:27.707Z",
+  "version": "8.0.0.4",
+  "modes": {
+    "realtime": [
+      {
+        "latencyMs": 50,
+        "samplesMs": [
+          270,
+          216,
+          222
+        ],
+        "medianMs": 222,
+        "minMs": 216,
+        "maxMs": 270
+      },
+      {
+        "latencyMs": 200,
+        "samplesMs": [
+          705,
+          681,
+          687
+        ],
+        "medianMs": 687,
+        "minMs": 681,
+        "maxMs": 705
+      },
+      {
+        "latencyMs": 500,
+        "samplesMs": [
+          1574,
+          1573,
+          1571
+        ],
+        "medianMs": 1573,
+        "minMs": 1571,
+        "maxMs": 1574
+      },
+      {
+        "latencyMs": 1000,
+        "samplesMs": [
+          3114,
+          3109,
+          3111
+        ],
+        "medianMs": 3111,
+        "minMs": 3109,
+        "maxMs": 3114
+      }
+    ],
+    "polling": [
+      {
+        "latencyMs": 50,
+        "samplesMs": [
+          1431,
+          1309,
+          1312
+        ],
+        "medianMs": 1312,
+        "minMs": 1309,
+        "maxMs": 1431
+      },
+      {
+        "latencyMs": 200,
+        "samplesMs": [
+          1430,
+          1420,
+          1458
+        ],
+        "medianMs": 1430,
+        "minMs": 1420,
+        "maxMs": 1458
+      },
+      {
+        "latencyMs": 500,
+        "samplesMs": [
+          1754,
+          1714,
+          1731
+        ],
+        "medianMs": 1731,
+        "minMs": 1714,
+        "maxMs": 1754
+      },
+      {
+        "latencyMs": 1000,
+        "samplesMs": [
+          2229,
+          2260,
+          4452
+        ],
+        "medianMs": 2260,
+        "minMs": 2229,
+        "maxMs": 4452
+      }
+    ]
+  },
+  "realtimePayload": {
+    "encodedChars": 510,
+    "rawJsonBytes": 660,
+    "encodedPrefix": "PSGZ1:"
+  },
+  "payloadNote": "编码/状态样本与聊天负载：R2/R21/R41 的 gzip+base64 实测见 NETWORK_TEST_REPORT.md；本轮不把它们与 fake SSE 的字节数混为真实线上流量。"
+}

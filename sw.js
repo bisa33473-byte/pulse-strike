@@ -1,233 +1,547 @@
-/* Pulse Strike (焦土战线) — Versioned Atomic Service Worker
- * - All URLs resolved relative to registration.scope (compatible with / and /pulse-strike/)
- * - Atomic precache: if any asset fails to fetch during install, install aborts and previous version stays active
- * - Non-blocking update: NEVER calls skipWaiting() automatically; waits for user-confirmed SKIP_WAITING outside battle
- * - Strict version isolation: fetches are served ONLY from this SW's own CACHE_NAME to prevent HTML/CSS/JS version mixing
+/* Pulse Strike (焦土战线) — Resumable, Verified, Version-Isolated Service Worker
+ *
+ * v8.0.0.4 network/update rebuild:
+ * - Reads update-manifest.json supplied with this release; only files listed there enter this version's cache.
+ * - A file counts as downloaded only after fetch + body read + size/SHA-256 check.
+ * - A file counts as written only after cache.put succeeds within a timeout.
+ * - A file counts as verified only after it is read back from Cache Storage and its hash matches again.
+ * - Successful files stay in this version's cache after a failure. The next install attempt verifies and reuses them.
+ * - The cache is committed with an internal __ps_meta__ marker only when every file has been verified.
+ * - Activation removes older pulse-strike caches. New clients wait for the page updater to activate at a safe time.
+ * - Legacy clients (old caches without updater.js) trigger auto skipWaiting so an old broken updater migrates when safe.
  */
 
-const APP_VERSION = '8.0.0.2';
+const APP_VERSION = '8.0.0.4';
 const CACHE_PREFIX = 'pulse-strike-v';
 const CACHE_NAME = CACHE_PREFIX + APP_VERSION;
+const MANIFEST_REL = 'update-manifest.json';
+const PROGRESS_KEY = '__ps_progress__';
+const META_KEY = '__ps_meta__';
+const SW_PARAMS = new URL(self.location.href).searchParams;
+const FILE_TIMEOUT_MS = Math.min(60000, Math.max(500, Number(SW_PARAMS.get('file_timeout')) || 18000));
+const CACHE_WRITE_TIMEOUT_MS = Math.min(30000, Math.max(500, Number(SW_PARAMS.get('write_timeout')) || 9000));
+const CACHE_VERIFY_TIMEOUT_MS = Math.min(30000, Math.max(500, Number(SW_PARAMS.get('verify_timeout')) || 9000));
+const MANIFEST_TIMEOUT_MS = Math.min(30000, Math.max(500, Number(SW_PARAMS.get('manifest_timeout')) || 9000));
+const OVERALL_TIMEOUT_MS = Math.min(600000, Math.max(2000, Number(SW_PARAMS.get('overall_timeout')) || 180000));
+const FILE_RETRIES = Math.max(0, Math.min(3, Number(SW_PARAMS.get('file_retries')) || 2));
+const FILE_CONCURRENCY = Math.max(1, Math.min(3, Number(SW_PARAMS.get('concurrency')) || 2));
+const MAX_FILE_BYTES = 8 * 1024 * 1024;
 
-// Keep ?v= query strings strictly in sync with index.html
-const CORE_PATHS = [
-  './',
-  './index.html',
-  './style.css?v=' + APP_VERSION,
-  './account.js?v=' + APP_VERSION,
-  './social.js?v=' + APP_VERSION,
-  './script.js?v=' + APP_VERSION,
-  './pwa.js?v=' + APP_VERSION,
-  './devhub.html'
-];
+const resolveInScope = (rel) => new URL(rel, self.registration.scope).href;
+const makeError = (code, message, extra) => {
+  const err = new Error(message || code);
+  err.code = code;
+  if (extra) Object.assign(err, extra);
+  return err;
+};
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const STATIC_PATHS = [
-  './manifest.webmanifest',
-  './assets/world-bg.webp',
-  './assets/icons/icon.svg',
-  './assets/icons/favicon-32.png',
-  './assets/icons/apple-touch-icon.png',
-  './assets/icons/icon-192.png',
-  './assets/icons/icon-512.png',
-  './assets/icons/icon-maskable-192.png',
-  './assets/icons/icon-maskable-512.png',
-  './vendor/firebase/firebase-app-compat.js',
-  './vendor/firebase/firebase-database-compat.js'
-];
-
-const PRECACHE_PATHS = CORE_PATHS.concat(STATIC_PATHS);
-
-function resolveInScope(relPath) {
-  return new URL(relPath, self.registration.scope).href;
+function friendlyError(error, file) {
+  const code = error && error.code || 'install_failed';
+  const messages = {
+    offline: '当前离线，无法下载新版本。恢复网络后会自动重试。',
+    network: '连接更新服务器失败，请检查网络后重试。',
+    timeout: '下载超时，请检查网络后重试。',
+    body_timeout: '读取资源正文超时，请重试。',
+    http_404: '远端资源缺失（HTTP 404），可能是部署不完整。',
+    http_403: '远端拒绝访问资源（HTTP 403）。',
+    http_500: '远端服务器暂时异常（HTTP 5xx）。',
+    hash_mismatch: '资源校验失败，已拒绝写入缓存。',
+    size_mismatch: '资源大小与清单不符，已拒绝写入缓存。',
+    cache_write_timeout: '缓存写入超时，旧版本仍可使用。',
+    cache_verify_timeout: '缓存写入后校验超时，旧版本仍可使用。',
+    cache_read_timeout: '读取缓存超时，请重试。',
+    manifest_timeout: '读取更新清单超时。',
+    manifest_http: '更新清单获取失败，可能是发布尚未完成。',
+    manifest_invalid: '更新清单格式无效，已停止安装。',
+    manifest_version: '远端清单与本版更新器不一致，已停止安装。',
+    manifest_empty: '更新清单为空，已停止安装。',
+    overall_timeout: '整体更新超时，已安全保留旧版本，可稍后重试。',
+    crypto_unavailable: '浏览器不支持资源完整性校验，已安全停止更新。'
+  };
+  return {
+    code,
+    message: messages[code] || (error && error.message) || '更新失败，请重试。',
+    httpStatus: error && error.httpStatus || 0,
+    file: file || (error && error.file) || ''
+  };
 }
 
-async function broadcastProgress(loaded, total, status) {
+async function readMeta(cache) {
+  try {
+    const res = await withTimeout(cache.match(resolveInScope(META_KEY)), CACHE_VERIFY_TIMEOUT_MS, 'cache_read_timeout');
+    if (!res) return null;
+    const raw = await withTimeout(res.text(), CACHE_VERIFY_TIMEOUT_MS, 'cache_read_timeout');
+    const meta = JSON.parse(raw);
+    if (!meta || meta.version !== APP_VERSION || !meta.committed) return null;
+    return meta;
+  } catch {
+    return null;
+  }
+}
+
+function withTimeout(promise, ms, code) {
+  let timer;
+  return Promise.race([
+    promise.finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(makeError(code, code)), ms);
+    })
+  ]);
+}
+
+async function sha256Hex(bytes) {
+  if (!self.crypto || !self.crypto.subtle) throw makeError('crypto_unavailable', 'crypto.subtle unavailable');
+  const digest = await self.crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function fetchBuffer(url, timeoutMs, timeoutCode) {
+  const ctrl = new AbortController();
+  let timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  let response;
+  try {
+    response = await fetch(new Request(url, { cache: 'reload', credentials: 'same-origin' }), { signal: ctrl.signal });
+    if (!response || !response.ok) {
+      const err = makeError('http_' + (response ? response.status : 'network'), 'HTTP ' + (response ? response.status : 'network'));
+      err.httpStatus = response ? response.status : 0;
+      throw err;
+    }
+    // Keep the same abort timer through response body consumption. A headers-only timeout is not enough.
+    const buf = await response.arrayBuffer();
+    return { buffer: buf, contentType: response.headers.get('content-type') || 'application/octet-stream' };
+  } catch (err) {
+    if (err && err.name === 'AbortError') throw makeError(timeoutCode || 'timeout', 'aborted');
+    if (err && err.code) throw err;
+    throw makeError('network', err && err.message || 'network error');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function loadManifest() {
+  let res;
+  try {
+    res = await fetchBuffer(resolveInScope(MANIFEST_REL + '?t=' + Date.now()), MANIFEST_TIMEOUT_MS, 'manifest_timeout');
+  } catch (err) {
+    if (err && err.code && err.code.startsWith('http_')) {
+      throw makeError('manifest_http', err.message, { httpStatus: err.httpStatus });
+    }
+    throw err;
+  }
+  let text;
+  try {
+    text = new TextDecoder().decode(res.buffer);
+  } catch {
+    throw makeError('manifest_invalid', 'manifest decode failed');
+  }
+  let manifest;
+  try {
+    manifest = JSON.parse(text);
+  } catch {
+    throw makeError('manifest_invalid', 'manifest JSON malformed');
+  }
+  if (!manifest || manifest.schema !== 1 || !Array.isArray(manifest.files) || !manifest.files.length) {
+    throw makeError('manifest_invalid', 'manifest schema or file list invalid');
+  }
+  if (manifest.version !== APP_VERSION) {
+    throw makeError('manifest_version', 'manifest version mismatch');
+  }
+  if (manifest.files.length > 128) throw makeError('manifest_invalid', 'manifest has too many files');
+  const scope = new URL(self.registration.scope);
+  const seen = new Set();
+  for (const item of manifest.files) {
+    if (!item || typeof item.url !== 'string' || !/^[a-f0-9]{64}$/i.test(String(item.sha256 || '')) ||
+        !Number.isInteger(item.size) || item.size < 0 || item.size > MAX_FILE_BYTES) {
+      throw makeError('manifest_invalid', 'manifest file entry invalid');
+    }
+    let resolved;
+    try {
+      resolved = new URL(item.url, scope);
+    } catch {
+      throw makeError('manifest_invalid', 'manifest URL invalid');
+    }
+    if (resolved.origin !== self.location.origin || !resolved.pathname.startsWith(scope.pathname)) {
+      throw makeError('manifest_invalid', 'manifest URL out of scope');
+    }
+    if (seen.has(resolved.href)) throw makeError('manifest_invalid', 'duplicate manifest URL');
+    seen.add(resolved.href);
+  }
+  if (!seen.has(resolveInScope('./index.html'))) throw makeError('manifest_empty', 'index.html missing from manifest');
+  manifest._digest = await sha256Hex(new TextEncoder().encode(text));
+  return manifest;
+}
+
+async function broadcast(payload) {
+  // Send structured progress to the new updater and legacy progress to older pwa.js clients.
   try {
     const clients = await self.clients.matchAll({ includeUncontrolled: true, type: 'window' });
     for (const client of clients) {
-      client.postMessage({
-        type: 'PS_CACHE_PROGRESS',
-        version: APP_VERSION,
-        loaded,
-        total,
-        status
-      });
-    }
-  } catch {
-    // Ignore messaging errors during background install
-  }
-}
-
-async function fetchWithRetry(url, retries = 3, timeoutMs = 12000) {
-  let lastErr;
-  for (let attempt = 0; attempt < retries; attempt++) {
-    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
-    try {
-      const req = new Request(url, { cache: 'reload', credentials: 'same-origin' });
-      const res = await fetch(req, ctrl ? { signal: ctrl.signal } : undefined);
-      if (timer) clearTimeout(timer);
-      if (res && res.ok && (res.type === 'basic' || res.type === 'default')) {
-        return res;
+      try {
+        client.postMessage(Object.assign({ type: 'PS_UPDATE', version: APP_VERSION, updatedAt: Date.now() }, payload));
+      } catch {}
+      if (payload.legacy) {
+        try {
+          client.postMessage({
+            type: 'PS_CACHE_PROGRESS',
+            version: APP_VERSION,
+            loaded: payload.legacy.loaded,
+            total: payload.legacy.total,
+            status: payload.legacy.status
+          });
+        } catch {}
       }
-      lastErr = new Error('HTTP ' + (res ? res.status : 'network'));
-    } catch (err) {
-      if (timer) clearTimeout(timer);
-      lastErr = err;
     }
-    if (attempt < retries - 1) {
-      await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
-    }
-  }
-  throw lastErr || new Error('Fetch failed');
+  } catch {}
 }
 
-async function findInExistingCaches(url, oldCaches) {
-  for (const cache of oldCaches) {
-    try {
-      const hit = await cache.match(url);
-      if (hit && hit.ok) return hit.clone();
-    } catch {
-      // Ignore individual cache read issues
-    }
+async function verifyCacheEntry(cache, file) {
+  const key = resolveInScope(file.url);
+  try {
+    const hit = await withTimeout(cache.match(key), CACHE_VERIFY_TIMEOUT_MS, 'cache_read_timeout');
+    if (!hit) return false;
+    const buf = await withTimeout(hit.arrayBuffer(), CACHE_VERIFY_TIMEOUT_MS, 'cache_verify_timeout');
+    if (buf.byteLength !== file.size) return false;
+    const digest = await sha256Hex(buf);
+    return digest.toLowerCase() === file.sha256.toLowerCase();
+  } catch (err) {
+    if (err && err.code === 'cache_read_timeout') return false;
+    return false;
   }
-  return null;
+}
+
+async function writeCacheEntry(cache, file, buffer, contentType) {
+  const key = resolveInScope(file.url);
+  const headers = new Headers();
+  headers.set('Content-Type', contentType || 'application/octet-stream');
+  headers.set('Content-Length', String(buffer.byteLength));
+  headers.set('X-PS-SHA256', file.sha256.toLowerCase());
+  headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  const response = new Response(buffer, { status: 200, statusText: 'OK', headers });
+  await withTimeout(cache.put(key, response), CACHE_WRITE_TIMEOUT_MS, 'cache_write_timeout');
+}
+
+async function putInternal(cache, rel, text) {
+  const key = resolveInScope(rel);
+  await withTimeout(cache.put(key, new Response(text, {
+    status: 200,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
+  })), CACHE_WRITE_TIMEOUT_MS, 'cache_write_timeout');
+}
+
+async function detectLegacyMigration() {
+  try {
+    const keys = await caches.keys();
+    const old = keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME);
+    if (!old.length) return false;
+    for (const name of old) {
+      try {
+        const cache = await caches.open(name);
+        const requests = await cache.keys();
+        // Releases from 8.0.0.4 onward contain updater.js. Older releases do not.
+        if (!requests.some((req) => /\/updater\.js(?:$|\?)/.test(new URL(req.url).pathname + new URL(req.url).search))) {
+          return true;
+        }
+      } catch {
+        return true;
+      }
+    }
+  } catch {}
+  return false;
+}
+
+async function runInstall(event) {
+  const startedAt = Date.now();
+  let cache = null;
+  let progress = {
+    version: APP_VERSION,
+    state: 'downloading',
+    phase: 'downloading',
+    total: 0,
+    verified: 0,
+    downloaded: 0,
+    written: 0,
+    reused: 0,
+    file: '',
+    startedAt,
+    updatedAt: startedAt,
+    error: null,
+    attempt: 1
+  };
+  let errorObj = null;
+  try {
+    if (!self.crypto || !self.crypto.subtle) throw makeError('crypto_unavailable', 'crypto.subtle unavailable');
+    const legacyMigration = await detectLegacyMigration();
+    cache = await caches.open(CACHE_NAME);
+    await broadcast({ state: 'checking', phase: 'checking', legacy: { loaded: 0, total: 0, status: 'downloading' } });
+    const manifest = await loadManifest();
+    progress.total = manifest.files.length;
+    progress.build = manifest.build || '';
+    progress.notes = manifest.notes || '';
+    await putInternal(cache, PROGRESS_KEY, JSON.stringify(progress));
+    await broadcast(progress);
+
+    // A previously committed cache for this exact manifest can complete immediately after a quick check.
+    const prevMeta = await readMeta(cache);
+    if (prevMeta && prevMeta.manifestDigest === manifest._digest) {
+      let allOk = true;
+      for (const file of manifest.files) {
+        if (!(await verifyCacheEntry(cache, file))) { allOk = false; break; }
+      }
+      if (allOk) {
+        progress.verified = manifest.files.length;
+        progress.reused = manifest.files.length;
+        progress.phase = 'completed';
+        progress.state = 'installed';
+        progress.updatedAt = Date.now();
+        await putInternal(cache, PROGRESS_KEY, JSON.stringify(progress));
+        await broadcast(Object.assign({}, progress, { legacy: { loaded: progress.total, total: progress.total, status: 'ready' } }));
+        // Do not await skipWaiting() inside waitUntil: it resolves after activation, which waits for install to finish.
+        if (legacyMigration) autoPromoteLegacy();
+        return;
+      }
+    }
+
+    let cursor = 0;
+    let firstError = null;
+    const inFlight = new Set();
+
+    const update = async () => {
+      progress.updatedAt = Date.now();
+      try { await putInternal(cache, PROGRESS_KEY, JSON.stringify(progress)); } catch {}
+    };
+    const emit = async () => {
+      progress.updatedAt = Date.now();
+      await broadcast(Object.assign({}, progress, { legacy: { loaded: progress.verified, total: progress.total, status: 'downloading' } }));
+    };
+
+    async function processFile(file) {
+      if (Date.now() - startedAt > OVERALL_TIMEOUT_MS) throw makeError('overall_timeout', 'overall timeout');
+      // Reuse a verified earlier file from this same version cache (resume after tab/SW interruption).
+      progress.file = file.url;
+      progress.phase = 'verifying';
+      await emit();
+      if (await verifyCacheEntry(cache, file)) {
+        progress.reused++;
+        progress.verified++;
+        progress.state = progress.verified >= progress.total ? 'writing' : 'downloading';
+        await update();
+        await emit();
+        return;
+      }
+      let lastErr = null;
+      for (let attempt = 0; attempt <= FILE_RETRIES; attempt++) {
+        if (Date.now() - startedAt > OVERALL_TIMEOUT_MS) throw makeError('overall_timeout', 'overall timeout');
+        try {
+          progress.phase = 'downloading';
+          await emit();
+          const fetched = await fetchBuffer(resolveInScope(file.url), FILE_TIMEOUT_MS, 'timeout');
+          if (fetched.buffer.byteLength !== file.size) {
+            throw makeError('size_mismatch', 'size ' + fetched.buffer.byteLength + ' != ' + file.size);
+          }
+          const digest = await sha256Hex(fetched.buffer);
+          if (digest.toLowerCase() !== file.sha256.toLowerCase()) throw makeError('hash_mismatch', 'hash mismatch');
+          progress.downloaded++;
+          progress.phase = 'writing';
+          await emit();
+          await writeCacheEntry(cache, file, fetched.buffer, fetched.contentType);
+          progress.written++;
+          progress.phase = 'verifying';
+          await emit();
+          if (!(await verifyCacheEntry(cache, file))) throw makeError('hash_mismatch', 'cache verify mismatch');
+          progress.verified++;
+          progress.state = progress.verified >= progress.total ? 'writing' : 'downloading';
+          await update();
+          await emit();
+          return;
+        } catch (err) {
+          lastErr = err;
+          const status = err && err.httpStatus;
+          const retryable = !(status >= 400 && status < 500 && status !== 408 && status !== 429);
+          if (!retryable || attempt >= FILE_RETRIES) throw err;
+          await sleep(350 * (attempt + 1));
+        }
+      }
+      throw lastErr || makeError('install_failed', 'file failed');
+    }
+
+    async function worker() {
+      while (!firstError) {
+        const idx = cursor++;
+        if (idx >= manifest.files.length) return;
+        if (Date.now() - startedAt > OVERALL_TIMEOUT_MS) throw makeError('overall_timeout', 'overall timeout');
+        const file = manifest.files[idx];
+        try {
+          await processFile(file);
+        } catch (err) {
+          err.file = err.file || file.url;
+          firstError = firstError || err;
+          return;
+        }
+      }
+    }
+
+    const workers = Array.from({ length: Math.min(FILE_CONCURRENCY, manifest.files.length) }, () => worker());
+    await Promise.all(workers);
+    if (firstError) throw firstError;
+    if (Date.now() - startedAt > OVERALL_TIMEOUT_MS) throw makeError('overall_timeout', 'overall timeout');
+    if (progress.verified !== manifest.files.length) throw makeError('install_failed', 'verified count mismatch');
+
+    // Final commit marker: only present when every file was written and re-read with a matching hash.
+    progress.phase = 'writing';
+    progress.state = 'writing';
+    await emit();
+    // Remove entries that are not in this release, leaving current progress/meta untouched.
+    try {
+      const allowed = new Set(manifest.files.map((f) => resolveInScope(f.url)));
+      allowed.add(resolveInScope(PROGRESS_KEY));
+      allowed.add(resolveInScope(META_KEY));
+      const keys = await cache.keys();
+      await Promise.all(keys.filter((r) => !allowed.has(r.url)).map((r) => cache.delete(r).catch(() => {})));
+    } catch {}
+    const meta = {
+      schema: 1, version: APP_VERSION, build: manifest.build || '', notes: manifest.notes || '',
+      manifestDigest: manifest._digest, total: manifest.files.length, verified: manifest.files.length,
+      committed: true, installedAt: Date.now(), legacyMigration
+    };
+    await putInternal(cache, META_KEY, JSON.stringify(meta));
+    const metaRead = await readMeta(cache);
+    if (!metaRead || metaRead.manifestDigest !== manifest._digest) throw makeError('cache_write_timeout', 'meta commit verify failed');
+    progress.phase = 'completed';
+    progress.state = 'installed';
+    progress.error = null;
+    await putInternal(cache, PROGRESS_KEY, JSON.stringify(progress));
+    await broadcast(Object.assign({}, progress, { legacy: { loaded: progress.total, total: progress.total, status: 'ready' }, meta }));
+    // Only legacy migrations auto-activate. New updater clients explicitly call SKIP_WAITING after returning to a safe screen.
+    if (legacyMigration) autoPromoteLegacy();
+  } catch (err) {
+    errorObj = friendlyError(err, err && err.file);
+    progress.state = 'failed';
+    progress.phase = 'failed';
+    progress.error = errorObj;
+    progress.finishedAt = Date.now();
+    if (cache) {
+      try { await putInternal(cache, PROGRESS_KEY, JSON.stringify(progress)); } catch {}
+    }
+    await broadcast(Object.assign({}, progress, { legacy: { loaded: progress.verified || 0, total: progress.total || 0, status: 'failed' }, error: errorObj }));
+    throw err;
+  }
 }
 
 self.addEventListener('install', (event) => {
-  event.waitUntil((async () => {
-    const total = PRECACHE_PATHS.length;
-    let loaded = 0;
-    const fetchedEntries = [];
-
-    await broadcastProgress(0, total, 'downloading');
-
-    try {
-      // Reuse immutable static assets from previous versioned caches so mobile updates only download the 5 core files
-      const existingKeys = (await caches.keys()).filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME);
-      const oldCaches = await Promise.all(existingKeys.map((k) => caches.open(k)));
-
-      const queue = CORE_PATHS.map((p) => ({ relPath: p, reuse: false }))
-        .concat(STATIC_PATHS.map((p) => ({ relPath: p, reuse: true })));
-      let cursor = 0;
-
-      // Limit concurrency to 2 to avoid mobile TLS/packet drops on direct GitHub Pages connections
-      async function worker() {
-        while (cursor < queue.length) {
-          const item = queue[cursor++];
-          const url = resolveInScope(item.relPath);
-          let res = item.reuse ? await findInExistingCaches(url, oldCaches) : null;
-          if (!res) {
-            res = await fetchWithRetry(url, 3, 12000);
-          }
-          fetchedEntries.push([url, res]);
-          loaded += 1;
-          await broadcastProgress(loaded, total, 'downloading');
-        }
-      }
-
-      await Promise.all([worker(), worker()]);
-
-      // Open isolated version cache and write all validated entries atomically
-      const cache = await caches.open(CACHE_NAME);
-      await Promise.all(fetchedEntries.map(([url, res]) => cache.put(url, res)));
-      await broadcastProgress(total, total, 'ready');
-    } catch (err) {
-      // Clean up partial new cache on failure so rollback to previous version is completely clean
-      await caches.delete(CACHE_NAME).catch(() => {});
-      await broadcastProgress(loaded, total, 'failed');
-      throw err;
-    }
-  })());
+  event.waitUntil(runInstall(event));
 });
+
+// Old 7.x/8.0.0.x updaters never send SKIP_WAITING by themselves. Promote only this legacy migration,
+// fire-and-forget during install plus a short post-install retry; awaiting skipWaiting() inside waitUntil deadlocks.
+function autoPromoteLegacy() {
+  const promote = () => { try { self.skipWaiting().catch(() => {}); } catch {} };
+  promote();
+  setTimeout(promote, 250);
+}
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    const keys = await caches.keys();
-    await Promise.all(
-      keys
-        .filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME)
-        .map((k) => caches.delete(k))
-    );
-    await self.clients.claim();
+    try {
+      const keys = await caches.keys();
+      const obsolete = keys.filter((k) => k !== CACHE_NAME && (k.startsWith(CACHE_PREFIX) || k.startsWith('pulse-strike-stage-')));
+      await Promise.all(obsolete.map((k) => caches.delete(k).catch(() => {})));
+    } catch {}
+    try { await self.clients.claim(); } catch {}
   })());
 });
 
 self.addEventListener('message', (event) => {
   const msg = event.data;
   if (!msg || typeof msg !== 'object') return;
-
   if (msg.type === 'SKIP_WAITING') {
     self.skipWaiting();
     return;
   }
-
-  if (msg.type === 'GET_SW_VERSION' && event.ports && event.ports[0]) {
-    event.ports[0].postMessage({ version: APP_VERSION, cacheName: CACHE_NAME });
+  if (event.ports && event.ports[0]) {
+    if (msg.type === 'GET_SW_VERSION') {
+      event.ports[0].postMessage({ version: APP_VERSION, cacheName: CACHE_NAME });
+    } else if (msg.type === 'GET_CACHE_META') {
+      caches.open(CACHE_NAME).then((cache) => readMeta(cache)).then((meta) => {
+        event.ports[0].postMessage({ version: APP_VERSION, meta });
+      }).catch(() => event.ports[0].postMessage({ version: APP_VERSION, meta: null }));
+    }
   }
 });
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
+  let url;
+  try { url = new URL(req.url); } catch { return; }
+  let scope;
+  try { scope = new URL(self.registration.scope); } catch { return; }
+  if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
+  const rel = url.pathname.slice(scope.pathname.length);
 
-  const url = new URL(req.url);
-  if(url.pathname.endsWith('/api/hub'))return;
-  const scopeUrl = new URL(self.registration.scope);
-
-  // Never intercept cross-origin requests (e.g., Firebase Realtime Database) or out-of-scope paths
-  if (url.origin !== scopeUrl.origin) return;
-  if (!url.pathname.startsWith(scopeUrl.pathname)) return;
-  if (['devhub.html','devhub'].includes(url.pathname.slice(scopeUrl.pathname.length))) {
-    event.respondWith((async()=>{
-      const cache=await caches.open(CACHE_NAME);
-      const hit=await cache.match(resolveInScope('./devhub.html'));
-      if(!hit)return fetch(req);
-      return hit.redirected?new Response(hit.body,{headers:hit.headers,status:hit.status}):hit;
+  // APIs and update metadata must reach the network directly.
+  if (url.pathname.endsWith('/api/hub')) return;
+  if (rel === 'version.json' || rel === 'update-manifest.json') {
+    event.respondWith((async () => {
+      try {
+        return await fetch(new Request(req.url, { cache: 'no-store', credentials: 'same-origin' }));
+      } catch {
+        return new Response(rel === 'version.json' ? '{"offline":true}' : '{}', {
+          status: 503,
+          headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
+        });
+      }
     })());
     return;
   }
-
-  // Always fetch version.json from network (never serve stale version metadata from cache)
-  if (url.pathname.endsWith('/version.json') || url.pathname === scopeUrl.pathname + 'version.json') {
-    event.respondWith(
-      fetch(req, { cache: 'no-store' }).catch(() => new Response('{"offline":true}', {
-        status: 503,
-        headers: { 'Content-Type': 'application/json; charset=utf-8' }
-      }))
-    );
-    return;
-  }
+  // Rescue page and its tiny public API must never be replaced by an old cached shell.
+  if (rel === 'repair.html' || rel === 'repair' || rel === 'sw.js') return;
 
   event.respondWith((async () => {
-    // Strictly open ONLY this Service Worker's own versioned cache to prevent mixing versions
-    const cache = await caches.open(CACHE_NAME);
+    let cache;
+    try { cache = await caches.open(CACHE_NAME); } catch { return fetch(req).catch(() => new Response('', { status: 503 })); }
+    const meta = await readMeta(cache);
 
-    // 1. Navigation requests: serve version-matched cached index.html immediately (offline-first startup)
     if (req.mode === 'navigate') {
-      const indexUrl = resolveInScope('./index.html');
-      const cachedIndex = await cache.match(indexUrl);
-      if (cachedIndex) return cachedIndex;
-
-      try {
-        const netRes = await fetch(req);
-        if (netRes && netRes.ok) {
-          cache.put(indexUrl, netRes.clone()).catch(() => {});
+      if (rel === '' || rel === 'index.html') {
+        if (meta) {
+          const indexUrl = resolveInScope('./index.html');
+          const hit = await cache.match(indexUrl);
+          if (hit) return hit;
         }
-        return netRes;
-      } catch {
-        return new Response('离线状态且本地缓存未就绪，请联网后刷新一次。', {
-          status: 503,
-          headers: { 'Content-Type': 'text/plain; charset=utf-8' }
-        });
+        try {
+          const net = await fetch(req);
+          if (net && net.ok && meta) cache.put(resolveInScope('./index.html'), net.clone()).catch(() => {});
+          return net;
+        } catch {
+          if (!meta) {
+            const fallback = await cache.match(resolveInScope('./index.html')).catch(() => null);
+            if (fallback) return fallback;
+          }
+          return new Response('<!doctype html><meta charset="utf-8"><title>焦土战线 · 离线</title><body style="background:#071321;color:#eaf4fa;font:16px system-ui;padding:32px">离线状态且本版离线缓存尚未完成。请恢复网络后刷新；若反复出现，打开 <a style="color:#ffda91" href="./repair.html">更新救援页</a>。</body>', {
+            status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }
+          });
+        }
       }
+      // Unknown navigations are never replaced with index.html; let the static host answer (404 etc).
+      try { return await fetch(req); } catch { return new Response('离线', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }); }
     }
 
-    // 2. Exact match inside this version's cache
+    if (!meta) {
+      // Never serve partial/uncommitted cache entries.
+      try { return await fetch(req); } catch { return new Response('', { status: 503, statusText: 'Offline' }); }
+    }
+
     const cached = await cache.match(req);
     if (cached) return cached;
 
-    // 3. Fallback to network for non-precached same-origin requests without polluting versioned core assets
+    const buildVersion = url.searchParams.get('v');
+    if (buildVersion && buildVersion !== APP_VERSION) {
+      // Never mix this release's assets with a different ?v= module.
+      return new Response('版本缓存不匹配，请刷新页面或打开更新救援页。', {
+        status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }
+      });
+    }
     try {
       return await fetch(req);
     } catch {

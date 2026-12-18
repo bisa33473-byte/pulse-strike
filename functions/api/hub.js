@@ -2,7 +2,21 @@
 const result=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}})
 const string=(v,n=12000)=>typeof v==='string'&&v.length<=n
 export async function onRequest({env,request}){
- const bucket=env.HUB,url=new URL(request.url),file=url.searchParams.get('file')
+ const url=new URL(request.url)
+ // Recovery entry that older service workers already bypass (/api/hub is excluded from their fetch handler).
+ // It must return the HTML itself (not a redirect), because an old SW would intercept a navigation to /repair.html.
+ if(request.method==='GET'&&url.searchParams.get('repair')==='1'){
+  if(env.ASSETS){
+   try{
+    const root=url.pathname.replace(/\/api\/hub\/?$/,'/')
+    const target=new URL(root+'repair.html',url.origin)
+    const asset=await env.ASSETS.fetch(new Request(target.toString(),{method:'GET',headers:{'Accept':'text/html'}}))
+    if(asset.ok)return new Response(asset.body,{status:200,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-PS-Repair':'1'}})
+   }catch{}
+  }
+  return new Response('<!doctype html><meta charset="utf-8"><title>更新救援不可用</title><body style="background:#061321;color:#eaf4fa;font:16px system-ui;padding:28px"><h1>更新救援暂不可用</h1><p>当前部署没有提供静态资源绑定（ASSETS）。请直接打开 <a style="color:#ffe4ac" href="./repair.html">repair.html</a>，或确认 Cloudflare Pages 已包含本仓库根目录的 repair.html。GitHub Pages 旧版缓存的限制见 REPAIR_GUIDE.md。</p></body>',{status:503,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}})
+ }
+ const bucket=env.HUB,file=url.searchParams.get('file')
  if(!bucket||!env.HUB_DEV||!env.HUB_TEST||env.HUB_DEV===env.HUB_TEST)return result({},503)
  const token=request.headers.get('authorization')
  const role=token==='Bearer '+env.HUB_DEV?'dev':token==='Bearer '+env.HUB_TEST?'tester':''

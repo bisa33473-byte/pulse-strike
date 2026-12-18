@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#061321">
+<title>更新救援 · 焦土战线</title>
+<style>
+  :root { color-scheme: dark; --teal:#78f6e3; --gold:#ffe4ac; --ink:#061321; --panel:#0e2235; --line:#355268; --soft:#a9c0d0; --bad:#ffb59e; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body { background: radial-gradient(1100px 650px at 78% -8%, #1a3c4a 0%, #0c1b2d 42%, #061321 100%); color: #eaf4fa; font: 15px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; padding: max(18px, env(safe-area-inset-top)) 14px max(28px, env(safe-area-inset-bottom)); }
+  .wrap { width: min(96vw, 680px); margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 12px; padding: 8px 2px 18px; }
+  .sigil { width: 42px; height: 42px; border-radius: 12px; border: 1px solid #897958; display: grid; place-items: center; color: var(--gold); background: #0c2033; font-size: 21px; box-shadow: 0 8px 24px #0007; }
+  h1 { font-size: clamp(21px, 5vw, 27px); margin: 0; color: var(--gold); letter-spacing: .04em; }
+  header small { display: block; color: var(--soft); font-size: 11.5px; letter-spacing: .09em; margin-top: 2px; }
+  .card { background: linear-gradient(135deg, #12283cfa, #081624fa); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: 0 20px 54px #0007; margin-bottom: 12px; }
+  .lead { color: #c9dce8; margin: 0 0 12px; }
+  .lead b { color: var(--teal); font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0 14px; }
+  .cell { border: 1px solid #2b4459; background: #081828aa; border-radius: 9px; padding: 8px 10px; min-width: 0; }
+  .cell span { display: block; color: #8fa9bb; font-size: 11.5px; }
+  .cell b { display: block; font-size: 13.5px; overflow-wrap: anywhere; }
+  .stage { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 8px 0 5px; }
+  .stage strong { color: var(--gold); }
+  .stage small { color: var(--soft); font-variant-numeric: tabular-nums; }
+  .track { height: 10px; background: #061420; border: 1px solid #2d485c; border-radius: 999px; overflow: hidden; }
+  .track i { display: block; width: 0; height: 100%; background: linear-gradient(90deg, #58e1ca, #ffe7aa); transition: width .24s ease; }
+  .detail { color: var(--soft); font-size: 12.5px; margin: 7px 0 0; overflow-wrap: anywhere; }
+  .status { border-radius: 9px; padding: 9px 11px; margin: 10px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+  .status.info { border: 1px solid #38617a; background: #0b2234; color: #bfe6f1; }
+  .status.ok { border: 1px solid #2f7d76; background: #082321; color: #a9f8e9; }
+  .status.err { border: 1px solid #8e4d48; background: #2a1514; color: var(--bad); }
+  .status.warn { border: 1px solid #8b6b3a; background: #261c0e; color: #ffe0a0; }
+  .actions { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 13px; }
+  button { font: 600 14px/1.2 inherit; min-height: 44px; padding: 10px 16px; border-radius: 9px; cursor: pointer; border: 1px solid transparent; }
+  button.gold { color: #251908; background: linear-gradient(105deg, #e4ae61, #ffe7aa 52%, #f4bc6b); border-color: #ffedb5; }
+  button.sec { color: #e6f3fa; background: #142c40; border-color: #4b687e; }
+  button:disabled { opacity: .45; cursor: default; }
+  details { margin-top: 10px; color: #b6cad7; font-size: 12.5px; }
+  summary { cursor: pointer; color: var(--gold); font-weight: 600; }
+  details p, details li { color: #b6cad7; }
+  code { background: #071522; border: 1px solid #264155; border-radius: 4px; padding: 1px 5px; color: #d8f6f0; overflow-wrap: anywhere; font-size: 12px; }
+  .log { background: #05111d; border: 1px solid #263f52; border-radius: 9px; margin-top: 10px; padding: 8px 10px; max-height: 160px; overflow: auto; font: 11.5px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; color: #a9c7d4; white-space: pre-wrap; overflow-wrap: anywhere; }
+  ol.steps { margin: 8px 0 0; padding-left: 21px; color: #c7dce7; }
+  ol.steps li { margin: 5px 0; }
+  .muted { color: #8da8b8; font-size: 12px; }
+  .pill { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 999px; border: 1px solid #3a5a6e; color: #b9d7e5; background: #091b2b; margin-right: 4px; }
+  @media (max-width: 360px) { .grid { grid-template-columns: 1fr; } .actions button { flex: 1; } }
+  @media (prefers-reduced-motion: reduce) { .track i { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="sigil" aria-hidden="true">✦</div>
+    <div><h1>更新救援</h1><small>PULSE STRIKE · RECOVERY CONSOLE</small></div>
+  </header>
+
+  <section class="card">
+    <p class="lead">这个页面<b>不加载游戏脚本或旧更新器</b>，只检查和修复本游戏的 Service Worker 与离线缓存。你的<b>账号、单机存档、设置和聊天草稿不会被清理</b>；它不会使用旧的缓存页顶替自己。</p>
+    <div class="grid">
+      <div class="cell"><span>当前页面来源</span><b id="origin">—</b></div>
+      <div class="cell"><span>网络状态</span><b id="net">—</b></div>
+      <div class="cell"><span>旧缓存版本</span><b id="oldCaches">检查中…</b></div>
+      <div class="cell"><span>Service Worker</span><b id="swState">检查中…</b></div>
+      <div class="cell"><span>目标版本</span><b id="target">尚未取得</b></div>
+      <div class="cell"><span>更新器</span><b id="engine">等待开始</b></div>
+    </div>
+    <div class="stage"><strong id="stage">准备修复</strong><small id="progressText">等待开始</small></div>
+    <div class="track" role="progressbar" aria-label="修复进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="bar"></i></div>
+    <div class="detail" id="detail">将重新读取远端版本，下载并校验新版离线资源，然后自动回到最新游戏。</div>
+    <div class="status info" id="status" role="status">尚未开始。保持联网，点击「开始修复」。</div>
+    <div class="actions">
+      <button class="gold" id="start" type="button">开始修复</button>
+      <button class="sec" id="retry" type="button" hidden>重试</button>
+      <button class="sec" id="go" type="button" hidden>重新打开最新游戏</button>
+    </div>
+    <div class="log" id="log" aria-label="修复日志"></div>
+    <details>
+      <summary>如果这个页面在旧版应用里打不开（重要）</summary>
+      <p>旧版 Service Worker 会拦截普通页面导航，直接返回旧版首页，因此 <code>/repair.html</code> 在卡住的旧版里可能仍显示旧界面。旧版代码对 <code>/api/hub</code> 有明确的放行规则，所以请使用下面的入口：</p>
+      <ol class="steps">
+        <li><b>Cloudflare Pages 部署（推荐救援入口）</b>：把本站同一版本部署到 Cloudflare Pages，然后打开 <code>https://你的站点/api/hub?repair=1</code>。该路径由 <code>functions/api/hub.js</code> 直接返回本救援页，不经过旧版缓存拦截。在此页面修复的是当前域名的旧缓存；如果旧应用装在 GitHub Pages 域名，请打开该 GitHub Pages 对应站点部署的 Cloudflare 镜像，或按下一条手工处理 GitHub Pages 站点。</li>
+        <li><b>只能在 GitHub Pages 的旧版应用</b>：GitHub Pages 不能运行服务端函数，旧版同域导航没有可靠的纯静态绕过方式。请在 iPhone「设置 → Safari → 高级 → 网站数据」或安卓 Chrome「站点设置 → 存储」中仅清除此站点的数据，再重新打开最新网址。注意：这会清掉该站点本机的单机存档和登录状态，请先在仍可用的旧版里用「离线、安装与存档管理 → 导出备份文件」备份（若旧版还能打开管理面板）。</li>
+        <li>新版页面更新正常时，直接打开 <code>/repair.html</code> 即可；新版 Service Worker 不会拦截该页面。</li>
+      </ol>
+      <p>如果使用 GitHub Pages 仓库但希望永久获得救援入口，建议另外在 Cloudflare Pages 连接同一仓库（免费、无需改代码），仅用于救援与备用访问。详见 <code>REPAIR_GUIDE.md</code>。</p>
+    </details>
+    <details>
+      <summary>它具体会修改什么？</summary>
+      <p>它只操作当前站点根路径的 Service Worker 注册和 <code>pulse-strike-v*</code> 离线缓存：触发新版 Service Worker 安装、等待新资源全部写入并通过 SHA-256 校验、请求新版接管，然后跳转。它不调用 <code>localStorage.clear()</code>、不删除 IndexedDB、不修改 Firebase 云端数据，只更新当前站点的离线资源与注册。</p>
+    </details>
+  </section>
+  <p class="muted" style="text-align:center">圣魔机缘 · 焦土战线　更新救援页　·　只在可信的本站与网络下使用</p>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  // Works both at /repair.html and at the old-SW-bypass URL /api/hub?repair=1.
+  var path = location.pathname;
+  var rootPath = /\/api\/hub\/?$/.test(path) ? path.replace(/api\/hub\/?$/, '') : path.replace(/[^/]*$/, '');
+  var ROOT = new URL(rootPath || '/', location.origin).href;
+  var PREFIX = 'pulse-strike-v';
+  var $ = function (id) { return document.getElementById(id); };
+  var els = { origin: $('origin'), net: $('net'), oldCaches: $('oldCaches'), swState: $('swState'), target: $('target'), engine: $('engine'), stage: $('stage'), progressText: $('progressText'), bar: $('bar'), detail: $('detail'), status: $('status'), start: $('start'), retry: $('retry'), go: $('go'), log: $('log') };
+  var running = false, latest = null, reg = null, attempt = 0, activeWatch = null, lastVersionState = {};
+  els.origin.textContent = location.host + (rootPath || '/');
+  els.net.textContent = navigator.onLine ? '在线' : '离线';
+  function log(text) {
+    var t = new Date().toLocaleTimeString();
+    els.log.textContent += (els.log.textContent ? '\n' : '') + '[' + t + '] ' + text;
+    els.log.scrollTop = els.log.scrollHeight;
+  }
+  function setStatus(text, kind) { els.status.textContent = text; els.status.className = 'status ' + (kind || 'info'); }
+  function setStage(text, detail) { els.stage.textContent = text; if (detail != null) els.detail.textContent = detail; }
+  function setProgress(verified, total) {
+    var pct = total > 0 ? Math.max(0, Math.min(100, Math.round(verified / total * 100))) : 0;
+    els.bar.style.width = pct + '%';
+    var track = els.bar.parentNode; if (track && track.setAttribute) track.setAttribute('aria-valuenow', String(pct));
+    els.progressText.textContent = total > 0 ? verified + ' / ' + total + ' 个文件已写入并校验（' + pct + '%）' : '等待资源清单';
+  }
+  function versionNum(v) {
+    if (typeof v !== 'string' || !/^\d{1,6}(?:\.\d{1,6}){1,3}$/.test(v.trim())) return null;
+    return v.trim().split('.').map(Number);
+  }
+  function isAtLeast(a, b) {
+    var x = versionNum(a), y = versionNum(b); if (!x || !y) return false;
+    for (var i = 0; i < Math.max(x.length, y.length); i++) { var av = x[i] || 0, bv = y[i] || 0; if (av !== bv) return av > bv; }
+    return true;
+  }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  function ourCacheNames() {
+    return (window.caches ? caches.keys() : Promise.resolve([])).then(function (keys) {
+      return keys.filter(function (k) { return k.indexOf(PREFIX) === 0; });
+    });
+  }
+  function readCacheJson(cacheName, key) {
+    if (!window.caches) return Promise.resolve(null);
+    return caches.has(cacheName).then(function (yes) {
+      if (!yes) return null;
+      return caches.open(cacheName).then(function (c) { return c.match(new URL(key, ROOT).href); }).then(function (r) { return r ? r.json() : null; });
+    }).catch(function () { return null; });
+  }
+  function readProgress(version) {
+    return readCacheJson(PREFIX + version, '__ps_progress__').then(function (p) { return p && p.version === version ? p : null; });
+  }
+  function readMeta(version) {
+    return readCacheJson(PREFIX + version, '__ps_meta__').then(function (m) { return m && m.version === version && m.committed ? m : null; });
+  }
+  function askWorkerVersion(worker) {
+    return new Promise(function (resolve) {
+      if (!worker) return resolve(null);
+      var done = false, timer = setTimeout(function () { if (!done) { done = true; resolve(null); } }, 1400);
+      try {
+        var ch = new MessageChannel();
+        ch.port1.onmessage = function (e) { if (!done) { done = true; clearTimeout(timer); resolve(e.data && e.data.version || null); } };
+        worker.postMessage({ type: 'GET_SW_VERSION' }, [ch.port2]);
+      } catch (e) { clearTimeout(timer); resolve(null); }
+    });
+  }
+  function fetchJson(rel, timeoutMs) {
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, timeoutMs || 9000);
+    return fetch(new URL(rel, ROOT), { cache: 'no-store', credentials: 'same-origin', headers: { Accept: 'application/json' }, signal: ctrl.signal })
+      .then(function (r) { if (!r.ok) { var e = new Error('HTTP ' + r.status); e.code = 'http_' + r.status; throw e; } return r.text(); })
+      .then(function (t) { try { return JSON.parse(t); } catch (e) { throw new Error('JSON 格式异常'); } })
+      .finally(function () { clearTimeout(timer); });
+  }
+
+  async function inspect() {
+    var cachesList = await ourCacheNames().catch(function () { return []; });
+    var versions = cachesList.map(function (k) { return k.slice(PREFIX.length); });
+    els.oldCaches.textContent = versions.length ? versions.map(function (v) { return 'v' + v; }).join('、') : '没有找到本游戏缓存';
+    if ('serviceWorker' in navigator) {
+      try {
+        var regs = await navigator.serviceWorker.getRegistrations();
+        var ours = regs.filter(function (r) { try { return new URL(r.scope).href === ROOT; } catch (e) { return false; } });
+        var bits = [];
+        for (var i = 0; i < ours.length; i++) {
+          var r = ours[i], vs = await Promise.all([askWorkerVersion(r.active), askWorkerVersion(r.waiting), askWorkerVersion(r.installing)]);
+          bits.push('活动 ' + (vs[0] ? 'v' + vs[0] : '未知') + (r.waiting ? ' / 等待 v' + (vs[1] || '?') : '') + (r.installing ? ' / 安装中' : ''));
+        }
+        els.swState.textContent = bits.length ? bits.join('；') : '尚未注册（首次使用）';
+      } catch (e) { els.swState.textContent = '无法读取注册状态'; }
+    } else els.swState.textContent = '浏览器不支持';
+    return cachesList;
+  }
+
+  function subscribeWorkerMessages() {
+    if (activeWatch || !('serviceWorker' in navigator)) return;
+    activeWatch = function (event) {
+      var d = event.data;
+      if (!d || d.type !== 'PS_UPDATE' || !latest || d.version !== latest.version) return;
+      if (d.state === 'failed' || d.error) return;
+      if (d.phase) els.engine.textContent = ({ downloading: '下载资源', writing: '写入离线缓存', verifying: '校验完整性', checking: '读取资源清单', completed: '安装已提交' })[d.phase] || d.phase;
+      if (d.total) setProgress(d.verified || 0, d.total);
+      if (d.file) els.detail.textContent = '当前文件：' + String(d.file).split('/').pop();
+    };
+    navigator.serviceWorker.addEventListener('message', activeWatch);
+  }
+
+  async function startRepair(force) {
+    if (running) return;
+    running = true;
+    attempt++;
+    els.start.hidden = true; els.retry.hidden = true; els.go.hidden = true;
+    els.engine.textContent = '检查中'; els.target.textContent = '读取中…'; els.log.textContent = '';
+    setStatus('正在检查站点与服务端…', 'info'); setStage('检查更新源', '不会删除存档；正在读取远端 version.json 与更新清单。');
+    try {
+      if (!navigator.onLine) throw new Error('离线：请先连接网络，再重试救援。旧版缓存暂时保留。');
+      if (!window.caches || !('serviceWorker' in navigator)) throw new Error('当前浏览器不支持离线缓存或 Service Worker；请更新系统浏览器（iOS 需 Safari 16+ / 新版系统）。');
+      if (!window.isSecureContext) throw new Error('当前不是 HTTPS 安全连接，浏览器不允许修复 Service Worker。请使用 https 网址。');
+      await inspect();
+      var n = await fetchJson('version.json?t=' + Date.now() + '-' + Math.random().toString(36).slice(2));
+      if (!n || versionNum(n.version) === null) throw new Error('远端 version.json 无效，无法确定目标版本。');
+      latest = { version: String(n.version).trim(), build: String(n.build || ''), notes: String(n.notes || '') };
+      els.target.textContent = 'v' + latest.version + (latest.build ? ' · ' + latest.build : '');
+      var manifest = await fetchJson('update-manifest.json?t=' + Date.now(), 12000);
+      if (!manifest || manifest.schema !== 1 || manifest.version !== latest.version || !Array.isArray(manifest.files) || !manifest.files.length) {
+        throw new Error('更新清单缺失或版本不匹配，可能站点还未发布完整。请稍后再试。');
+      }
+      log('远端目标 v' + latest.version + '，清单 ' + manifest.files.length + ' 个文件。');
+      // Already clean & latest?
+      var activeReg = ('serviceWorker' in navigator) ? await navigator.serviceWorker.getRegistration(ROOT) : null;
+      if (activeReg && activeReg.active) {
+        var av = await askWorkerVersion(activeReg.active);
+        if (av === latest.version && !activeReg.installing && !activeReg.waiting) {
+          els.engine.textContent = '已是最新'; setProgress(manifest.files.length, manifest.files.length);
+          setStage('当前已由最新版接管', '新版 Service Worker 已激活，正在打开游戏。'); setStatus('当前已是 v' + latest.version + '，无需重新下载。', 'ok');
+          log('活动 Service Worker 已是 v' + latest.version + '。');
+          var controlled = await waitForController(latest.version, 5000);
+          if (controlled || !navigator.serviceWorker.controller) { await redirectToGame(); return; }
+          throw new Error('新版已激活，但当前页面仍被旧控制器占用。请关闭本页并从主屏幕重新打开；或重试。');
+        }
+      }
+      setStatus('正在启动新版安装并复用已校验的文件…', 'info'); setStage('安装新版本', '新版 Service Worker 会逐文件下载、写入并校验；进度只有写入成功后才增加。');
+      els.engine.textContent = '等待新 Service Worker';
+      subscribeWorkerMessages();
+      if (!activeReg) reg = await navigator.serviceWorker.register(new URL('sw.js', ROOT).href, { scope: ROOT, updateViaCache: 'none' });
+      else reg = activeReg;
+      if (force && attempt > 1) {
+        try { reg = await navigator.serviceWorker.register(new URL('sw.js?repair=' + Date.now(), ROOT).href, { scope: ROOT, updateViaCache: 'none' }); log('已用新的更新器地址强制安装。'); } catch (e) { log('强制地址注册失败，继续使用原地址：' + e.message); }
+      }
+      try { await reg.update(); } catch (e) { log('update() 返回：' + (e && e.message || e)); }
+      var started = Date.now(), softRetry = false, forced = false;
+      while (Date.now() - started < 190000) {
+        var p = await readProgress(latest.version);
+        if (p) {
+          if (p.total) setProgress(p.verified || 0, p.total);
+          if (p.state === 'failed' && p.error) {
+            if (!reg.installing) throw new Error('新版安装失败：' + (p.error.message || '未知错误'));
+          } else if (p.phase === 'downloading') { els.engine.textContent = '下载资源'; setStage('下载新版本资源', p.file ? '正在获取 ' + String(p.file).split('/').pop() : '正在准备下载…'); }
+          else if (p.phase === 'writing') { els.engine.textContent = '写入缓存'; setStage('写入离线缓存', p.file ? '正在写入 ' + String(p.file).split('/').pop() : '正在写入…'); }
+          else if (p.phase === 'verifying') { els.engine.textContent = '校验资源'; setStage('校验资源完整性', p.file ? '正在校验 ' + String(p.file).split('/').pop() : '正在校验…'); }
+          else if (p.state === 'installed') { els.engine.textContent = '等待接管'; }
+        }
+        var wv = reg.waiting ? await askWorkerVersion(reg.waiting) : null;
+        var av2 = reg.active ? await askWorkerVersion(reg.active) : null;
+        var installing = reg.installing;
+        if (!installing && !reg.waiting && av2 === latest.version) {
+          // New worker is active. Wait briefly for it to claim this controlled page.
+          var claimed = await waitForController(latest.version, 5000);
+          if (claimed) { await finishRepair(); return; }
+          // Active version is right; if no old controller exists, navigation will use it.
+          if (!navigator.serviceWorker.controller) { await finishRepair(); return; }
+          throw new Error('新版已安装，但当前页面仍被旧控制器占用。请关闭本页并从主屏幕重新打开；或重试。');
+        }
+        if (reg.waiting && wv === latest.version) {
+          setStatus('资源已完整下载并校验，正在切换到新版…', 'ok'); els.engine.textContent = '切换中';
+          try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {}
+        }
+        if (!installing && !reg.waiting) {
+          if (!softRetry && Date.now() - started > 1800) { softRetry = true; try { await reg.update(); } catch (e) {} }
+          else if (!forced && Date.now() - started > 4500) {
+            forced = true;
+            try { reg = await navigator.serviceWorker.register(new URL('sw.js?repair=' + Date.now(), ROOT).href, { scope: ROOT, updateViaCache: 'none' }); log('安装器未启动，已改用新的更新器地址。'); } catch (e) {}
+          } else if (Date.now() - started > 9000) {
+            throw new Error('浏览器没有启动新版安装。请确认网络可访问本站，重试；若仍失败，请尝试清除本站点数据（先备份存档）后重新打开。');
+          }
+        }
+        await sleep(280);
+      }
+      throw new Error('等待新版安装超时。旧版缓存仍在；请重试或稍后在网络更好时再试。');
+    } catch (e) {
+      running = false;
+      els.start.hidden = true; els.retry.hidden = false;
+      els.engine.textContent = '未完成';
+      setStatus('修复未完成：' + (e && e.message || '未知错误') + '。旧版缓存仍保留；不会影响你的账号与云端数据。', 'err');
+      setStage('可以重试', '如果重试仍失败，请查看上方「如果这个页面在旧版应用里打不开」中的手工方案。');
+      log('失败：' + (e && e.message || e));
+    }
+  }
+  function waitForController(version, timeoutMs) {
+    return new Promise(function (resolve) {
+      if (navigator.serviceWorker.controller && navigator.serviceWorker.controller.state !== 'redundant') {
+        // Verify actual version asynchronously; success handled by caller's active check if unknown.
+      }
+      var done = false;
+      var finish = function (ok) { if (done) return; done = true; clearTimeout(timer); navigator.serviceWorker.removeEventListener('controllerchange', onChange); resolve(ok); };
+      async function check() {
+        var c = navigator.serviceWorker.controller;
+        if (!c) return false;
+        var v = await askWorkerVersion(c);
+        return v === version;
+      }
+      async function onChange() { if (await check()) finish(true); }
+      var timer = setTimeout(async function () { finish(await check()); }, timeoutMs);
+      navigator.serviceWorker.addEventListener('controllerchange', onChange);
+      check().then(function (ok) { if (ok) finish(true); });
+    });
+  }
+  async function finishRepair() {
+    running = true;
+    setProgress(1, 1); els.progressText.textContent = '新版已接管';
+    setStage('修复完成', '正在自动打开最新游戏页面…'); setStatus('修复完成：新版服务已接管，马上回到最新版本。', 'ok');
+    els.engine.textContent = '新版已激活'; els.go.hidden = false; els.retry.hidden = true;
+    await inspect();
+    log('新版已激活，准备跳转。');
+    await sleep(450);
+    await redirectToGame();
+  }
+  async function redirectToGame() {
+    try { location.replace(new URL('index.html?repaired=' + Date.now(), ROOT).href); }
+    catch (e) { location.href = ROOT; }
+  }
+  els.start.addEventListener('click', function () { startRepair(false); });
+  els.retry.addEventListener('click', function () { startRepair(true); });
+  els.go.addEventListener('click', function () { redirectToGame(); });
+  window.addEventListener('online', function () { els.net.textContent = '在线'; });
+  window.addEventListener('offline', function () { els.net.textContent = '离线'; });
+  inspect();
+})();
+</script>
+</body>
+</html>

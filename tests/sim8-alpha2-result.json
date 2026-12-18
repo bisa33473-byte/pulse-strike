@@ -1,0 +1,190 @@
+﻿{
+  "base": {
+    "games": 160,
+    "avgRounds": 42.8,
+    "finals": 151,
+    "avgFinaleRounds": 15.2,
+    "draws": 0,
+    "mutualEndings": 20,
+    "predictionAttempts": 1124,
+    "predictionHits": 697,
+    "predictionHitRate": "62%",
+    "terrainPredictionAttempts": 69,
+    "deaths": 460,
+    "envDeathsOnly": 214,
+    "envDeathsInvolved": 270,
+    "envOnlyOfDeaths": "46.5%",
+    "envInvolvedOfDeaths": "58.7%",
+    "deathsWith3plus": 295,
+    "lowHpCleanupWhile3plus": 276,
+    "multiAttackerKills": 32,
+    "works": {},
+    "actions": {
+      "reload": 7636,
+      "guard": 3195,
+      "dash": 1572,
+      "stone": 221,
+      "shoot": 5339,
+      "duck": 752,
+      "slide": 1386,
+      "aid": 283,
+      "heal": 767,
+      "spike": 998,
+      "pause": 256,
+      "sneak": 447,
+      "toss": 39
+    },
+    "workActionRate": "0%",
+    "bridgeBroken": 0,
+    "cliffCollapsed": 0,
+    "floodRounds": 0,
+    "ebbRounds": 0
+  },
+  "byCell": [
+    {
+      "pace": "quick",
+      "n": 2,
+      "games": 20,
+      "avgRounds": 27.6,
+      "finals": 19,
+      "avgFinaleRounds": 13.3,
+      "workActions": 0,
+      "bridgeBroken": 0,
+      "cliffCollapsed": 0
+    },
+    {
+      "pace": "quick",
+      "n": 3,
+      "games": 20,
+      "avgRounds": 30.3,
+      "finals": 20,
+      "avgFinaleRounds": 15.3,
+      "workActions": 0,
+      "bridgeBroken": 0,
+      "cliffCollapsed": 0
+    },
+    {
+      "pace": "quick",
+      "n": 4,
+      "games": 20,
+      "avgRounds": 30,
+      "finals": 20,
+      "avgFinaleRounds": 15,
+      "workActions": 0,
+      "bridgeBroken": 0,
+      "cliffCollapsed": 0
+    },
+    {
+      "pace": "quick",
+      "n": 6,
+      "games": 20,
+      "avgRounds": 31.9,
+      "finals": 20,
+      "avgFinaleRounds": 16.9,
+      "workActions": 0,
+      "bridgeBroken": 0,
+      "cliffCollapsed": 0
+    },
+    {
+      "pace": "hunt",
+      "n": 2,
+      "games": 20,
+      "avgRounds": 47.2,
+      "finals": 14,
+      "avgFinaleRounds": 10.9,
+      "workActions": 0,
+      "bridgeBroken": 0,
+      "cliffCollapsed": 0
+    },
+    {
+      "pace": "hunt",
+      "n": 3,
+      "games": 20,
+      "avgRounds": 55.6,
+      "finals": 19,
+      "avgFinaleRounds": 14.3,
+      "workActions": 0,
+      "bridgeBroken": 0,
+      "cliffCollapsed": 0
+    },
+    {
+      "pace": "hunt",
+      "n": 4,
+      "games": 20,
+      "avgRounds": 58.9,
+      "finals": 19,
+      "avgFinaleRounds": 16.7,
+      "workActions": 0,
+      "bridgeBroken": 0,
+      "cliffCollapsed": 0
+    },
+    {
+      "pace": "hunt",
+      "n": 6,
+      "games": 20,
+      "avgRounds": 60.9,
+      "finals": 20,
+      "avgFinaleRounds": 17.9,
+      "workActions": 0,
+      "bridgeBroken": 0,
+      "cliffCollapsed": 0
+    }
+  ],
+  "blessGames": 60,
+  "blessGifts": {
+    "0": {
+      "name": "圣盾坚壁",
+      "seats": 22,
+      "wins": 7,
+      "winRate": "31.8%"
+    },
+    "1": {
+      "name": "双向渡灵",
+      "seats": 21,
+      "wins": 10,
+      "winRate": "47.6%"
+    },
+    "2": {
+      "name": "巡光之眼",
+      "seats": 23,
+      "wins": 4,
+      "winRate": "17.4%"
+    },
+    "3": {
+      "name": "嗜血狂热",
+      "seats": 22,
+      "wins": 6,
+      "winRate": "27.3%"
+    },
+    "4": {
+      "name": "猎魂印记",
+      "seats": 26,
+      "wins": 4,
+      "winRate": "15.4%"
+    },
+    "5": {
+      "name": "熔火之心",
+      "seats": 27,
+      "wins": 4,
+      "winRate": "14.8%"
+    },
+    "6": {
+      "name": "缄默",
+      "seats": 22,
+      "wins": 5,
+      "winRate": "22.7%"
+    },
+    "7": {
+      "name": "镜中人",
+      "seats": 17,
+      "wins": 5,
+      "winRate": "29.4%"
+    },
+    "8": {
+      "name": "归光还魂",
+      "seats": 30,
+      "wins": 12,
+      "winRate": "40%"
+    }
+  }
+}

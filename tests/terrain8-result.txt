@@ -1,0 +1,74 @@
+﻿waves, connectivity, relocation, damage, paths OK
+{
+  pace: 'quick',
+  n: 2,
+  runs: 20,
+  avg: 28.8,
+  finals: 20,
+  fall: 1,
+  draws: 0
+}
+{
+  pace: 'quick',
+  n: 3,
+  runs: 20,
+  avg: 30.15,
+  finals: 20,
+  fall: 1,
+  draws: 0
+}
+{
+  pace: 'quick',
+  n: 4,
+  runs: 20,
+  avg: 30.3,
+  finals: 20,
+  fall: 1,
+  draws: 0
+}
+{
+  pace: 'quick',
+  n: 6,
+  runs: 20,
+  avg: 31.25,
+  finals: 20,
+  fall: 3,
+  draws: 0
+}
+{
+  pace: 'hunt',
+  n: 2,
+  runs: 20,
+  avg: 43.05,
+  finals: 10,
+  fall: 0,
+  draws: 0
+}
+{
+  pace: 'hunt',
+  n: 3,
+  runs: 20,
+  avg: 51.05,
+  finals: 14,
+  fall: 0,
+  draws: 0
+}
+{
+  pace: 'hunt',
+  n: 4,
+  runs: 20,
+  avg: 53.35,
+  finals: 17,
+  fall: 1,
+  draws: 0
+}
+{
+  pace: 'hunt',
+  n: 6,
+  runs: 20,
+  avg: 61.2,
+  finals: 20,
+  fall: 1,
+  draws: 0
+}
+Fire, rain and spread limit OK

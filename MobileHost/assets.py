@@ -2,7 +2,7 @@ from pathlib import Path as P
 import shutil,re,sys
 src=P(sys.argv[1]);dest=P(sys.argv[2])
 dest.mkdir(parents=True,exist_ok=True)
-for fn in ['style.css','vendor/lan-qr.js','manifest.webmanifest','version.json','script.js','pwa.js']:
+for fn in ['style.css','vendor/lan-qr.js','manifest.webmanifest','version.json','script.js','pwa.js','network.js','network-diagnostics.js','updater.js','repair.html']:
  (dest/fn).parent.mkdir(exist_ok=True);shutil.copy(src/fn,dest/fn)
 shutil.copytree(src/'assets',dest/'assets',dirs_exist_ok=True)
 html=(src/'index.html').read_text().replace('<html ','<html data-front-lan="1" ').replace('</head>','<script src="./vendor/lan-qr.js"></script></head>')

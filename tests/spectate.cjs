@@ -2,28 +2,14 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const url=require('node:url').pathToFileURL(require('node:path').resolve(__dirname,'../index.html')).href;
-const store={};
+const {createRestMock}=require('./support/rest-mock.cjs');
+const rest=createRestMock();
+const store=rest.store;
 const errors=[];
 let interrupt=false;
-let revision=0, conflicts=0, forceConflict=false;
 async function mock(route){
- const req=route.request(), path=new URL(req.url()).pathname.replace(/\.json$/,'');
- const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*','Access-Control-Expose-Headers':'ETag'};
- const reply=(data,status=200)=>route.fulfill({headers,json:data??null,status});
- if(req.method()==='OPTIONS')return reply(null);
- const key='/'+path.split('/').slice(-2).join('/');
- if(key.startsWith('/frontier_v5/')){
-  if(interrupt)return reply(null,503);
-  headers.etag='"'+revision+'"';
-  if(req.method()==='PUT'){
-   if(forceConflict||req.headers()['if-match']!==headers.etag){forceConflict=false;conflicts++;return reply(store[key],412)}
-   revision++;
-  }
- }
- if(req.method()==='PUT')store[key]=JSON.parse(req.postData());
- if(req.method()==='PATCH')store[key]={...store[key],...JSON.parse(req.postData())};
- if(req.method()==='DELETE')delete store[key];
- return reply(store[key]);
+ if(interrupt && /\/frontier_v6\//.test(route.request().url()))return route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Expose-Headers':'ETag'},body:'{}'});
+ return rest.mock(route);
 }
 const click=(page,cmd)=>page.locator(`[data-f="${cmd}"]:visible`).first().click();
 const wait=async(page,selector)=>page.locator(selector).first().waitFor();
@@ -31,10 +17,11 @@ async function client(browser,uid,friend){
  const p=await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
  p.setDefaultTimeout(7000);
  p.on('pageerror',e=>{console.error(e.message);errors.push(e.message)});
- await p.route(/^https?:/,mock);
+  await p.route(/^https?:/,mock);
  const me={uid,nickname:uid==='100001'?'这是很长的房主名字':'测试玩家乙',friends:{[friend]:'好友'}};
  store['/users/'+uid]=me;
- await p.goto(url);
+  await p.goto(url);
+  await p.evaluate(()=>{if(window.PSSync)PSSync.configure({disableRealtime:true,pollIntervalMs:450,pollErrorDelays:[500,1000]})});
  await p.evaluate(me=>{
   window.PSAccount={...PSAccount,isLoggedIn:()=>true,profile:()=>me,uid:()=>me.uid,nickname:()=>me.nickname,
    avatar:()=>PSAccount.DEFAULT_AVATAR,avatarFor:()=>PSAccount.DEFAULT_AVATAR,avatarCached:()=>true};
@@ -49,7 +36,8 @@ const act=(token,type,opts)=>F.apply(g,token,{type,session:g.session,round:g.rou
 for(let i=2;i<=3;i++){
  act(''+i,'join',{name:'好友'+i,uid:'10000'+i});act(''+i,'ready',{value:true});
 }
-const path='/frontier_v5/ABC123',save=()=>store[path]=JSON.stringify(g);
+const net=require('../network.js')._internals;
+const save=()=>{rest.rooms.set('ABC123',{s:net.encodeState(g),c:rest.rooms.get('ABC123')?.c??null})};
 save();
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.BROWSER_PATH,headless:true});
@@ -73,8 +61,11 @@ save();
  act(g.units[0].token,'start');save();
  await click(o,'specRefresh');await wait(o,'.castSvg');await click(o,'watchSeat:2');await wait(o,'.castPick');
  assert.equal(await o.locator('[data-cell]').count(),0);
- interrupt=true;await click(o,'specRefresh');await wait(o,'.castLink:has-text("重试")');
- interrupt=false;await click(o,'specRefresh');await wait(o,'.castLink:has-text("已连接")');
+ interrupt=true;await click(o,'specRefresh');await o.waitForTimeout(700);
+ interrupt=false;await click(o,'specRefresh');
+ await o.waitForFunction(async()=>{if(!window.PSSync)return false;const d=window.PSSync.getDiagnostics();return d.watching&&d.online&&(d.state==='connected'||d.state==='polling')},{timeout:8000});
+ await wait(o,'.castSvg');await o.waitForTimeout(500);
+ await click(o,'specRefresh');
  for(const [width,height] of [[320,568],[667,320],[1280,800]]){
   await o.setViewportSize({width,height});
   const bounds=await o.locator('.castSvg').boundingBox();
@@ -104,7 +95,7 @@ save();
  g.units[1].hp=0;g.version++;save();await wait(o,'.castPick[data-f="watchSeat:3"]');
  g.state='end';g.version++;g.result='好友3 获胜';save();
  await wait(o,'.castMap b:has-text("获胜")');await wait(a,'.meritActions');
- delete store[path];await wait(o,'.castEmpty');
+ rest.rooms.delete('ABC123');await wait(o,'.castEmpty');
  assert.deepEqual(errors,[]);console.log('Spectator lobby, live updates, death, focus, roster refresh, friend entry, results, room close OK');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

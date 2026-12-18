@@ -1208,6 +1208,10 @@ body.briefing-open{overflow:hidden}
 .forder>div:first-child{font-size:14px;color:var(--soft)}
 .forder>div:last-child{min-width:215px}
 #front .faim select{padding:6px 4px;max-width:150px}
+#front .fstone{flex-wrap:wrap;justify-content:flex-start;gap:4px}
+#front .fstone button{font-size:12px;line-height:1;padding:6px 9px;min-height:30px;border:1px solid var(--line);background:#0a1826}
+#front .fstone button.sel{background:#1a414a;border-color:#73d9ce;color:#8df3e1}
+#front .fstone small{font-size:11px;color:var(--soft);white-space:nowrap}
 @media(min-width:901px) and (min-height:850px){.fviewport{min-height:calc(100dvh - 450px)}}
 @media(max-width:980px){
  .fplay{grid-template-columns:minmax(0,1fr) 226px}.fplay aside{padding:12px}
@@ -1242,7 +1246,8 @@ body.briefing-open{overflow:hidden}
  #front .fcmds svg{display:none}.fcmds{gap:4px}#front .fcmds small{font-size:11px}
  .forder{flex-wrap:wrap;gap:6px}.forder>div{width:100%;justify-content:space-between}
  .fgame header{font-size:14px}#front .fgame header #flink{display:none}#front .fcode{font-size:13px;padding:6px}
- .faim{gap:5px;font-size:13px}#front .faim select{max-width:112px}
+  .faim{gap:5px;font-size:13px}#front .faim select{max-width:112px}
+  #front .fstone button{min-height:29px;padding:4px 8px;font-size:12px}#front .fstone small{display:none}
 }
 @media(prefers-reduced-motion:reduce){.fisland{animation:none}}
 .fdelta{font-size:17px;paint-order:stroke;stroke:#091323;stroke-width:5px;text-anchor:middle;pointer-events:none;font-weight:700;animation:fdelta 1.5s ease-out forwards}
@@ -1335,7 +1340,8 @@ body.briefing-open{overflow:hidden}
  #front .forder>div:last-child button{font-size:14px;min-width:122px;min-height:45px;padding:5px 7px;letter-spacing:0}
  #front .faim{gap:4px;max-width:100%}
  #front .faim label{font-size:11px;display:flex;flex-direction:column}
- #front .faim select{font-size:14px;padding:3px 1px;max-width:27vw}
+  #front .faim select{font-size:14px;padding:3px 1px;max-width:27vw}
+  #front .fstone{gap:3px}#front .fstone button{min-height:28px;padding:4px 7px;font-size:12px}#front .fstone small{display:none}
  .fhome{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
  .fhome .fhero .fart .fisland{height:clamp(160px,30dvh,390px)}
 }
@@ -1368,7 +1374,8 @@ body.briefing-open{overflow:hidden}
  #front .forder>div{min-width:0;font-size:12px;justify-content:center}
  #front .forder>div:last-child button{min-height:35px;font-size:14px;padding:4px;width:100%;min-width:100px}
  #front .faim{gap:4px;font-size:11px}
- #front .faim select{padding:2px;max-width:85px}
+  #front .faim select{padding:2px;max-width:85px}
+  #front .fstone button{min-height:24px;padding:2px 6px;font-size:11px}#front .fstone small{display:none}
  #front [data-f=cast]{font-size:11px;padding:1px}
  #front .fzoom{bottom:5px;gap:4px}
  .fhero section{margin:12px 0}.fhero h1{font-size:42px}.fart{width:48%;position:absolute;right:0}

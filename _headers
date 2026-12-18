@@ -1,0 +1,11 @@
+/version.json
+  Cache-Control: no-store, max-age=0
+/update-manifest.json
+  Cache-Control: no-store, max-age=0
+/sw.js
+  Cache-Control: no-store, max-age=0
+/repair.html
+  Cache-Control: no-store, max-age=0
+/api/hub*
+  Cache-Control: no-store
+  X-Content-Type-Options: nosniff
