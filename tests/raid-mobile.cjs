@@ -31,7 +31,7 @@ const url=require('node:url').pathToFileURL(require('path').resolve(__dirname,'.
   if(process.env.RAID_PREVIEW)await p.screenshot({path:process.env.RAID_PREVIEW});
   await move('-4,0');await click('lock');await click('raidAid');await click('assist:ammo-2');
   await p.locator('#fpop h2').filter({hasText:'训练完成'}).waitFor();
-  assert.equal(await p.evaluate(()=>localStorage.getItem('ps.front5.solo')),null);
+  assert.equal(await p.evaluate(()=>localStorage.getItem('ps.front8.solo')),null);
   await click('academy');await click('close');await click('home');
   await click('solo');await click('mode:coop');await click('create');await click('rules');
   await p.selectOption('#rule-difficulty','hard');await click('applyRules');await click('bless');await click('start');

@@ -64,7 +64,7 @@ save();
   else{
    game.watchBots=true;
    const p=await browser.newPage();await p.route(/^https?:/,mock);await p.goto(url);
-   await p.evaluate(g=>localStorage.setItem('ps.front5.solo',JSON.stringify({g,token:'a'})),game);
+   await p.evaluate(g=>localStorage.setItem('ps.front8.solo',JSON.stringify({g,token:'a'})),game);
    await p.reload();await click(p,'continue');await click(p,'watchStep');await wait(p,'.castMap b:has-text("第 2 回合")');await p.close()
   }
  }
@@ -82,7 +82,7 @@ save();
   assert(await o.locator('.cast68').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1))
  }
  await o.setViewportSize({width:393,height:852});
- await a.evaluate(()=>localStorage.setItem('ps.front5.resume',JSON.stringify({id:'ABC123',token:'a'.repeat(32)})));
+ await a.evaluate(()=>localStorage.setItem('ps.front8.resume',JSON.stringify({id:'ABC123',token:'a'.repeat(32)})));
  await a.reload();await click(a,'resume');await wait(a,'#fbig');
  g.units[0].hp=0;g.round++;g.version++;save();
  assert(!F.view(g,'2').watch);

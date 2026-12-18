@@ -21,7 +21,7 @@ const url=require('node:url').pathToFileURL(require('path').resolve(process.env.
  Object.assign(g.units[1],{pos:'1,0',knownMap:{},seen:[]});
  for(const k of ['0,0','1,0','2,0','2,-1','1,-1'])g.base[k]='plain';
  F.prepare(g);
- await p.evaluate(g=>localStorage.setItem('ps.front5.solo',JSON.stringify({g,token:'a'})),g);
+ await p.evaluate(g=>localStorage.setItem('ps.front8.solo',JSON.stringify({g,token:'a'})),g);
  await p.reload();await click('continue');
  const selected=()=>p.locator('.fcmds .sel').count();
  assert.equal(await p.locator('.fcmds button').count(),10);

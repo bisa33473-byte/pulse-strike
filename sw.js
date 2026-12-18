@@ -5,7 +5,7 @@
  * - Strict version isolation: fetches are served ONLY from this SW's own CACHE_NAME to prevent HTML/CSS/JS version mixing
  */
 
-const APP_VERSION = '7.1.0';
+const APP_VERSION = '8.0.0.2';
 const CACHE_PREFIX = 'pulse-strike-v';
 const CACHE_NAME = CACHE_PREFIX + APP_VERSION;
 

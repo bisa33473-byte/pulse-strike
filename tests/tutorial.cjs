@@ -72,11 +72,16 @@ for (const [id,lab] of Object.entries(workshops)) {
     assert.throws(()=>workshopTurn({...cmd,order:{a:'dash',to}}),{message:tip});
     assert(!g.units[1].order);
     const view=F.view(g,'student');
-    const order=a==='support'?{a,to,id:2,kind}:{a,to,rush:id==='motion'&&a==='reload'};
+    const order=id==='forge'&&a==='shoot'?{a,to,aim:'2,0',n:2}:a==='support'?{a,to,id:2,kind}:{a,to,rush:id==='motion'&&a==='reload'};
     F.check(view,view.units[0],order);
     workshopTurn({...cmd,order});
     const i=cmd.round-1;
-    if(id==='raid') {
+    if(id==='forge'){
+      assert.equal(p.hp,p.max);
+      if(i<2)assert.equal(g.map['0,0'],'fort');
+      if(i===3){assert.equal(g.map['2,0'],'ruins');assert.equal(g.map['1,0'],'smoke');assert(!F.clear(g,'0,0','2,0'))}
+      if(i===4){assert.equal(g.map['1,0'],'cinder');assert(F.clear(g,'0,0','2,0'))}
+    }else if(id==='raid') {
       assert.equal(g.lit.length,i===0?0:2);
       if(i===1)assert.equal(g.units[1].down,3);
       if(i===2)assert.equal(g.units[1].hp,3);
@@ -111,7 +116,7 @@ for (const [pace,shrink,roam] of [['quick',16,20],['hunt',44,52]]) {
   F.apply(g,'student',{type:'start'});
   g.round=shrink; F.prepare(g);
   const center=g.z.c;
-  assert.equal(g.finaleCells.length,19);
+  assert.equal(g.finaleCells.length,37);
   g.round=roam; F.prepare(g);
   assert.equal(g.z.c,center);
   assert.equal(g.next.c,center);

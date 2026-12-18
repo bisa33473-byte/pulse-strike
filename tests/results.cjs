@@ -26,7 +26,7 @@ function fixture(mode){
   const cdp=await p.context().newCDPSession(p);
   await p.goto(url);
   for(const mode of ['free','team','coop']){
-   await p.evaluate(g=>localStorage.setItem('ps.front5.solo',JSON.stringify({g,token:'a'})),fixture(mode));
+   await p.evaluate(g=>localStorage.setItem('ps.front8.solo',JSON.stringify({g,token:'a'})),fixture(mode));
    await p.reload();await p.click('[data-f="continue"]');await p.waitForSelector('.meritHero');
    assert.equal(await p.locator('.meritSeal strong').textContent(),'S');
    assert.equal(await p.locator('.meritRows article').count(),mode==='team'?6:mode==='free'?4:3);

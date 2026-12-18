@@ -4,7 +4,7 @@
 (function (rootScope) {
   'use strict';
 
-  const APP_VERSION = (typeof window !== 'undefined' && window.__PS_APP_VERSION__) || '7.1.0';
+  const APP_VERSION = (typeof window !== 'undefined' && window.__PS_APP_VERSION__) || '8.0.0.2';
   const SAVE_SCHEMA = 1;
   const MAX_IMPORT_BYTES = 512 * 1024;
   const CHECK_INTERVAL_MS = 5 * 60 * 1000;
@@ -15,8 +15,8 @@
     'ps.front2.pref',
     'ps.front2.sound',
     'ps.front2.speed',
-    'ps.front5.solo',
-    'ps.front5.resume',
+    'ps.front8.solo',
+    'ps.front8.resume',
     'ps.front2.account',
     'pulse_uid'
   ];
@@ -127,15 +127,15 @@
         summary.push('代号：' + String(JSON.parse(cleanData['ps.front2.name'])).slice(0, 12));
       } catch {}
     }
-    if (cleanData['ps.front5.solo']) {
+    if (cleanData['ps.front8.solo']) {
       try {
-        const s = JSON.parse(cleanData['ps.front5.solo']);
+        const s = JSON.parse(cleanData['ps.front8.solo']);
         if (s && s.g) summary.push('单机演练进度（第 ' + (s.g.round || 0) + ' 回合）');
       } catch {}
     }
-    if (cleanData['ps.front5.resume']) {
+    if (cleanData['ps.front8.resume']) {
       try {
-        const r = JSON.parse(cleanData['ps.front5.resume']);
+        const r = JSON.parse(cleanData['ps.front8.resume']);
         if (r && r.id) summary.push('房间重连记录（' + r.id + '）');
       } catch {}
     }

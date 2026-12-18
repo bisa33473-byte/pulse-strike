@@ -2626,3 +2626,6 @@ dialog.ps-pwa-modal::backdrop {
 #fpop .frPill{position:sticky;bottom:2px}
 #front #fpop .roomChatBtn{flex:none;margin-left:auto}
 @media(max-height:390px){#front #frPane label{display:none}#front #frPane #frInput{height:40px}}
+@keyframes crumble8{from{fill:#ffddb4;stroke:#ff7656;stroke-width:9}to{fill:#101022;stroke:#885670;stroke-width:3}}@media(prefers-reduced-motion:no-preference){.newRuin{animation:crumble8 .7s ease-out both}}
+@keyframes mist8{from{transform:translateY(4px);opacity:.55}to{transform:translateY(-2px);opacity:1}}
+@media(prefers-reduced-motion:no-preference){.smoke8{animation:mist8 .9s ease-out 1}}
