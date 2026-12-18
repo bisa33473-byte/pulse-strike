@@ -5589,6 +5589,10 @@ if(typeof module!=='undefined'&&module.exports){
   http.createServer((req,res)=>{
    const file=req.url.split('?')[0];
    res.setHeader('Cache-Control','no-store');
+   if(req.method==='GET'&&file==='/ips.json'){
+    let ips=[];try{ips=Object.values(os.networkInterfaces()).flat().filter(x=>x.family==='IPv4'&&!x.internal).map(x=>x.address)}catch{}
+    res.setHeader('Content-Type','application/json');res.end(JSON.stringify(ips.join(',')));return
+   }
    if(req.method==='GET'){
     const rel=(file==='/'?'/index.html':file).replace(/^\/+/, '');
     const full=path.resolve(__dirname,rel);
@@ -5598,7 +5602,7 @@ if(typeof module!=='undefined'&&module.exports){
      if(mimes[ext]){
       res.setHeader('Content-Type',mimes[ext]);
       if(ext==='.html'){
-       let body=fs.readFileSync(full,'utf8').replace('<html ','<html data-front-lan="1" ');
+       let body=fs.readFileSync(full,'utf8').replace('<html ','<html data-front-lan="1" ').replace('</head>','<script src="./vendor/lan-qr.js"></script></head>');
        res.end(body);return
       }
       res.end(fs.readFileSync(full));return
@@ -5634,6 +5638,34 @@ if(typeof document!=='undefined')(()=>{
  'use strict';
  const F=Frontier,$=id=>document.getElementById(id),root=$('front'),field=$('field'),pop=$('fpop');
  const lan=document.documentElement.dataset.frontLan==='1';
+ const pane=document.createElement('dialog'),stream=document.createElement('div');
+ pane.id='frPane';stream.id='frStream';stream.setAttribute('aria-live','polite');root.append(pane,stream);
+ const invite=lan&&location.hash.match(/^#join=([A-Z0-9]{6})$/)?.[1];
+ function joinGuide(){
+  dialog('手机局域网','<p>三个人只需一台安卓手机做主机。其他手机用系统浏览器加入，无需账号。游戏过程中无需外网。</p>'+
+   (lan?'<strong>已在本地网络 · '+location.host+'</strong>':'<a class="lanDownload" href="./Pulse-Strike-LAN.apk" download>下载安卓房主端 · V7.1</a>')+
+   '<h3>① 先连同一个网络</h3><p>用私人 Wi-Fi，或由安卓房主先开热点，让同学连上。提示没有互联网时选保持连接。</p>'+
+   '<h3>② 房主建房</h3><p>提前安装房主端，打开后点「联机大厅」，填代号，选择战场并创建房间。在战前大厅点「扫码邀请」。房主全程在应用内玩，保持前台亮屏。关掉应用会解散房间。</p>'+
+   '<h3>③ 队友入场</h3><p>用相机扫码，在系统浏览器打开，填代号后点「加入房间」。也可以手输完整的 http:// 地址，再输入六位房号。原网站上的云端房号与局域网不互通。</p>'+
+   '<h3>打不开怎么办？</h3><p>允许本地网络访问。热点下可从队友的 Wi-Fi 详情找到「路由器 / 网关」地址，加上 :8787。仍不通就换一个允许设备互访的网络，或全员回网站建云端房。掉线请用原浏览器原地址重连。</p>'+
+   '<p>只在可信的私人网络使用，局域网连接为明文。电脑也可在游戏目录运行 node script.js 做主机。</p>'+b('close','知道了','fprimary'))
+ }
+ async function localInvite(){
+  const id=code;
+  dialog('扫码加入 · '+id,'<div id="lanCards">读取本机地址…</div><p>请扫描同一网络下的地址，或用浏览器手输地址和房号。热点地址未列出时，请看队友 Wi-Fi 详情里的网关，端口 8787。</p>'+b('lan','局域网教程','fsecondary'));
+  let ips=[location.hostname];
+  if(['localhost','127.0.0.1'].includes(location.hostname)){
+   try{ips=(await (await fetch('./ips.json',{cache:'no-store'})).json()).split(',')}catch{ips=[]}
+  }
+  const cards=$('lanCards');if(!cards||id!==code)return;
+  cards.replaceChildren();
+  for(const ip of ips.filter(x=>/^\d{1,3}(?:\.\d{1,3}){3}$/.test(x))){
+   const url='http://'+ip+':'+location.port+'/',el=document.createElement('div');
+   if(window.qrcode){const qr=window.qrcode(0,'M');qr.addData(url+'#join='+id);qr.make();el.innerHTML=qr.createSvgTag(5,20)}
+   const addr=document.createElement('strong');addr.textContent=url;el.append(addr);cards.append(el)
+  }
+  if(!cards.children.length)cards.textContent='未读到本机地址。请确认已连 Wi-Fi 或开启热点。'
+ }
  const modes={free:'自由混战',team:'分队对抗',coop:'三人讨伐'};
  const explanation={free:'2 到 6 人。战线逐渐收缩，最后生还者获胜。',team:'房主分配青红两队，消灭对方全队获胜。',coop:'三名队员在任意两座封印塔上原地防御，再合力击败深渊领主。长局 70 轮，快速局 50 轮。'};
  const marks={
@@ -5686,12 +5718,18 @@ if(typeof document!=='undefined')(()=>{
   }catch{}
  }
  function toast(t){$('fnotice').textContent=t;clearTimeout(notice);notice=setTimeout(()=>$('fnotice').textContent='',3800)}
- function dialog(title,html){pop.innerHTML='<div class="frow"><h2>'+title+'</h2>'+tool('close','cross','关闭')+'</div>'+html;if(!pop.open)pop.showModal();pop.scrollTop=0}
+ function dialog(title,html){pop.innerHTML='<div class="frow"><h2>'+title+'</h2>'+tool('close','cross','关闭')+'</div>'+html;if(code&&state)pop.querySelector('.frow h2')?.insertAdjacentHTML('afterend',roomChatButton(true));
+  if(!pop.open){if(pane.open){pop.show();pane.addEventListener('close',()=>{if(pop.open&&!pane.open){pop.close();pop.showModal()}},{once:true})}else pop.showModal()}pop.scrollTop=0}
   // ==================== 6.7.5 开发日志：AI 初稿 + 人工编辑 ====================
   const DEVLOG_PATH='site_config/devlog';
   const DEVLOG_DEVELOPER_UID='355383';
   const DEVLOG_KINDS=['更新','修复','说明'];
   const DEVLOG_SEED=[
+   {
+    id:'ai-710-lan',version:'7.1.0',kind:'更新',title:'同桌开战 · 全程通讯',
+    body:'安卓手机可在私人 Wi-Fi 或热点开房，队友用浏览器扫码加入。联机大厅新增下载与教程。房间聊天支持战斗、机缘选择、退场及结算，跨回合保留输入，战场消息可关闭。',
+    authorType:'ai',authorName:'AI',createdAt:1797601588527,updatedAt:1797601588527
+   },
    {
     id:'ai-700-move',version:'7.0.0',kind:'更新',title:'战术机动',
     body:'新增滑铲、急救和移动包扎。疾行可与装弹、防御或选人射击组合，追风降低附加费用。预判仅拦到途经目标时伤害减半向上取整。更新十键布局、AI、图鉴与六轮机动训练。联机请全员更新后新建房间。',
@@ -6698,14 +6736,14 @@ if(typeof document!=='undefined')(()=>{
   if(started)hydrateAvatars(s.units)
  }
  function home(){
-  roomRead=0;roomDraft='';draftKey='';waitDismissed='';
+  pane.close();pane.replaceChildren();stream.replaceChildren();chatSeen=roomRead=0;roomDraft='';draftKey='';waitDismissed='';
   spectateStop();
   if(window.PSSocial)PSSocial.clearRoom();
   const frontEl=document.getElementById('front');if(frontEl)frontEl.hidden=false;
   clearAwakening();
   $('fnotice').textContent='';clearTimeout(notice);  halt();root.classList.add('isHome');clearAim();hideTip();opening=false;clearTimeout(introTimer);pin=blindCell='';cellAim=false;training=false;cast=false;queued=null;sequence++;playing=false;root.classList.remove('fbusiness');root.classList.toggle('fxoff',!speed);
   clearTimeout(timer);serial++;pop.close();menu='home';state=null;code='';frame='';solo=null;
-  const back=load('resume'),local=load('solo'),appVer=window.__PS_APP_VERSION__||'7.0.0';
+  const back=load('resume'),local=load('solo'),appVer=window.__PS_APP_VERSION__||'7.1.0';
   field.innerHTML='<div class="fhome">'+art()+'<header>'+brand+tools()+'</header><div class="fhero"><section><div class="fkicker">PULSE STRIKE　 /　 V'+appVer+'</div><h1>焦土战线</h1><p>循声辨影，穿过雾中的猎场。与好友交锋，<br>或三人并肩，讨伐深渊领主。</p><div class="fstack">'+
    b('academy',icon('book')+'新手训练 · 实操与图鉴','flesson')+b('solo',icon('map')+'单机演练','fprimary')+b('online',icon('users')+'联机大厅','fsecondary')+b('chat',icon('chat')+'世界聊天','fsecondary')+
    (back?b('resume','重连房间 '+back.id,'fresume'):'')+(local?b('continue','继续单机 · '+modes[local.g.mode],'fresume'):'')+
@@ -6719,14 +6757,15 @@ if(typeof document!=='undefined')(()=>{
    const nickname=acct?F.clean(acct.nickname||acct.username):F.clean($('fname')?.value||load('name','旅者'));
     const nameField=acct?'<div class="faccount-inline"><img src="'+PSAccount.avatar()+'" alt=""><strong>'+nickname+'</strong><small>UID '+PSAccount.uid()+'</small><button type="button" class="fswitch" data-f="accountpanel">切换账号</button></div>':'<label>你的代号<input id="fname" maxlength="10" value="'+nickname+'"></label>';
    field.innerHTML='<div class="fsetup"><header>'+brand+tools()+'</header><section class="fbox"><div class="frow"><h2>'+(multiplayer?'联机大厅':'单机演练')+'</h2>'+b('home','返回')+'</div>'+nameField+
+   (multiplayer?'<div class="lanRow"><div><strong>'+(lan?'局域网已连接':'手机局域网')+'</strong><small>'+(lan?'本地房间 · 无需账号':'安卓开房 · 同 Wi-Fi 或热点')+'</small></div>'+b('lan',lan?'使用教程':'下载与教程 ›','fsecondary')+'</div>':'')+
    (mode==='coop'?b('workshop:raid','先学讨伐 · 5 轮实操','fsecondary'):'')+(multiplayer?'<div class="fjoin"><input aria-label="房间号" id="fcode" maxlength="6" placeholder="六位房间号">'+b('join','加入房间','fsecondary')+'</div>'+b('specCode','用房间号观战','fsecondary'):'')+
    '<h3>选择战场</h3><div class="fmodes">'+Object.keys(modes).map((k,i)=>b('mode:'+k,icon(['focus','users','crest'][i])+modes[k],mode===k?'sel':'')).join('')+'</div><p>'+explanation[mode]+'</p>'+b('create',multiplayer?'创建房间':'进入战前大厅','fprimary')+
-   (multiplayer?'<small>'+(lan?'本机局域网房间。所有人打开房主电脑显示的同一网址。':'好友测试房使用原项目 Firebase，进房后共享房间数据。请使用游戏代号，仅邀请可信好友。')+'</small>'+b('lan','如何用同一 Wi-Fi 联机？','fresume'):'')+'</section></div>'
+   (multiplayer?'<small>'+(lan?'本地房间。房主建房后点「扫码邀请」。':'好友测试房使用原项目 Firebase，进房后共享房间数据。请使用游戏代号，仅邀请可信好友。')+'</small>':'')+'</section></div>'
  }
  // Firebase REST uses compare-and-swap so simultaneous joins/orders cannot overwrite one another.
  async function exchange(id,secret,c){
   if(lan){
-   const r=await fetch('./frontier',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,token:secret,c}),signal:AbortSignal.timeout(7000)});
+   const r=await fetch('./frontier',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,token:secret,c}),signal:AbortSignal.timeout?.(7000)});
    const x=await r.json();if(x?.error)throw Error(x.error);return x
   }
   const url=firebaseConfig.databaseURL.replace(/\/$/,'')+'/frontier_v5/'+id+'.json';
@@ -6823,7 +6862,7 @@ if(typeof document!=='undefined')(()=>{
    if(c.type==='leave'){if(code)save('resume',null);home()}
    else refresh(data)
   }catch(e){
-   if(pop.open&&$('frError'))$('frError').textContent=readable(e);else toast(readable(e));
+   if(pane.open&&$('frError'))$('frError').textContent=readable(e);else toast(readable(e));
    if(code&&/不存在|已离开|不在本房间/.test(e.message)){save('resume',null);home();toast(e.message)}
   }finally{pending(false);poll(300)}
  }
@@ -6837,6 +6876,21 @@ if(typeof document!=='undefined')(()=>{
   }
   function refresh(data,finished=false){
   if(code&&state&&data.version<state.version)return;
+  if(code&&data.chatSeq>chatSeen){
+   if(state&&state.session===data.session||state&&state.state==='lobby'){
+    for(const msg of (data.chat||[]).filter(m=>m.seq>chatSeen&&m.seat!==data.me).slice(-3)){
+     if(!pane.open&&load('chatFlash',true)){
+      const pill=document.createElement('div');pill.className='frPill';
+      try{pill.textContent='P'+msg.seat+' · '+msg.name+'　'+decodeURIComponent(msg.body)}catch{continue}
+      const layer=pop.open?pop:stream;layer.append(pill);
+      const rows=layer.querySelectorAll('.frPill');if(rows.length>3)rows[0].remove();
+      setTimeout(()=>pill.remove(),4500)
+     }
+    }
+   }
+   chatSeen=data.chatSeq;
+   if(pane.open)renderRoomChat(data)
+  }
   if(playing){if(!queued||data.version>queued.version)queued=data;return}
   // Chat-only updates must not reset the map, selections, scroll position or input focus.
   if(code&&state&&data.version>state.version&&data.version-state.version===data.chatSeq-state.chatSeq){
@@ -6853,7 +6907,7 @@ if(typeof document!=='undefined')(()=>{
   if(code)renderRoomChat();
   if(data.state==='fight'&&data.finale&&!prev?.finale)finaleIntro(data);
   if(data.state==='fight'&&data.rift&&(!prev?.rift||prev.round!==data.round))toast('⚠ 风暴眼裂隙 · 本轮结束前离开裂缝');
-  if(window.PSSocial){if(code&&!training)PSSocial.setRoom({code:code,status:presenceStatus(data),round:data.round,mode:data.mode});else PSSocial.clearRoom()}
+  if(window.PSSocial){if(code&&!training&&!lan)PSSocial.setRoom({code:code,status:presenceStatus(data),round:data.round,mode:data.mode});else PSSocial.clearRoom()}
   if(data.state==='lobby'){menu='lobby';frame='';lobby();return}
   const next=data.session+'/'+data.round;
   if(next!==frame||data.state==='end'){
@@ -6920,7 +6974,7 @@ if(typeof document!=='undefined')(()=>{
   }
   if(data.state==='end'&&prev?.state!=='end')tone(940)
  }
- let roomRead=0,roomDraft='',draftKey='',waitDismissed='';
+ let chatSeen=0,roomRead=0,roomDraft='',draftKey='',waitDismissed='';
  function linkStatus(label){
   for(const el of root.querySelectorAll('#flink,.fWaitLink'))el.textContent=label
  }
@@ -6929,46 +6983,51 @@ if(typeof document!=='undefined')(()=>{
   const fresh=state.chatSeq>roomRead?' unread':'';
   return '<button data-f="roomChat" aria-label="房间聊天" title="房间聊天" class="roomChatBtn '+(compact?'ftool':'fsecondary')+fresh+'">'+icon('chat')+(compact?'':' 房间聊天')+'</button>'
  }
- function renderRoomChat(){
+ function renderRoomChat(source=state){
   const box=$('frMessages');
-  if(box&&pop.open){
+  if(box&&pane.open){
    const follow=box.scrollHeight-box.scrollTop-box.clientHeight<36||!box.children.length;
    box.replaceChildren();
-   if(!state.chat?.length)box.textContent='暂时没有消息。和房间里的伙伴打个招呼吧！';
-   for(const msg of state.chat||[]){
+   if(!source.chat?.length)box.textContent='暂时没有消息。和房间里的伙伴打个招呼吧！';
+   for(const msg of source.chat||[]){
     const row=document.createElement('div'),who=document.createElement('b'),body=document.createElement('span');
     who.textContent='P'+msg.seat+' · '+msg.name;
-    if(msg.seat===state.me)row.className='mine';
+    if(msg.seat===source.me)row.className='mine';
     try{body.textContent=decodeURIComponent(msg.body)}catch{body.textContent='消息无法显示'}
     row.append(who,body);box.append(row)
    }
-   roomRead=state.chatSeq;
+   roomRead=source.chatSeq;
    if(follow)box.scrollTop=box.scrollHeight
   }
-  root.querySelectorAll('.roomChatBtn').forEach(el=>el.classList.toggle('unread',state.chatSeq>roomRead))
+  root.querySelectorAll('.roomChatBtn').forEach(el=>el.classList.toggle('unread',source.chatSeq>roomRead))
  }
  function openRoomChat(){
   if(!code||!state)return;
-  dialog('房间聊天 · '+code,'<small>全房间可见 · 保留最近 40 条 · 不要发送隐私信息</small><section id="frMessages" role="log"></section><form id="frForm"><input id="frInput" aria-label="房间消息" autocomplete="off" maxlength="80" placeholder="输入消息（最多 80 字）"><button class="fprimary" type="submit">发送</button></form><small id="frError" role="status"></small>'+b('close','返回房间','fsecondary'));
+  if(pane.open)return;
+  stream.replaceChildren();
+  pane.innerHTML='<div class="frow"><strong>房间聊天 · '+code+'</strong>'+b('frClose','返回','fsecondary')+'</div><label><input type="checkbox" id="frFlash"> 显示战场消息　·　全房可见，保留 40 条</label><section id="frMessages" role="log"></section><form id="frForm"><input id="frInput" aria-label="房间消息" autocomplete="off" maxlength="80" placeholder="输入消息（最多 80 字）"><button class="fprimary" type="submit">发送</button></form><small id="frError" role="status"></small>';
+  pane.showModal();
+  $('frFlash').checked=load('chatFlash',true);$('frFlash').onchange=e=>save('chatFlash',e.target.checked);
+  pane.querySelector('[data-f="frClose"]').onclick=()=>pane.close();
   const viewport=window.visualViewport;
   if(viewport){
    const fit=()=>{
-    if(!pop.open||!$('frForm'))return;
-    pop.style.setProperty('--room-height',viewport.height+'px');
-    pop.style.setProperty('--room-top',viewport.offsetTop+'px')
+    if(!pane.open||!$('frForm'))return;
+    pane.style.setProperty('--room-height',viewport.height+'px');
+    pane.style.setProperty('--room-top',viewport.offsetTop+'px')
    };
    fit();viewport.addEventListener('resize',fit);viewport.addEventListener('scroll',fit);
-   pop.addEventListener('close',()=>{
+   pane.addEventListener('close',()=>{
     viewport.removeEventListener('resize',fit);viewport.removeEventListener('scroll',fit);
-    pop.style.removeProperty('--room-height');pop.style.removeProperty('--room-top')
+    pane.style.removeProperty('--room-height');pane.style.removeProperty('--room-top')
    },{once:true})
   }
   const input=$('frInput');input.value=roomDraft;input.oninput=()=>{draftKey='';roomDraft=input.value};
   $('frForm').onsubmit=e=>{
-   e.preventDefault();if(busy||playing||!input.value.trim())return;
+   e.preventDefault();if(!input.value.trim())return;if(busy){$('frError').textContent='正在同步，请稍后再发';return}
    roomDraft=input.value;draftKey||=random(8);send({type:'roomChat',text:roomDraft,key:draftKey})
   };
-  renderRoomChat()
+  renderRoomChat();input.focus({preventScroll:true})
  }
  function waitKey(){return [code,state.session,state.round,state.choosing?'choice':'order'].join(':')}
  function waitingScreen(g,p){
@@ -6980,7 +7039,7 @@ if(typeof document!=='undefined')(()=>{
  const roomInfo=()=>code?b('copy',icon('copy')+' '+code,'fcode')+'<small id="flink">已连接</small>':'<small>离线演练</small>';
  function lobby(){
   const g=state,host=g.me===1,p=F.at(g,g.me),size=g.mode==='coop'?3:6;
-  field.innerHTML='<div class="fsetup"><header>'+brand+tools()+'</header><section class="fbox"><div class="frow"><h2>'+modes[g.mode]+'</h2><div class="fgroup">'+roomInfo()+'</div></div>'+(code?'<div class="fRoomActions">'+b('friends',icon('users')+' 邀请好友','fsecondary',g.units.length>=size)+roomChatButton()+'</div>':'')+'<p>'+explanation[g.mode]+'</p>'+(g.mode==='coop'?'':'<div class="fAtlas"><label>战场<select id="fLayout" '+(host?'':'disabled')+'>'+F.fields.map(([title],i)=>'<option value="'+i+'" '+(g.layout===i?'selected':'')+'>'+title+'</option>').join('')+'</select></label><small>'+F.fields[g.layout][1]+' 每局重绘四片连续地形，中央据点补弹，特殊建筑可在防御时激活。</small></div>')+'<div class="fseats">'+
+  field.innerHTML='<div class="fsetup"><header>'+brand+tools()+'</header><section class="fbox"><div class="frow"><h2>'+modes[g.mode]+'</h2><div class="fgroup">'+roomInfo()+'</div></div>'+(code?'<div class="fRoomActions">'+(lan?b('lanInvite','扫码邀请','fsecondary'):b('friends',icon('users')+' 邀请好友','fsecondary',g.units.length>=size))+roomChatButton()+'</div>':'')+'<p>'+explanation[g.mode]+'</p>'+(g.mode==='coop'?'':'<div class="fAtlas"><label>战场<select id="fLayout" '+(host?'':'disabled')+'>'+F.fields.map(([title],i)=>'<option value="'+i+'" '+(g.layout===i?'selected':'')+'>'+title+'</option>').join('')+'</select></label><small>'+F.fields[g.layout][1]+' 每局重绘四片连续地形，中央据点补弹，特殊建筑可在防御时激活。</small></div>')+'<div class="fseats">'+
     g.units.map(u=>'<div>'+av(u)+'<i class="fnum">P'+u.id+'</i><strong>'+F.clean(u.name)+'</strong><small>'+(u.id===1?'房主':u.ai?'AI':u.ready?'已就绪':'未准备')+'</small>'+
    (g.mode==='team'?b('side:'+u.id,u.side===1?'青队':'红队',u.side===1?'aqua':'coral',!host):'')+(host&&u.id!==1?tool('rm:'+u.id,'cross','移除 '+F.clean(u.name)):'')+'</div>').join('')+'</div>'+
    (host&&g.units.length<size?b('bot',icon('plus')+'添加 AI','fsecondary'):'')+
@@ -7251,7 +7310,7 @@ if(typeof document!=='undefined')(()=>{
   '锁定后，全屏显示等待进度。可以聊天、点「查看战场」收起提示，或在结算前撤回指令。右下角仍能撤回。换回合时聊天会收起，未发出的草稿可在本房间重新打开。']);
  archive.push(
   ['join-friend','加入好友房间','不用手输六位房号','在特工通讯找正在等待的在线好友，点「加入」，或在档案点「加入房间」。','好友已经创建房间，你能看到房号，点击即可进入战前大厅。','需要处于同一联机服务。离线、已满、已开战或已解散的房间无法新加入。','invite friends resume','联机与存档','直达 邀请码 联机大厅'],
-  ['room-chat','房间聊天','联机房间 · 最近 40 条','战前大厅、战局顶部的聊天气泡和全屏等待页都能打开房间聊天。','气泡上有橙色圆点时，打开面板查看消息。输入文字后点「发送」。','每条最多 80 个字符。不是队伍私聊，对手也能看到。不要发送隐私信息。','chat invite wait-room','联机与存档','房内聊天 队友 发言'],
+  ['room-chat','房间聊天','联机房间 · 最近 40 条','战前大厅、选机缘、战斗、等待、退场观战和结算都可点气泡聊天。输入时跨回合保留草稿，战场消息可关闭。','气泡上有橙色圆点时，打开面板查看消息。输入文字后点「发送」。','每条最多 80 个字符。不是队伍私聊，对手也能看到。不要发送隐私信息。','chat invite wait-room','联机与存档','房内聊天 队友 发言'],
   ['wait-room','等待其他玩家','已锁定或已完成机缘选择','联机中提交后，如果还有玩家没有完成，等待页会显示真人进度。','点「查看战场」可收起提示，点「房间聊天」可继续交流。','只在指令尚未结算时能撤回。机缘选择不能撤回。选择或行动都到齐后自动继续。','lock room-chat resume','联机与存档','同步 全屏 等待 撤回']
  );
  manual.push(['34　讨伐专训 · 破封与救援',...workshops.raid.steps.flatMap(([,,name,tip,why,limit],i)=>['第 '+(i+1)+' 步　'+name,why,limit,tip])],
@@ -7284,6 +7343,7 @@ if(typeof document!=='undefined')(()=>{
  ['第 3 轮使用急救，最早何时可以包扎？',['第 5 轮','第 6 轮','第 7 轮'],2,'接下来 3 轮两种治疗都不能使用。','aid']);
  manual.push(['37　十键操作和疾行组合','十个动作都在地图旁。长按或用鼠标悬停查看说明。按钮上的金色加号表示可以搭配。开局默认的装弹不会自动组成疾行装弹。','主动点「疾行」，再点「装弹」「防御」或「射击」，也可以反过来点。两个动作同时亮起后，选已探索的两步落点。再点其中一个亮键，只留下另一个。','除地形费用外，装弹加 1 AP，防御加 2 AP，射击加 3 AP。走完回 1 AP。遇到新敌人或地刺绊阻可提前停下，按实走收费，动作附加费照付。疾行射击限选人，最多 3 发。双方移动后仍须看得见目标且相距不超过 2 格。追风把射击附加费减到 1 AP。','滑铲只能走 1 格。另付 2 AP，回 1 AP。能躲射击，落点怕地刺。原地趴下不用付费，回 3 AP。','包扎花 1 AP，可另付地形费用走一步，回 1 AP。急救花 2 AP，只能原地，回 2 AP。两种治疗共用冷却，包扎后等 2 轮，急救后等 3 轮。','预判射击若只拦到途经者，先合计伤害，再减半向上取整，之后才算减伤。停在邻格仍吃普通伤害，中心默认加 1。警戒按原规则。'],
  ['38　实操 9　从滑铲到疾行组合',...workshops.motion.steps.flatMap(([,,name,tip,why,limit],i)=>['第 '+(i+1)+' 步　'+name,why,limit,tip])]);
+ manual.push(['39　手机局域网','安卓房主先连私人 Wi-Fi 或打开热点，再打开房主端。创建房间后点「扫码邀请」。同学连上同一网络后扫码，用手机浏览器填写代号并加入。','保持主机在前台。掉线用原网址、原浏览器重连。局域网和云端互相独立，完整步骤见联机大厅。'],['40　随时聊天','点气泡打开房间聊天，战斗演出、选机缘、等待和退场后也能交流。点返回继续此前的操作。未发送的草稿保留在当前房间，关闭战场消息只隐藏浮条。','消息全房可见。退场后请勿透露敌人位置。局外观众只读，不参与聊天。']);
  const shelves=[...new Set(archive.map(x=>x[7]))],lookup=Object.fromEntries(archive.map(x=>[x[0],x]));
  let shelf=0,needle='',scrollBook=0;
  function art63(id){
@@ -7591,7 +7651,7 @@ if(typeof document!=='undefined')(()=>{
   if(!k||lastMarch===g.round){halt();board();toast('行军停止 · 请重新判断局势');return}
   lastMarch=g.round;clearAim();cast=blood=false;action='dash';dest=focus=k;board();
   marchTimer=setTimeout(()=>{
-   if(!march||!state||state.round!==g.round||document.hidden||pop.open||busy||playing||marchPlan(state,F.at(state,state.me))!==k){halt();if(state&&!playing)board();return}
+   if(!march||!state||state.round!==g.round||document.hidden||pane.open||pop.open||busy||playing||marchPlan(state,F.at(state,state.me))!==k){halt();if(state&&!playing)board();return}
    send({type:'order',order:order(state,F.at(state,state.me))})
   },2200)
  }
@@ -7875,7 +7935,7 @@ if(typeof document!=='undefined')(()=>{
   if(id==='hub66'){
    const acct=(window.PSAccount&&PSAccount.isLoggedIn())?PSAccount.profile():null;
    const who=acct?(acct.nickname||acct.username):F.clean($('fname')?.value||load('name',''));
-   const context={version:window.__PS_APP_VERSION__||'7.0.0',who:who,uid:acct?String(acct.uid):''};
+   const context={version:window.__PS_APP_VERSION__||'7.1.0',who:who,uid:acct?String(acct.uid):''};
    if(state&&state.state!=='lobby'&&u)Object.assign(context,{round:state.round,mode:modes[state.mode],map:F.fields[state.field]?.[0]||'合作讨伐',seat:u.id,hp:u.hp,ammo:u.ammo,shield:u.shield,ap:u.ap,log:(u.news||[]).slice(0,5)});
    const hash='#cloud=1&who='+encodeURIComponent(who)+'&uid='+encodeURIComponent(acct?String(acct.uid):'')+'&report='+encodeURIComponent(JSON.stringify(context));
    window.open('./devhub.html'+hash,'_blank','noopener');
@@ -7900,7 +7960,8 @@ if(typeof document!=='undefined')(()=>{
   if(id==='mode'){const tmp=$('fcode')?.value;mode=arg;setup();if(tmp)$('fcode').value=tmp}
   if(id==='classic')dialog('经典模式','<p>原版单机、机缘图鉴与联机大厅。</p>'+b('guest','游客进入','fprimary')+b('account','账号登录','fsecondary'));
   if(id==='guest'||id==='account'){pop.close();window.classicStart(id==='guest')}
-  if(id==='lan')dialog('局域网联机','<p>房主将压缩包内的三个文件放到同一文件夹，用安装了 Node.js 的电脑在该目录运行 <code>node script.js</code>。保持窗口开启。</p><p>所有人连入同一可信 Wi-Fi，在浏览器打开终端显示的局域网地址。房主创建房间，队友输入房间号。仅限内网，不要向公网开放端口。</p>');
+  if(id==='lan')joinGuide();
+  if(id==='lanInvite')localInvite();
   if(['join','create','continue','resume'].includes(id)){
    if(id==='create'&&!multiplayer&&load('solo')){dialog('覆盖旧演练？','<p>开始新演练后会覆盖已保存的单机战局。</p>'+b('overwrite','开始新演练','fprimary'));return}
    enter(id)
@@ -7940,6 +8001,7 @@ if(typeof document!=='undefined')(()=>{
  }
  root.addEventListener('click',e=>{
   const tile=e.target.closest('[data-cell]'),key=e.target.closest('[data-f]')?.dataset.f;
+  if(key==='roomChat'){openRoomChat();return}
   if(busy||playing||held)return;
   if(tile){if(!skip)cell(tile.dataset.cell,+tile.dataset.mini);return}
   if(key){command(key);tone()}
@@ -7955,7 +8017,7 @@ if(typeof document!=='undefined')(()=>{
  window.__psShowHome=function(){const frontEl=document.getElementById('front');if(frontEl)frontEl.hidden=false;home()};
  window.__psSpectate=function(roomCode,uid){spectateOpen(roomCode,uid)};
  function presenceStatus(g){return g.state==='lobby'?'waiting':g.state==='end'?'ended':g.watch?'watching':'playing'}
- window.__psCurrentRoomInfo=function(){if(!code||!state)return null;return {code:code,status:presenceStatus(state),round:state.round||0,mode:state.mode||'free'}};
+ window.__psCurrentRoomInfo=function(){if(lan||!code||!state)return null;return {code:code,status:presenceStatus(state),round:state.round||0,mode:state.mode||'free'}};
  window.__psJoinRoom=function(roomCode){
   const rid=String(roomCode||'').trim().toUpperCase();
   if(!/^[A-Z0-9]{6}$/.test(rid)){toast('房间号无效');return}
@@ -7973,7 +8035,11 @@ if(typeof document!=='undefined')(()=>{
  window.addEventListener('ps:account-change',()=>{
   if(menu==='home')home();
   else if(menu==='setup')setup();
-  else if(state&&code&&window.PSSocial)PSSocial.setRoom({code:code,status:presenceStatus(state),round:state.round||0,mode:state.mode});
+  else if(!lan&&state&&code&&window.PSSocial)PSSocial.setRoom({code:code,status:presenceStatus(state),round:state.round||0,mode:state.mode});
  });
- home()
+ home();
+ if(lan){
+  if(invite&&load('resume')?.id===invite){multiplayer=true;enter('resume')}
+  else if(invite||!load('resume')){multiplayer=true;setup();if(invite)$('fcode').value=invite}
+ }
  })();

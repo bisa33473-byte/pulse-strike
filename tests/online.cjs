@@ -83,7 +83,7 @@ async function checkLayout(p){
   for(const page of [a,b]){
    await wait(page,'#frMessages>div:nth-child(2)');
    assert((await page.locator('#frMessages').textContent()).includes(text));
-   await page.locator('#fpop [data-f="close"]').last().click();
+   await page.locator('#frPane [data-f="frClose"]').last().click();
   }
   assert(conflicts>0);console.log('concurrent chat and retries OK');
   for(let i=3;i<=(process.env.RAID_TEST?3:6);i++){await click(a,'bot');await wait(a,`.fseats>div:nth-child(${i})`)}
@@ -104,6 +104,7 @@ async function checkLayout(p){
   await a.locator('#fWait [data-f="roomChat"]').click();await a.fill('#frInput','已锁定');await a.click('#frForm button');
   await wait(b,'.roomChatBtn.unread');await click(b,'lock');
   for(const p of [a,b])await p.locator('.fbrief b').filter({hasText:'第 2 回合'}).waitFor();
+  await a.click('#frPane [data-f=frClose]');
   await Promise.all([click(a,'lock'),click(b,'lock')]);
   for(const p of [a,b])await p.locator('.fbrief b').filter({hasText:'第 3 回合'}).waitFor();
   await click(a,'exit');await a.locator('#fpop [data-f="home"]').click();await click(a,'resume');
