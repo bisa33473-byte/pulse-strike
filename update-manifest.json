@@ -1,59 +1,79 @@
 {
   "schema": 1,
-  "version": "8.1.0",
-  "build": "20261219-32",
-  "notes": "绝境争锋：终局连通、失稳衰竭与进攻抵消",
-  "generatedAt": "2026-12-19T00:19:48.493Z",
+  "version": "8.2.0",
+  "build": "20261219-33",
+  "notes": "山河为界：河桥边界、四类地理模板、桥梁攻防与潮汐终局",
+  "generatedAt": "2026-12-19T04:32:52.072Z",
   "files": [
     {
       "url": "./index.html",
-      "size": 80850,
-      "sha256": "03c169ed2a90f6064752bd4e172bc8378e5f920bda54c394d68e1e262a42a685"
+      "size": 81100,
+      "sha256": "65520cb8eb4f82a4d3354e7de3e7079b6890b816d0c7738e535cbe87a3742caf"
     },
     {
-      "url": "./style.css?v=8.1.0",
+      "url": "./style.css?v=8.2.0",
       "size": 168698,
       "sha256": "36832514dc160e9d8e35590d459e68953311e22107ba63552c16218ac14d16e3"
     },
     {
-      "url": "./updater.js?v=8.1.0",
+      "url": "./updater.js?v=8.2.0",
       "size": 42386,
-      "sha256": "e742215569faf6667fb4d93d14fd9075d8aa206016c31638bfc3303d27f1fd6b"
+      "sha256": "f6da56f120bd72805d9eb5020425dc88b18feedebef6664d34141e45924d974a"
     },
     {
-      "url": "./pwa.js?v=8.1.0",
+      "url": "./pwa.js?v=8.2.0",
       "size": 22804,
-      "sha256": "851f209f7e4eac26d64b67cd8962c43d5536062aa135d19855143060277758d9"
+      "sha256": "2dff9902c73af1cca8d8a494b11a1ccc4854c5073de77789f1b9b27a04e50748"
     },
     {
-      "url": "./network.js?v=8.1.0",
-      "size": 93611,
-      "sha256": "dc5b8c56d59b1eadca17746d6589c59878bab89cb8ddffb6636a185da993988c"
+      "url": "./network.js?v=8.2.0",
+      "size": 93612,
+      "sha256": "c34dc7b54c947555876a9e9e2dad928ce21e50a35ca0b66179391c3a5ada9dd6"
     },
     {
-      "url": "./network-diagnostics.js?v=8.1.0",
+      "url": "./network-diagnostics.js?v=8.2.0",
       "size": 28254,
-      "sha256": "5442724b20727849b1039f037f1ec2f9447f32734b35dd2b8fac2e9e1d12f801"
+      "sha256": "64897b4ffde433384257068128af3b4bf2df80e104379afc8cd0767949edf031"
     },
     {
-      "url": "./script.js?v=8.1.0",
-      "size": 712776,
-      "sha256": "a18b3823c4ad29cc5342d821ab3fdc719f9a32a4e12f6530454bb4ea1f4718ba"
+      "url": "./geology.js?v=8.2.0",
+      "size": 125688,
+      "sha256": "70fbdd3fe9195a020eebbbe77d45682c70b2bd73ad5f226b1ff5d5ec1422333c"
     },
     {
-      "url": "./account.js?v=8.1.0",
+      "url": "./content-v82.js?v=8.2.0",
+      "size": 79749,
+      "sha256": "b4ecfede19aed570afaf75eeb58ad8590a8e20ec70f2f11fc2b1efdda6e09997"
+    },
+    {
+      "url": "./boundary-ui.js?v=8.2.0",
+      "size": 120702,
+      "sha256": "a1d92127505bde58678468e952462fa1b4754684bb1ab84ebac052d0a5698f8b"
+    },
+    {
+      "url": "./boundary-ui.css?v=8.2.0",
+      "size": 4925,
+      "sha256": "bf76d719137b3d72bf4b1585b5b4d04352891ba6e6b1c168d0c0e5263f69fc5d"
+    },
+    {
+      "url": "./script.js?v=8.2.0",
+      "size": 765103,
+      "sha256": "a18464c6a89bfd0bb46288b9a7bb31b1c65588ce15e8a01c0b9fa5b801eb4c86"
+    },
+    {
+      "url": "./account.js?v=8.2.0",
       "size": 44174,
-      "sha256": "83ab085381817a67cf9f257a7e92034d77ec486b3df657a31f22593a38e3287a"
+      "sha256": "d55b2b085f545e9111ad332c54fb39972b058e04580ae5d2c991943fad4d7091"
     },
     {
-      "url": "./social.js?v=8.1.0",
+      "url": "./social.js?v=8.2.0",
       "size": 30850,
-      "sha256": "1cadc7f02c74b56fa0c5a3210c530d9b48092b24a6ffdd33e618009dec905adf"
+      "sha256": "04eb99e060e7501215ebc8fc0ee1bb6432ae7e61963f9a0961d55e0607cb3cdc"
     },
     {
       "url": "./devhub.html",
-      "size": 85602,
-      "sha256": "40774ae218e5742f0d596fee2f20ed7927efc58ffdaad14a4e8d0c53689ddecb"
+      "size": 86109,
+      "sha256": "4918b5cbbdf099982b5c727fb7d20195d756c9dd632f6382db42af551f57d1f0"
     },
     {
       "url": "./manifest.webmanifest",

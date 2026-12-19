@@ -1,0 +1,211 @@
+/* Pulse Strike V8.2.0 · 山河为界 · boundary-ui.css
+ *
+ * 只放三类需要 CSS 参与的样式：桥梁热点交互、选中描边/路径徽标的静态微调、桥梁提示框。
+ * 河/岸/桥/浅滩的造型与配色全部内联在 boundary-ui.js 的 SVG 属性里，不依赖本文件也能正常显示。
+ * 不含 @keyframes / 动画 / 外部资源，不改变现有 .fbig / .fmini / .fBubble 的布局。
+ */
+
+/* —— 热点：只有 aim / repair / inspect 模式下才由 renderBoard 输出 —— */
+.psb-hotspots {
+  pointer-events: none;
+}
+.psb-hotspot {
+  pointer-events: none;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.psb-hotspot-hit {
+  pointer-events: none;
+  fill: #fff;
+  fill-opacity: 0;
+}
+.psb-hotspot-ring,
+.psb-hotspot-glow,
+.psb-hotspot-tick {
+  pointer-events: none;
+}
+.psb-hotspot:hover .psb-hotspot-ring,
+.psb-hotspot:focus-visible .psb-hotspot-ring,
+.psb-hotspot.psb-selected .psb-hotspot-ring {
+  stroke-width: 3.2;
+  stroke-opacity: 1;
+}
+.psb-hotspot:hover .psb-hotspot-glow,
+.psb-hotspot:focus-visible .psb-hotspot-glow {
+  stroke-opacity: 0.42;
+}
+.psb-hotspot:focus-visible .psb-hotspot-glow {
+  stroke-width: 7;
+}
+.psb-hotspot.psb-selected .psb-hotspot-glow {
+  stroke-opacity: 0.38;
+}
+
+/* —— 选中桥描边 / 路径徽标：层级由挂载位置决定，这里只保证不抢事件 —— */
+.psb-layer.psb-overlay,
+.psb-route-markers,
+.psb-selected,
+.psb-preview {
+  pointer-events: none;
+}
+.psb-selected-outline {
+  filter: drop-shadow(0 0 3px rgba(255, 224, 150, 0.28));
+}
+
+/* —— 桥梁提示框（bridgeTooltipHTML / edgeTooltipHTML 输出的 .psb-tip）—— */
+.psb-tip {
+  box-sizing: border-box;
+  min-width: 172px;
+  max-width: 264px;
+  padding: 9px 11px 10px;
+  color: #e8f4fb;
+  font-size: 13px;
+  line-height: 1.42;
+  background: linear-gradient(155deg, #12293b 0%, #0a1927 100%);
+  border: 1px solid #567185;
+  border-radius: 11px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38);
+  text-align: left;
+}
+.psb-tip-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 5px;
+}
+.psb-tip-name {
+  flex: 1 1 auto;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #fff6de;
+}
+.psb-tip-pips {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  padding: 3px 5px;
+  background: #06141d;
+  border: 1px solid #55636c;
+  border-radius: 999px;
+}
+.psb-tip-pip {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3b4a54;
+}
+.psb-tip-pip.on {
+  background: #ffd88f;
+  box-shadow: 0 0 4px rgba(255, 216, 143, 0.55);
+}
+.psb-tip-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2.5px 0;
+  border-top: 1px dashed rgba(108, 138, 158, 0.26);
+}
+.psb-tip-row:first-of-type {
+  border-top: 0;
+}
+.psb-tip-row > span {
+  flex: none;
+  color: #93b1c3;
+  font-size: 12px;
+}
+.psb-tip-row > b {
+  color: #f2f8fd;
+  font-weight: 700;
+  text-align: right;
+}
+.psb-tip-mem {
+  margin: 2px 0 5px;
+  padding: 3px 7px;
+  color: #c8d8e3;
+  font-size: 11.5px;
+  background: rgba(120, 150, 170, 0.14);
+  border-left: 2px solid #7f98a8;
+  border-radius: 3px;
+}
+.psb-tip-preview {
+  margin: 4px 0;
+  padding: 4px 8px;
+  color: #ffe6ae;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: rgba(255, 205, 109, 0.12);
+  border: 1px solid rgba(255, 205, 109, 0.38);
+  border-radius: 7px;
+}
+.psb-tip-note {
+  margin-top: 5px;
+  color: #a7c2d2;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.psb-tip-blocked .psb-tip-name {
+  color: #ffd3c9;
+}
+.psb-tip-shoal .psb-tip-name,
+.psb-tip-wood .psb-tip-name {
+  color: #fff1cf;
+}
+.psb-tip-stone .psb-tip-name {
+  color: #f4f0e2;
+}
+.psb-tip-blocked {
+  border-color: #8a5f56;
+}
+.psb-tip-shoal {
+  border-color: #5a8c93;
+}
+.psb-tip-wood {
+  border-color: #8a7251;
+}
+.psb-tip-stone {
+  border-color: #7b7e79;
+}
+
+@media (max-width: 520px) {
+  .psb-tip {
+    min-width: 150px;
+    max-width: 230px;
+    font-size: 12.5px;
+    padding: 8px 10px 9px;
+  }
+  .psb-tip-name {
+    font-size: 13.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* 本文件不定义动画；保留此段以防后续追加过渡时遗漏低功耗偏好。 */
+  .psb-hotspot,
+  .psb-tip {
+    transition: none !important;
+  }
+}
+
+/* —— V8.2 桥梁目标标签（script.js 的预判瞄桥状态）—— */
+.faim .fBridgeTarget {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #3a2b12;
+  border: 1px solid #ffd88f;
+  color: #ffe7b0;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: normal;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
+  line-height: 1.35;
+}

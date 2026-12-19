@@ -1,4 +1,7 @@
 
+// Node tests load the optional content module here; browser pages include content-v82.js before this file.
+try{if(typeof module!=='undefined'&&module.exports&&typeof require==='function'&&!globalThis.PSContentV82)globalThis.PSContentV82=require('./content-v82.js')}catch(e){}
+
 // ==================== Firebase 配置与初始化 ====================
 const firebaseConfig = {
   apiKey: "AIzaSyDLfCkdeTp3VW5ar_L6BbxdeNX1MbGTrSk",
@@ -4198,6 +4201,8 @@ if(typeof window!=="undefined"){window.classicStart=async guest=>{
 
 // ===== 焦土战线 | Hex rules shared by solo, static rooms and optional LAN host =====
 const Frontier=(()=>{
+ // V8.2 geology module: Node tests use require; browser loads geology.js before this script.
+ const PSGeo=(()=>{try{if(typeof module!=='undefined'&&module.exports)return require('./geology.js');if(typeof globalThis!=='undefined'&&globalThis.PSGeology)return globalThis.PSGeology}catch(e){}return null})();
  // Index, faction, passive and three exclusive upgrades. A second seal allows a second branch.
  const gifts=[
  ['圣盾坚壁','防御加 2 盾。一次最多射击 2 发。',
@@ -4305,6 +4310,12 @@ const Frontier=(()=>{
    p.signals.push({dir,type:(d<=3?'近 · ':d<=5?'中 · ':'远 · ')+(d<=4||p.focused||p.listen?type:'异响')});
    if(g.map[k]==='mirror'&&g.round%5===0)p.signals.push({dir:(dir+3)%6,type:'镜海回声'})
   }
+  // 涉水水声：潜行也不能完全无声；只通报方向与近/中/远，不给精确坐标。
+  for(const x of all){
+   if(!enemy(p,x)||!x.crossedShoal||canSee(g,p,x))continue;
+   const sk=x.crossedShoalAt||x.pos,sd=dist(p.pos,sk),sr=4+2*Number(p.focused)+3*Number(p.listen)+Number(g.sky<0)-2*Number(g.weather==='rain');
+   if(sk&&g.map[sk]!=='void'&&sd<=sr)p.signals.push({dir:direction(p.pos,sk),type:(sd<=3?'近 · ':sd<=5?'中 · ':'远 · ')+'水声'})
+  }
   const recent=p.signals.slice(0,5);
   if(p.listen)p.signals.push(...(p.lastSound||[]).map(x=>({...x,type:'上轮'+x.type})));
   p.lastSound=recent;p.listen=false;
@@ -4346,15 +4357,16 @@ const Frontier=(()=>{
   return copy
  }
  const styles=['追猎','稳健','侦察','伺机','地形'];
- function establish(g,big){
-  g.readyAt={};
-  const pool=stations.filter(x=>g.bless||x!=='altar'),take=()=>pool.splice(Math.floor(Math.random()*pool.length),1)[0];
-  const types=[take(),take()];
-  const cells=Object.keys(g.map).filter(k=>g.map[k]==='plain'&&dist(k)>=2&&dist(k)<4&&(!big||!['1,-3','-1,3','2,2','-2,-2'].includes(k))&&g.map[xy(k).map(x=>-x).join(',')]==='plain');
+  function establish(g,big,reserved=null){
+   g.readyAt={};
+   const skip=new Set(reserved||[]);
+   const pool=stations.filter(x=>g.bless||x!=='altar'),take=()=>pool.splice(Math.floor(Math.random()*pool.length),1)[0];
+   const types=[take(),take()];
+   const cells=Object.keys(g.map).filter(k=>g.map[k]==='plain'&&!skip.has(k)&&dist(k)>=2&&dist(k)<4&&(!big||!['1,-3','-1,3','2,2','-2,-2'].includes(k))&&g.map[xy(k).map(x=>-x).join(',')]==='plain'&&!skip.has(xy(k).map(x=>-x).join(',')));
   if(!big)for(const k in g.map)if(g.map[k]==='sun')g.map[k]=types[0];
   for(const t of big?types:types.slice(1)){
    if(!cells.length){
-    const lone=Object.keys(g.map).filter(k=>g.map[k]==='plain'&&dist(k)>1&&dist(k)<4&&!['1,-3','2,2'].includes(k));
+    const lone=Object.keys(g.map).filter(k=>g.map[k]==='plain'&&!skip.has(k)&&dist(k)>1&&dist(k)<4&&!['1,-3','2,2'].includes(k));
     if(lone.length)g.map[lone[Math.floor(Math.random()*lone.length)]]=t;
     else if(!big)g.map[Object.keys(g.map).find(k=>g.map[k]===types[0])]=t;
     continue
@@ -4387,6 +4399,11 @@ const Frontier=(()=>{
    const dir=direction(p.pos,x.pos);
    p.signals.push({dir,type});
    if(g.map[x.pos]==='mirror'&&g.round%5===0)p.signals.push({dir:(dir+3)%6,type:'镜海回声'})
+  }
+  if(g.map[p.pos]!=='void')for(const x of all){
+   if(!enemy(p,x)||!x.crossedShoal||canSee(g,p,x))continue;
+   const k=x.crossedShoalAt||x.pos,d=dist(p.pos,k);
+   if(d<=(p.listen?7:4))p.signals.push({dir:direction(p.pos,k),type:'水声'})
   }
   const recent=p.signals.slice(0,5);
   if(p.listen)p.signals.push(...(p.lastSound||[]).map(x=>({...x,type:'上轮'+x.type})));
@@ -4470,6 +4487,193 @@ const Frontier=(()=>{
  const coords=new Map(),key=(q,r)=>q+','+r,xy=k=>coords.get(k)||coords.set(k,k.split(',').map(Number)).get(k);
  function dist(a,b='0,0'){let [q,r]=xy(a),[x,y]=xy(b);return Math.max(Math.abs(q-x),Math.abs(r-y),Math.abs(q+r-x-y))}
  function around(k){let [q,r]=xy(k);return directions.map(([x,y])=>key(q+x,r+y))}
+ // ==================== V8.2 山河为界 · 统一地块边界 ====================
+ // 边界只记录在两个相邻格之间，六边形本身仍保留完整地形。玩家、AI、客户端与服务端都只经这里查询。
+ const BRIDGE_MAX={wood:2,stone:4};
+ const WEATHER_NAMES={rain:'暴雨',storm:'灵能风暴',day:'圣辉',night:'长夜',mist:'雾潮'};
+ function normCell(v){if(typeof v!=='string')return '';const m=/^(-?\d+),(-?\d+)$/.exec(v.trim());if(!m)return '';const q=+m[1],r=+m[2];return Number.isSafeInteger(q)&&Number.isSafeInteger(r)?key(q,r):''}
+ function edgeKey(a,b){
+  if(b===undefined&&a&&typeof a==='object'&&!Array.isArray(a)){b=a.b;a=a.a}
+  if(b===undefined&&Array.isArray(a)){b=a[1];a=a[0]}
+  if(b===undefined&&typeof a==='string'&&a.includes('|')){const p=a.split('|');if(p.length===2){a=p[0];b=p[1]}}
+  const x=normCell(a),y=normCell(b);if(!x||!y)return '';
+  return x<y?x+'|'+y:y+'|'+x;
+ }
+ function edgeId(a,b){
+  const id=edgeKey(a,b);if(!id)return '';
+  const p=id.split('|'),x=normCell(p[0]),y=normCell(p[1]);if(!x||!y||x===y)return '';
+  const [q,r]=xy(x),[u,v]=xy(y);
+  return directions.some(([dq,dr])=>q+dq===u&&r+dr===v)?id:'';
+ }
+ function edgeEnds(id){
+  if(typeof id!=='string'||!id.includes('|'))return null;
+  const p=id.split('|');if(p.length!==2)return null;
+  const x=normCell(p[0]),y=normCell(p[1]);if(!x||!y||x===y)return null;
+  if(!edgeId(x,y))return null;
+  return x<y?[x,y]:[y,x];
+ }
+ function weatherAt(g,t){
+  const r=Number.isFinite(t)?t:(g?.round||0);
+  const s=(g?.seasons||[]).find(x=>r>=x.r&&r<x.r+x.len);
+  if(s)return s.name||'';
+  if(g&&r===g.round&&typeof g.weather==='string')return g.weather;
+  return '';
+ }
+ function waterAt(g,t){
+  const r=g?.round??0;
+  if(!(g?.seasons?.length)&&Number.isFinite(t)){
+   if(t===r&&typeof g?.waterLevel==='string')return g.waterLevel;
+   if(t===r+1&&typeof g?.waterNext==='string')return g.waterNext;
+  }
+  const w=weatherAt(g,t);
+  return w==='rain'||w==='storm'?'high':'normal';
+ }
+ function waterInfo(g){
+  const r=g?.round??0,hasSeasons=!!(g?.seasons?.length),ws=g?.waterState||{};
+  const level=hasSeasons?waterAt(g,r):(typeof g?.waterLevel==='string'?g.waterLevel:waterAt(g,r));
+  const next=hasSeasons?waterAt(g,r+1):(typeof g?.waterNext==='string'?g.waterNext:waterAt(g,r+1));
+  const weather=hasSeasons?weatherAt(g,r)||'':(ws.weather||g?.weather||weatherAt(g,r)||'');
+  const nextWeather=hasSeasons?weatherAt(g,r+1)||'':(ws.nextWeather||weatherAt(g,r+1)||'');
+  const label=l=>l==='high'?'涨水':'正常水位';
+  return {level,next,weather,nextWeather,labels:{normal:'正常水位',high:'涨水',rain:'暴雨',storm:'灵能风暴',weather:WEATHER_NAMES[weather]||'晴朗',nextWeather:WEATHER_NAMES[nextWeather]||'晴朗',level:label(level),next:label(next)}};
+ }
+ function edgeRecord(g,id){const e=g?.edges?.[id];return e&&typeof e==='object'?e:null}
+ function bridgeMaxFor(g,id){const r=edgeRecord(g,id);return r&&(r.type==='wood'||r.type==='stone')?BRIDGE_MAX[r.type]:0}
+ function bridgeHpAt(g,id){
+  const m=bridgeMaxFor(g,id);if(!m)return 0;
+  const raw=g?.bridgeHp?.[id];
+  const hp=Number.isFinite(raw)?raw:m;
+  return Math.max(0,Math.min(m,hp));
+ }
+ function trimEdgeArgs(a,b){
+  if(b===undefined){
+   if(Array.isArray(a))return [a[0],a[1]];
+   if(a&&typeof a==='object')return [a.a,a.b];
+   if(typeof a==='string'){const e=edgeEnds(a);if(e)return e;const p=a.split('|');if(p.length===2)return [p[0],p[1]]}
+  }
+  return [a,b];
+ }
+ function invalidEdge(a,b,round){
+  return {id:edgeKey(a,b),a:normCell(a)||null,b:normCell(b)||null,kind:'normal',baseType:'normal',hp:0,maxHp:0,damaged:false,broken:false,passable:false,cost:Infinity,blocked:true,reason:'invalid',flood:false,weather:weatherAt(arguments[3]||{},round),waterLevel:'normal',endpointLost:false};
+ }
+ function edgeInfoAt(g,a,b,atRound){
+  let id='';
+  if(b===undefined||b===null){
+   [a,b]=trimEdgeArgs(a,b);
+  }else [a,b]=trimEdgeArgs(a,b);
+  if(!a||!b){const ia=normCell(a),ib=normCell(b);return {id:'',a:ia||null,b:ib||null,kind:'normal',baseType:'normal',hp:0,maxHp:0,damaged:false,broken:false,passable:false,cost:Infinity,blocked:true,reason:'invalid',flood:false,weather:weatherAt(g,atRound),waterLevel:'normal',endpointLost:false}}
+  id=edgeId(a,b);
+  if(!id){const ia=normCell(a),ib=normCell(b);return {id:'',a:ia||null,b:ib||null,kind:'normal',baseType:'normal',hp:0,maxHp:0,damaged:false,broken:false,passable:false,cost:Infinity,blocked:true,reason:'invalid',flood:false,weather:weatherAt(g,atRound),waterLevel:'normal',endpointLost:false}}
+  const ends=edgeEnds(id),aa=ends[0],bb=ends[1],rec=edgeRecord(g,id),baseType=rec?.type||'normal';
+  const round=Number.isInteger(atRound)?atRound:(g?.round??0),w=weatherAt(g,round),wl=waterAt(g,round);
+  const endpointLost=!!(g?.lost?.[aa]||g?.lost?.[bb]);
+  let kind=baseType,hp=0,maxHp=0,damaged=false,broken=false,flood=false,passable=false,cost=Infinity,reason='',blocked=true;
+  if(baseType==='wood'||baseType==='stone'){
+   maxHp=BRIDGE_MAX[baseType];hp=bridgeHpAt(g,id);damaged=hp>0&&hp<maxHp;broken=hp<=0;
+   kind=broken?'broken':baseType;
+   if(endpointLost)reason='collapsed';
+   else if(broken)reason='broken';
+   else{passable=true;cost=0;blocked=false}
+  }else if(baseType==='shoal'){
+   kind='shoal';flood=!!rec?.flood;
+   if(endpointLost)reason='collapsed';
+   else if(flood&&wl==='high')reason='highwater';
+   else{passable=true;cost=wl==='high'?(w==='storm'?4:3):2;blocked=false}
+  }else if(baseType==='river'){
+   kind='river';reason=endpointLost?'collapsed':'river'
+  }else{
+   kind='normal';if(endpointLost)reason='collapsed';else{passable=true;cost=0;blocked=false}
+  }
+  return {id,a:aa,b:bb,kind,baseType,hp,maxHp,damaged,broken,passable,cost,blocked,reason,flood,weather:w,waterLevel:wl,endpointLost};
+ }
+ function edgeInfo(g,a,b){
+  if(b===undefined||b===null){const pair=trimEdgeArgs(a,b);a=pair[0];b=pair[1]}
+  return edgeInfoAt(g,a,b);
+ }
+ function edgeAt(g,id,atRound){const e=edgeEnds(id);if(!e)return edgeInfoAt(g,'',undefined,atRound);return edgeInfoAt(g,e[0],e[1],atRound)}
+ function edgesAt(g,k){return around(k).map(j=>edgeAt(g,edgeId(k,j)))}
+ function edgePassable(g,a,b){return edgeInfo(g,a,b).passable}
+ function entryEdgeCost(g,a,b){return edgeInfo(g,a,b).cost}
+ function meleeConnected(g,a,b){
+  if(!g||a==null||b==null)return false;
+  a=normCell(a);b=normCell(b);if(!a||!b)return false;
+  if(a===b)return true;
+  const e=edgeInfo(g,a,b);
+  // 浅滩可以涉水通过，但隔水不能近身地刺；只有普通边界和未断桥梁可近身。
+  return e.passable&&!e.endpointLost&&(e.kind==='normal'||e.kind==='wood'||e.kind==='stone');
+ }
+ function edgeRepairCost(g,eid){const r=edgeRecord(g,eid);return r?.type==='wood'?1:r?.type==='stone'?2:0}
+ function bridgeInfo(g,eid){
+  const e=edgeEnds(eid);if(!e)return null;
+  const id=edgeId(e[0],e[1]),rec=edgeRecord(g,id);if(!rec||!['wood','stone'].includes(rec.type))return null;
+  const info=edgeInfoAt(g,e[0],e[1]),word=rec.type==='wood'?'木桥':'石桥';
+  return {id,label:word+' '+info.hp+'/'+info.maxHp+(info.broken?' · 已断':'')+(info.damaged?' · 受损':''),hp:info.hp,maxHp:info.maxHp,kind:info.kind,type:rec.type,damaged:info.damaged,broken:info.broken,endpoints:[e[0],e[1]],editable:!info.endpointLost&&info.hp<info.maxHp,endpointLost:info.endpointLost};
+ }
+ function edgePassableOpts(g,a,b,opts={}){
+  const id=edgeId(a,b);if(!id)return false;
+  const rec=edgeRecord(g,id);
+  if(opts.worst&&rec&&(rec.type==='wood'||rec.type==='stone'))return false;
+  const info=Number.isInteger(opts.round)?edgeInfoAt(g,a,b,opts.round):edgeInfo(g,a,b);
+  if(!info.passable||info.endpointLost)return false;
+  if(opts.worst&&info.flood&&info.kind==='shoal')return false;
+  return true;
+ }
+ function edgeComponents(g,cells,opts={}){
+  let list=[...new Set((cells||[]).filter(k=>typeof k==='string'))];
+  if(opts.worst&&legacyTerrain(g))list=list.filter(k=>g?.map?.[k]!=='bridge');
+  const left=new Set(list),out=[];
+  for(const start of [...left].sort()){
+   if(!left.has(start))continue;left.delete(start);const q=[start];
+   for(const u of q)for(const j of around(u))if(left.has(j)&&edgePassableOpts(g,u,j,opts)){left.delete(j);q.push(j)}
+   out.push(q)
+  }
+  return out.sort((a,b)=>b.length-a.length||String(a[0]).localeCompare(String(b[0])));
+ }
+ function edgeConnected(g,cells,opts={}){return edgeComponents(g,cells,opts)[0]||[]}
+ function knownEdgeMap(g,p){
+  const out={};if(!g?.edges||!p)return out;
+  const known=new Set(p.seen||[]);
+  for(const [id,rec] of Object.entries(g.edges)){
+   const e=edgeEnds(id);if(e&&(known.has(e[0])||known.has(e[1])))out[id]={...rec}
+  }
+  return out;
+ }
+ function syncEdgeKnowledge(g,p,vis){
+  if(!g?.edges||!p)return;
+  p.knownEdges=knownEdgeMap(g,p);p.bridgeMemory??={};
+  const seen=new Set(vis||visible(g,p));
+  for(const [id,rec] of Object.entries(g.edges)){
+   if(!(rec.type==='wood'||rec.type==='stone'))continue;
+   const e=edgeEnds(id);if(!e||!p.knownEdges[id])continue;
+   if(seen.has(e[0])||seen.has(e[1]))p.bridgeMemory[id]=bridgeHpAt(g,id);
+   else if(p.bridgeMemory[id]==null)p.bridgeMemory[id]=BRIDGE_MAX[rec.type];
+  }
+ }
+ function playerEdges(g,p){return p?.knownEdges||knownEdgeMap(g,p)}
+ function playerBridgeHp(g,p,vis){
+  const out={},edges=playerEdges(g,p),v=new Set(vis||[]);
+  for(const [id,rec] of Object.entries(edges)){
+   if(rec.type!=='wood'&&rec.type!=='stone')continue;
+   const e=edgeEnds(id);if(!e)continue;
+   out[id]=v.has(e[0])||v.has(e[1])?bridgeHpAt(g,id):(p?.bridgeMemory?.[id]??BRIDGE_MAX[rec.type]);
+  }
+  return out;
+ }
+ function publicGeoPlan(g){
+  if(!g?.geoPlan)return null;
+  const p=g.geoPlan;
+  return {geo:p.geo,geoName:p.geoName,meta:p.meta?JSON.parse(JSON.stringify(p.meta)):null};
+ }
+ function edgeRouteInfo(g,p,a,rush=false,to=null){
+  const rows=[];if(to==null)return rows;
+  const r=routes(g,p,a,rush)[to];if(!r)return rows;
+  let prev=p.pos;
+  for(const next of r.path){const e=edgeInfo(g,prev,next);if(e.kind!=='normal')rows.push({id:e.id,kind:e.kind,cost:e.cost,from:prev,to:next});prev=next}
+  return rows;
+ }
+ function edgeStats(g){const out={wood:0,stone:0,shoal:0,river:0,broken:0};for(const id of Object.keys(g?.edges||{})){const e=edgeInfo(g,id);if(out[e.kind]!=null)out[e.kind]++;else if(['wood','stone'].includes(e.baseType))out[e.baseType]++}return out}
+ // 旧存档/旧回放仍可能把河桥画在整格上：此时没有边界表，继续沿用旧地形语义。
+ function legacyTerrain(g){return g?.edges==null||(!Object.keys(g.edges||{}).length&&Object.values(g?.map||g?.base||{}).some(t=>['river','swell','bridge','broken'].includes(t)))}
  const towers=['-3,0','0,3','3,-3'],lair='3,0';
  const fields=[
   ['随机战场','每局从三张战场中抽取一张。'],
@@ -4537,7 +4741,7 @@ const Frontier=(()=>{
  const enemy=(a,b)=>a.id!==b.id&&a.side!==b.side;
  const visible=(g,u)=>Object.keys(g.map).filter(k=>terrainSight(g,u,k));
  const add=(p,line)=>{p.news.unshift(line);p.news.length=Math.min(14,p.news.length)};
- function discover(g,p){const v=visible(g,p);p.knownMap??={};for(const k of v)p.knownMap[k]=g.map[k];p.seen=[...new Set(p.seen.concat(v))]}
+  function discover(g,p){const v=visible(g,p);p.knownMap??={};for(const k of v)p.knownMap[k]=g.map[k];p.seen=[...new Set(p.seen.concat(v))];syncEdgeKnowledge(g,p,v)}
  const botNames=['白昼','长夜','天穹','墨羽','潮汐','微光'];
  const clean=x=>String(x||'').replace(/[^\u4e00-\u9fffA-Za-z0-9_-]/g,'').slice(0,10)||'旅者';
   function seat(g,name,token,ai=false,uid=''){
@@ -4547,7 +4751,7 @@ const Frontier=(()=>{
    g.units.push({id,name:ai?botNames[id-1]:clean(name),token,ai,side,ready:ai||id===1,uid:/^\d{6}$/.test(String(uid||''))?String(uid):''})
   }
  // V5 · Public forecasts are generated by the host, once per turn.
- const defaults={difficulty:'normal',pace:'hunt',stamina:false,area:true,shade:true,reach:true,intercept:true,precise:true,spread:false,snare:false,sentry:false,zone:'roam',size:'auto',fog:true,sky:true,woods:true,burn:true,renew:true,scan:true,core:'random',tracks:true,blood:true};
+ const defaults={difficulty:'normal',pace:'hunt',stamina:false,area:true,shade:true,reach:true,intercept:true,precise:true,spread:false,snare:false,sentry:false,zone:'roam',size:'auto',geo:'random',fog:true,sky:true,woods:true,burn:true,renew:true,scan:true,core:'random',tracks:true,blood:true};
  const prizes={holy:'神圣',mana:'魔能',eye:'洞察',fate:'命运'};
  // Shared clock: damage ticks on public rounds, never per player's time outside.
  function storm(g,r=g.round){
@@ -4635,13 +4839,66 @@ const Frontier=(()=>{
   function finaleCounts(g){
    const lost=g.lost||{},live=(g.finaleCells||[]).filter(k=>!lost[k]);
    const open=live.filter(k=>!finaleBlocked(effectiveTile(g,k)));
-   const durable=open.filter(k=>effectiveTile(g,k)!=='bridge');
-   return {live,open,durable,standing:live.length,passable:open.length,durableCount:durable.length}
+   let passable=0,durable=0,comps=[],durableCells=[];
+   if(g.edges&&!legacyTerrain(g)){
+    const cur=edgeComponents(g,open),worst=edgeComponents(g,open,{worst:true});
+    comps=cur.map(c=>c.length);passable=cur[0]?.length||0;durableCells=worst[0]||[];durable=durableCells.length;
+   }else{
+   // 旧存档兼容：旧版河桥占格，按 V8.1 地形语义计算通行与抗断桥底线。
+    const cur=components(open);comps=cur.map(c=>c.length);passable=open.length;
+    const dry=open.filter(k=>effectiveTile(g,k)!=='bridge');durableCells=components(dry)[0]||[];durable=durableCells.length;
+   }
+   return {live,open,durableCells,durable,standing:live.length,passable,durableCount:durable,components:comps}
+  }
+  function allBoundaryConnected(g,cells,opts={}){
+   let list=[...new Set(cells||[])];
+   if(legacyTerrain(g)&&opts.worst)list=list.filter(k=>effectiveTile(g,k)!=='bridge');
+   if(!list.length)return true;
+   return (!legacyTerrain(g)&&g?.edges?edgeComponents(g,list,opts):components(list)).length===1
   }
   // Commit terrain changes after simultaneous orders, never while iterating attackers.
   function fieldWork(g,all){
-   if(g.mode!=='free')return;
    const r=g.round,w=g.works??={},shots={};
+   // V8.2 桥梁：统一在移动之后结算。多人打同一桥伤害相加；同轮抢修先补满再扣本轮全部伤害。
+   const edgeDamage={},repairBy={};
+   if(g.edges){
+    for(const p of all){
+     const o=p.order;if(!o)continue;
+     if(o.a==='shoot'&&o.edge&&!o.sentry&&!o.aim&&!o.volley){
+      const eid=edgeId(o.edge),ends=edgeEnds(eid),info=ends?edgeInfoAt(g,ends[0],ends[1]):null;
+      if(ends&&info&&!info.broken&&!info.endpointLost){
+       const n=Math.max(0,Number.isInteger(o.n)?o.n:0);
+       if(n){edgeDamage[eid]=(edgeDamage[eid]||0)+n;p.edgeHit=n;p.edge=eid}
+      }
+     }else if(o.a==='stone'&&o.work==='repair'&&o.aim&&edgeId(o.aim)){
+      const eid=edgeId(o.aim),ends=edgeEnds(eid),info=ends?edgeInfoAt(g,ends[0],ends[1]):null,rec=edgeRecord(g,eid);
+      if(ends&&rec&&info&&['wood','stone'].includes(rec.type)&&info.hp<info.maxHp&&!info.endpointLost&&(ends[0]===p.pos||ends[1]===p.pos)&&!(g.fall?.due===g.round&&(g.fall.cells.includes(ends[0])||g.fall.cells.includes(ends[1])))){
+       (repairBy[eid]??=[]).push(p);p.repairEdge=eid
+      }
+     }
+    }
+    const touched=[...new Set([...Object.keys(edgeDamage),...repairBy&&Object.keys(repairBy)])];
+    for(const eid of touched){
+     const ends=edgeEnds(eid),rec=edgeRecord(g,eid);if(!ends||!rec)continue;
+     const max=BRIDGE_MAX[rec.type]||0;if(!max)continue;
+     const before=bridgeHpAt(g,eid),damage=edgeDamage[eid]||0,repaired=!!repairBy[eid]?.length;
+     const next=Math.max(0,Math.min(max,(repaired?max:before)-damage));
+     g.bridgeHp??={};g.bridgeHp[eid]=next;
+     const word=rec.type==='wood'?'木桥':'石桥';
+     for(const p of repairBy[eid]||[])add(p,'抢修 · '+word+' '+before+'/'+max+' → '+next+'/'+max+'（'+(edgeRepairCost(g,eid))+' AP，下轮生效）');
+     for(const p of all){
+      if(p.edge!==eid||!p.edgeHit)continue;
+      if(next===0&&before>0){
+       p.note='桥梁破坏';
+       add(p,'预判射击 · 桥梁破坏 · '+word+' '+before+'→0（下轮起不可通行）')
+      }else{
+       p.note='命中桥梁 ×'+p.edgeHit;
+       add(p,'预判射击 · '+word+' 耐久 −'+damage+'（'+before+'→'+next+'/'+max+'）')
+      }
+     }
+    }
+   }
+   if(g.mode!=='free')return;
    for(const p of all){
     const o=p.order,k=p.pos,t=g.map[k];
     if(o.a==='stone'&&o.work){
@@ -4684,52 +4941,55 @@ const Frontier=(()=>{
    if(g.map[j]==='wood'&&!w[j]&&!g.lost?.[j])w[j]={type:'smoke',at:r+1,spread:false}
   }
  }
- function overlayWorks(g){
-  for(const [k,a] of Object.entries(g.works||{})){
-   if(g.lost?.[k]||a.until<g.round){delete g.works[k];continue}
-   if(a.type==='smoke'&&(g.round>a.at||g.weather==='rain'))a.type='cinder';
-   g.map[k]=a.type
+  function overlayWorks(g){
+   for(const [k,a] of Object.entries(g.works||{})){
+    if(g.lost?.[k]||a.until<g.round){delete g.works[k];continue}
+    if(a.type==='smoke'&&(g.round>a.at||g.weather==='rain'))a.type='cinder';
+    g.map[k]=a.type
+   }
+   // 仅旧版占格桥存档保留退位兼容；V8.2 的桥是边界，不会再把过桥玩家退回。
+   if(!legacyTerrain(g))return;
+   const pending=(g.units||[]).filter(p=>p.hp&&g.map[p.pos]==='broken');
+   if(!pending.length)return;
+   const pass=k=>!g.lost?.[k]&&!finaleBlocked(g.map[k]);
+   let pool=[];
+   if(finale(g))pool=largestComponent(g.finaleCells.filter(pass));
+   if(!pool.length)pool=largestComponent(Object.keys(g.map).filter(pass));
+   if(!pool.length)return;
+   const calm=pool.filter(k=>!g.fall?.cells.includes(k)&&g.map[k]!=='swell');
+   const dry=pool.filter(k=>!g.fall?.cells.includes(k));
+   const choices=calm.length?calm:dry.length?dry:pool;
+   for(const p of pending){
+    const from=p.pos;
+    const k=choices.slice().sort((a,b)=>dist(a,from)-dist(b,from)||String(a).localeCompare(String(b)))[0];
+    if(k){p.pos=k;p.hidden=false;add(p,'木桥坍塌 · 退到 '+k)}
+   }
   }
-  // 断桥落下前先把站在桥上的人退回近处可通行格，避免把玩家留在不可通行地格。
-  const pending=(g.units||[]).filter(p=>p.hp&&g.map[p.pos]==='broken');
-  if(!pending.length)return;
-  const pass=k=>!g.lost?.[k]&&!finaleBlocked(g.map[k]);
-  let pool=[];
-  if(finale(g))pool=largestComponent(g.finaleCells.filter(pass));
-  if(!pool.length)pool=largestComponent(Object.keys(g.map).filter(pass));
-  if(!pool.length)return;
-  const calm=pool.filter(k=>!g.fall?.cells.includes(k)&&g.map[k]!=='swell');
-  const dry=pool.filter(k=>!g.fall?.cells.includes(k));
-  const choices=calm.length?calm:dry.length?dry:pool;
-  for(const p of pending){
-   const from=p.pos;
-   const k=choices.slice().sort((a,b)=>dist(a,from)-dist(b,from)||String(a).localeCompare(String(b)))[0];
-   if(k){p.pos=k;p.hidden=false;add(p,'木桥坍塌 · 退到 '+k)}
-  }
- }
   function fracture(g){
    const t=g.round-g.finaleTurn,c=g.z.c;
    const lost=g.lost||{};
    for(const k of Object.keys(lost))g.map[k]='chasm';
-   const before=finaleCounts(g),live=before.live;
-   // 8.1：实际可通行且抗断桥的持久格（不含木桥）至少保留14格。
-   // 分四波均匀收束；每一格都先验证塌陷后圈内可通行区域、以及失去全部木桥后的替代路线仍连通。
+   const before=finaleCounts(g);
+   // V8.2：最低14格按真实边界连通计算；同时验证当前水位与全桥失效+涨水关闭浅滩的最坏情形。
    if(t>=0&&t%2===0){
     const waveIndex=Math.floor(t/2),remainingWaves=Math.max(1,4-waveIndex),wave=[];
-    const open=before.open.slice(),durable=before.durable.slice();
-    const target=Math.min(6,Math.max(0,Math.ceil((durable.length-14)/remainingWaves)));
+    const open=before.open.slice(),durable=before.durableCells.slice();
+    const pending=new Set([...(g.fall?.cells||[]),...(g.hasten||[])].filter(k=>!lost[k]&&open.includes(k)));
+    const baseDurable=durable.filter(k=>!pending.has(k));
+    const target=Math.min(6,Math.max(0,Math.ceil((baseDurable.length-14)/remainingWaves)));
     if(waveIndex<4&&target>0){
-     const liveSet=new Set(open),anchor=durable[Math.floor(finaleSeed(g,'front')*durable.length)]||c;
+     const liveSet=new Set(open),anchor=baseDurable[Math.floor(finaleSeed(g,'front')*baseDurable.length)]||c;
      const rank=k=>dist(k,c)*2-dist(k,anchor)+finaleSeed(g,'peel'+k)*3;
      while(wave.length<target){
-      const eligible=durable.filter(k=>k!==c&&!wave.includes(k)&&around(k).some(j=>!liveSet.has(j)));
+      const eligible=baseDurable.filter(k=>k!==c&&!wave.includes(k)&&around(k).some(j=>!liveSet.has(j)));
       const sorted=eligible.slice().sort((a,b)=>rank(b)-rank(a)||String(a).localeCompare(String(b)));
       let chosen='';
       for(const k of sorted){
-       const restDurable=durable.filter(j=>j!==k&&!wave.includes(j));
-       if(restDurable.length<14||!connected(restDurable))continue;
        const restOpen=open.filter(j=>j!==k&&!wave.includes(j));
-       if(!connected(restOpen))continue;
+       const restClean=restOpen.filter(j=>!pending.has(j));
+       if(restOpen.length<14||restClean.length<14)continue;
+       if(!allBoundaryConnected(g,restOpen)||!allBoundaryConnected(g,restClean))continue;
+       if(!allBoundaryConnected(g,restClean,{worst:true})||!allBoundaryConnected(g,restOpen,{worst:true}))continue;
        chosen=k;break
       }
       if(!chosen)break;
@@ -4738,7 +4998,7 @@ const Frontier=(()=>{
     }
     g.fall=wave.length?{due:g.round+1,cells:wave}:null
    }
-   const after=finaleCounts(g);g.standing=after.standing;g.passable=after.passable;g.durable=after.durableCount;
+   const after=finaleCounts(g);g.standing=after.standing;g.passable=after.passable;g.durable=after.durable;
    for(const p of living(g))for(const k of Object.keys(lost))p.knownMap[k]='chasm'
   }
   function evacuate(g,all){
@@ -4751,16 +5011,20 @@ const Frontier=(()=>{
    // 本批到期格与提前震裂格都出列；只从剩余有效可通行格中选转移目标。绝不使用可能为 -1 的索引删除。
    if(g.fall)g.fall.cells=g.fall.cells.filter(k=>!g.lost[k]&&!hasten.includes(k));
    const safe=g.finaleCells.filter(k=>passableAt(g,k));
-   const comp=largestComponent(safe);
-   const calm=comp.filter(k=>!g.fall?.cells.includes(k));
-   const fallback=comp.length?comp:safe;
-   const floor=calm.length?calm:fallback;
-   for(const p of all)if(g.lost[p.pos]){
+   // 避开剩余预告格后，按真实边界连通分量选最大安全区；再尽量给多名转移者分配不同落点。
+   const calm=safe.filter(k=>!g.fall?.cells.includes(k));
+   const calmComps=calm.length?edgeComponents(g,calm):[];
+   const safeComps=edgeComponents(g,safe);
+   const floor=(calmComps[0]||safeComps[0]||safe).slice();
+   const used=new Set();
+   for(const p of all.filter(x=>g.lost[x.pos]).sort((a,b)=>a.id-b.id)){
     const from=p.pos;
-    p.pos=floor.slice().sort((a,b)=>dist(a,from)-dist(b,from)||String(a).localeCompare(String(b)))[0]||p.pos;
+    const pick=(pool)=>pool.slice().sort((a,b)=>dist(a,from)-dist(b,from)||String(a).localeCompare(String(b)))[0];
+    let k=pick(floor.filter(x=>!used.has(x)));if(!k)k=pick(floor);if(!k)k=p.pos;
+    used.add(k);p.pos=k;
     p.hidden=false;p.damage++;(p.damageParts??=[]).push({kind:'fall',n:1});p.fx??={};p.fx.fall=from;add(p,'地面塌陷 −1 · 转移到 '+p.pos)
    }
-   const after=finaleCounts(g);g.standing=after.standing;g.passable=after.passable;g.durable=after.durableCount
+   const after=finaleCounts(g);g.standing=after.standing;g.passable=after.passable;g.durable=after.durable
   }
  function finaleSeed(g, salt) {
   let h = 2166136261;
@@ -4829,9 +5093,11 @@ const Frontier=(()=>{
    const blockedNow = new Set([...(g.fall?.cells || []), ...(g.hasten || [])]);
    // 不把新一轮裂隙直接生成在存活角色脚下（尤其是刚被断桥退位或塌陷转移的人），给所有人留出本轮应对空间。
    const occupied = new Set((g.units || []).filter(u => u.hp).map(u => u.pos));
-   // 只从当前实际可通行、非塌陷预告、非提前震裂的有效格中抽取；石工/断桥已由 overlayWorks 写入实际地形。
-   const pool = [...new Set(g.finaleCells || Object.keys(g.map).filter(k => dist(k, g.z.c) <= 2))]
-    .filter(k => passableAt(g, k) && !blockedNow.has(k) && !occupied.has(k)).sort();
+   // 只从当前实际可通行、真实边界相连、非塌陷预告、非提前震裂的有效格中抽取。
+   const openCells = [...new Set(g.finaleCells || Object.keys(g.map).filter(k => dist(k, g.z.c) <= 2))]
+    .filter(k => passableAt(g, k)).sort();
+   const mainComp=new Set(edgeConnected(g,openCells));
+   const pool = openCells.filter(k => (legacyTerrain(g)||mainComp.has(k)) && !blockedNow.has(k) && !occupied.has(k));
    if (!pool.length) return null;
    const need = phase.unstable ? (roll < .36 ? 3 : 2) : (roll < .18 ? 3 : 2);
    let state = Math.floor(finaleSeed(g, 'pick') * 4294967296) >>> 0;
@@ -4857,6 +5123,8 @@ const Frontier=(()=>{
   g.sky=!big&&opt.sky&&[14,15].includes(r)?g.light:0;
   g.forecast=!big&&opt.sky&&r===13?g.light:0;
   g.weather=climate(g,r);g.outlook=g.seasons.filter(x=>x.r>r&&x.r<=r+2);
+  // 天气驱动水位：暴雨/灵能风暴为 high。提前公开本轮与下一轮，供移动确认和水位撤离使用。
+  g.waterLevel=waterAt(g,r);g.waterNext=waterAt(g,r+1);g.waterState=waterInfo(g);g.water=g.waterLevel==='high';
   if(hunt(g)){
    g.sky=g.weather==='day'?1:g.weather==='night'?-1:0;g.forecast=0;
    g.clues=g.weather==='rain'?[]:g.clues.filter(c=>r-c.r<=c.life)
@@ -5050,15 +5318,16 @@ const Frontier=(()=>{
   g.taken={id:p.id,r:g.round};
   for(const u of living(g))add(u,'P'+p.id+' 取得'+prizes[g.kind]+'核心')
  }
- function snapshot(g,all){
-  const cells=Object.keys(g.base),changes=Object.fromEntries(cells.filter(k=>g.base[k]!==g.map[k]).map(k=>[k,g.map[k]]));
-  return {r:g.round,z:g.z,weather:g.weather,sky:g.sky,fog:g.fog,prize:g.prize,changes,units:all.map(p=>({
-   id:p.id,pos:p.pos,hp:p.hp,ap:p.ap,shadows:shadows(g,p),vis:visible(g,p).map(k=>cells.indexOf(k)),see:all.filter(x=>canSee(g,p,x)).map(x=>x.id),a:p.order.a,rush:!!p.order.rush,sentry:!!p.order.sentry,work:p.order.work||'',workTarget:p.order.work?p.order.aim||'':'' 
-  }))}
- }
+  function snapshot(g,all){
+   const cells=Object.keys(g.base),changes=Object.fromEntries(cells.filter(k=>g.base[k]!==g.map[k]).map(k=>[k,g.map[k]]));
+   const edgeHp={};for(const [id,rec] of Object.entries(g.edges||{}))if(rec.type==='wood'||rec.type==='stone')edgeHp[id]=bridgeHpAt(g,id);
+   return {r:g.round,z:g.z,weather:g.weather,sky:g.sky,fog:g.fog,prize:g.prize,waterLevel:g.waterLevel||waterAt(g,g.round),edgeHp,changes,units:all.map(p=>({
+    id:p.id,pos:p.pos,hp:p.hp,ap:p.ap,shadows:shadows(g,p),vis:visible(g,p).map(k=>cells.indexOf(k)),see:all.filter(x=>canSee(g,p,x)).map(x=>x.id),a:p.order.a,rush:!!p.order.rush,sentry:!!p.order.sentry,work:p.order.work||'',workTarget:p.order.work?p.order.aim||'':'' ,edge:p.order.edge||''
+   }))}
+  }
   function create(mode,name,token,uid){
    guard(['free','team','coop'].includes(mode),'模式无效');
- const g={rules:{...defaults},protocol:mode==='coop'?89:88,mode,units:[],state:'lobby',version:0,round:0,session:0};
+ const g={rules:{...defaults},protocol:mode==='coop'?91:90,mode,units:[],state:'lobby',version:0,round:0,session:0};
    seat(g,name,token,false,uid);return g
   }
  // 6.8 · All raid decisions run inside the shared turn engine (solo, LAN and cloud).
@@ -5071,7 +5340,7 @@ const Frontier=(()=>{
  const squad=g=>g.units.filter(u=>!u.foe);
  const minions=g=>living(g).filter(u=>u.foe&&!u.boss);
  function initCombatant(g,p,pos,max){
-  Object.assign(p,{pos,hp:max,max,ammo:p.boss?3:1,shield:p.boss?3:1,ap:4,steps:0,dealt:0,kills:0,style:Math.floor(Math.random()*5),read:{},track:[],knownMap:{},memory:{},signals:[],trail:[],escapeCD:0,watch:0,heat:0,cd:0,seen:[],news:[],last:'',order:null,core:null,branches:[],skillCD:0,cool:0,veil:0,blind:false,predictAt:0,offer:null,lastHealRound:0,exhaustOffset:false,directHit:false,healStrain:false,damageParts:[]});
+  Object.assign(p,{pos,hp:max,max,ammo:p.boss?3:1,shield:p.boss?3:1,ap:4,steps:0,dealt:0,kills:0,style:Math.floor(Math.random()*5),read:{},track:[],knownMap:{},memory:{},signals:[],trail:[],escapeCD:0,watch:0,heat:0,cd:0,seen:[],news:[],last:'',order:null,core:null,branches:[],skillCD:0,cool:0,veil:0,blind:false,predictAt:0,offer:null,lastHealRound:0,exhaustOffset:false,directHit:false,healStrain:false,damageParts:[],knownEdges:{},bridgeMemory:{},lastBridgeWork:null});
   if(!p.foe&&g.raid){
    p.ammo=3;p.shield=2;p.down=0;p.saved=false;
    p.stats={boss:0,taken:0,rescue:0,give:0,towers:0}
@@ -5279,9 +5548,32 @@ const Frontier=(()=>{
   const big=g.mode==='coop';
   guard(!big||g.units.length===3,'合作需要三名队员，可用 AI 补位');
   guard(g.mode!=='team'||new Set(g.units.map(p=>p.side)).size===2,'请分配两支队伍');
-  delete g.works;delete g.lost;delete g.fall;delete g.standing;delete g.passable;delete g.durable;delete g.hasten;delete g.finaleCenter;delete g.finaleName;delete g.finaleCells;delete g.finaleTurn;delete g.finaleMap;g.rift=null;
-  g.choosing=false;g.state='fight';g.session++;g.round=1;g.lit=[];g.field=big?0:g.layout||1+Math.floor(Math.random()*3);g.radius=radiusFor(g);g.seed=Math.floor(Math.random()*4294967296);g.map=generate(big,g.seed,g.field,g.radius);shapeRelief(g);
-  establish(g,big);
+  delete g.works;delete g.lost;delete g.fall;delete g.standing;delete g.passable;delete g.durable;delete g.hasten;delete g.finaleCenter;delete g.finaleName;delete g.finaleCells;delete g.finaleTurn;delete g.finaleMap;delete g.edges;delete g.bridgeHp;delete g.geo;delete g.geoName;delete g.geoPlan;delete g.geologyError;g.rift=null;
+  g.choosing=false;g.state='fight';g.session++;g.round=1;g.lit=[];g.field=big?0:g.layout||1+Math.floor(Math.random()*3);g.radius=radiusFor(g);g.seed=Math.floor(Math.random()*4294967296);g.map=generate(big,g.seed,g.field,g.radius);
+  // V8.2：基础地貌与河桥边界分层生成。合作讨伐保留专属地图；竞争/分队使用地理模板（含无河）。
+  let geoPlan=null,geoPos=null;const geoWanted=g.rules.geo||'random';
+   if(!big&&geoWanted!=='legacy'&&PSGeo&&typeof PSGeo.plan==='function'){
+   try{
+    let pick=geoWanted;
+    if(typeof PSGeo.chooseGeo==='function'){
+     const chosen=PSGeo.chooseGeo({players:g.units.length,radius:g.radius,seed:g.seed,requested:geoWanted});
+     pick=typeof chosen==='string'?chosen:(chosen&&(chosen.id||chosen.geo||chosen.template)||geoWanted)
+    }
+    geoPlan=PSGeo.plan({radius:g.radius,seed:g.seed,geo:pick,players:g.units.length,map:{...g.map},reserved:new Set([key(0,0)]),field:g.field});
+    if(geoPlan&&geoPlan.map&&typeof geoPlan.map==='object'&&geoPlan.map['0,0']){
+     g.map=geoPlan.map;g.edges=geoPlan.edges&&typeof geoPlan.edges==='object'?geoPlan.edges:{};g.bridgeHp={};g.geo=geoPlan.geo||pick;g.geoName=geoPlan.geoName||'';g.geoPlan=geoPlan;
+     if(Array.isArray(geoPlan.spawns)&&geoPlan.spawns.length===g.units.length)geoPos=geoPlan.spawns.slice()
+    }
+   }catch(e){g.geologyError=e&&e.message||String(e)}
+  }
+   if(geoWanted==='legacy'&&!big){
+    // 仅旧版回归夹具/旧图复现使用：继续生成 V8.1 占格河桥并沿用旧地形规则，不在 UI 提供入口。
+    shapeRelief(g);delete g.edges;delete g.bridgeHp;g.geo='legacy';g.geoName='旧版河川';g.geoPlan=null
+   }else if(!g.edges){
+   if(!geoPlan&&!big&&geoWanted!=='none')shapeRelief(g);
+   g.edges={};g.bridgeHp={};g.geo=g.geo||'plain';g.geoName=g.geoName||(big?'讨伐战场':'旷野无河');g.geoPlan=null
+  }
+  establish(g,big,new Set(geoPos||[]));
   if(hunt(g)&&g.radius>=6){
    const outer=Object.keys(g.map).filter(k=>dist(k)===g.radius-2&&g.map[k]==='plain'&&g.map[xy(k).map(x=>-x).join(',')]==='plain');
    if(outer.length){const k=outer[Math.floor(Math.random()*outer.length)];g.map[k]=g.map[xy(k).map(x=>-x).join(',')]='echo'}
@@ -5296,7 +5588,7 @@ const Frontier=(()=>{
   if(!big)spawn=spawn.map(k=>xy(k).map(x=>x*g.radius/4).join(','));else if(hunt(g))spawn=spawn.map((k,i)=>i<3?key(xy(k)[0]-2,xy(k)[1]):k);
   const count=[0,0,0];
   g.units.forEach((p,i)=>{
-   const pos=big?spawn[i]:g.mode==='team'?spawn[([0,1,5,2,4][count[p.side]++]+(p.side-1)*3)%6]:spawn[Math.floor(6*i/g.units.length)];
+   const pos=geoPos?geoPos[i]:big?spawn[i]:g.mode==='team'?spawn[([0,1,5,2,4][count[p.side]++]+(p.side-1)*3)%6]:spawn[Math.floor(6*i/g.units.length)];
    const max=p.boss?20+10*g.raid.level:big?[14,12,11,10][g.raid.level]:hunt(g)&&g.rules.stamina?10:8;
    initCombatant(g,p,pos,max)
   });
@@ -5306,63 +5598,121 @@ const Frontier=(()=>{
   settle(g)
  }
  const locked=(g,p,a)=>g.map[p.pos]==='void'&&p.last===a;
-  function entry(g,p,a,b){
-   const ta=g.map[a],tb=g.map[b];
+  function baseEntry(g,p,a,b){
+   const ta=g.map[a],tb=g.map[b],t=terrains[tb];
+   if(!t)return Infinity;
    if(tb==='wood'&&(up(p,2,1)||up(p,6,0)&&p.veil))return 1;
    if(ta===tb){if(['wood','rock','river'].includes(tb))return 1;if(tb==='swell')return 2}
-   return terrains[tb][2]
+   return t[2]
   }
- function routes(g,p,a,rush=false){
-  if(!g.me&&p.knownMap)g={...g,map:p.knownMap};
-  const paths={[p.pos]:{cost:fee(p,a,rush),path:[]}},queue=[p.pos],limit=moveLimit(p,a,rush),known=new Set(p.seen);
-  while(queue.length){
-   const k=queue.shift(),path=paths[k];if(path.path.length>=limit)continue;
-   for(const j of around(k)){
-    if(blockedTile(g.map[j])||g.raid?.blocked.includes(j)||dist(j)>g.radius||!known.has(j)&&a!=='dash')continue;
-    const cost=path.cost+(known.has(j)?entry(g,p,known.has(k)?k:'',j):1);
-    if(cost>p.ap||paths[j]?.cost<=cost)continue;
-    paths[j]={path:[...path.path,j],cost,unknown:!!path.unknown||!known.has(j)};queue.push(j)
+  function entry(g,p,a,b){
+   if(a&&a===b)return 0;
+   if(!a||!b||!g?.map||!terrains[g.map[a]]||!terrains[g.map[b]])return Infinity;
+   const base=baseEntry(g,p,a,b);
+   if(!Number.isFinite(base))return Infinity;
+   // 旧存档没有边界字段时继续完整沿用旧地形逻辑。
+   if(!g.edges)return base;
+   const e=edgeInfo(g,a,b);
+   if(!e.passable||e.endpointLost)return Infinity;
+   return base+e.cost;
+  }
+  function edgeActionAllowed(g,from,to,a){
+   if(!g?.edges)return {ok:true,edge:null};
+   const e=edgeInfo(g,from,to);
+   if(!e.passable||e.endpointLost)return {ok:false,edge:e};
+   if(a==='slide'&&e.kind==='shoal')return {ok:false,edge:e};
+   return {ok:true,edge:e};
+  }
+  function routes(g,p,a,rush=false){
+   let gg=g;
+   if(!g.me&&p.knownMap){
+    const edges=g.edges?(p.knownEdges||knownEdgeMap(g,p)):undefined;
+    gg={...g,map:p.knownMap,edges,bridgeHp:g.edges?{...(p.bridgeMemory||{})}:g.bridgeHp};
    }
-  }
-  if(a==='sneak'||a==='slide'||rush||paths[p.pos].cost>p.ap)delete paths[p.pos];
-  if(rush)for(const k in paths)if(paths[k].path.length!==2)delete paths[k];
-  return paths
- }
- function walk(g,p,all){
-  const o=p.order;
-  p.fleeing=[];
-  if(o.a==='support'||o.jump)p.escapeCD=Math.max(0,p.escapeCD-1);
-  if(o.a==='support')return;
-  if(o.jump){o.path=[o.jump];o.to=o.jump;o.cost=0;return}
-  let cost=fee(p,o.a,o.rush)+workFee(o);const path=[],start=p.pos;
-  const known=new Set(all.filter(x=>enemy(p,x)&&canSee(g,p,x)).map(x=>x.id));
-  for(const j of o.path){
-   const next=cost+entry(g,p,p.pos,j);
-   if(next>p.ap||blockedTile(g.map[j]))break;
-   cost=next;path.push(j);p.pos=j;discover(g,p);
-   if(g.rules.snare&&mobile(o)){
-    const trap=all.find(x=>enemy(p,x)&&x.order.a==='spike'&&x.order.aim===j);
-    if(trap&&!all.some(x=>x.trip===trap.id)){p.trip=trap.id;break}
+   const paths={[p.pos]:{cost:fee(p,a,rush),path:[]}},queue=[p.pos],limit=moveLimit(p,a,rush),known=new Set(p.seen);
+   while(queue.length){
+    const k=queue.shift(),path=paths[k];if(path.path.length>=limit)continue;
+    for(const j of around(k)){
+     if(blockedTile(gg.map[j])||gg.raid?.blocked.includes(j)||dist(j)>g.radius||!known.has(j)&&a!=='dash')continue;
+     let step;
+     if(!known.has(j))step=1; // 疾行进入未知格：只能按 1 AP 估算，实走时用真实边界复核。
+     else if(known.has(k)){
+      const gate=edgeActionAllowed(gg,k,j,a);if(!gate.ok)continue;
+      step=entry(gg,p,k,j)
+     }else step=terrains[gg.map[j]]?.[2]??1;
+     if(!Number.isFinite(step))continue;
+     const cost=path.cost+step;
+     if(cost>p.ap||paths[j]?.cost<=cost)continue;
+     paths[j]={path:[...path.path,j],cost,unknown:!!path.unknown||!known.has(j)};queue.push(j)
+    }
    }
-   if(mobile(o)&&all.some(x=>enemy(p,x)&&!known.has(x.id)&&canSee(g,p,x)))break
+   if(a==='sneak'||a==='slide'||rush||paths[p.pos].cost>p.ap)delete paths[p.pos];
+   if(rush)for(const k in paths)if(paths[k].path.length!==2)delete paths[k];
+   return paths
   }
-  p.pos=start;o.cost=cost;o.path=path;o.to=path.at(-1)||start;
-  p.steps+=path.length;
-  p.fleeing=mobile(o)&&path.length&&!p.escapeCD?[...known].filter(id=>dist(start,at(g,id).pos)<=2):[];
-  p.escapeCD=Math.max(0,p.escapeCD-1)
- }
- function targets(g,p,a,to){
-  return living(g).filter(x=>enemy(p,x)).filter(x=>{
-   const pos=canSee(g,p,x)?x.pos:x.decoy&&clear(g,p.pos,x.decoy)&&dist(p.pos,x.decoy)>1&&dist(p.pos,x.decoy)<=sight(p,g)?x.decoy:null;
-   return pos&&dist(to,pos)<=(a==='spike'?1:2)
-  })
+  function walk(g,p,all){
+   const o=p.order;
+   p.fleeing=[];p.crossedEdges=[];p.crossedShoal=false;p.crossedShoalAt='';
+   if(o.a==='support'||o.jump)p.escapeCD=Math.max(0,p.escapeCD-1);
+   if(o.a==='support')return;
+   if(o.jump){o.path=[o.jump];o.to=o.jump;o.cost=0;return}
+   let cost=fee(p,o.a,o.rush)+workFee(g,o);const path=[],start=p.pos;
+   const known=new Set(all.filter(x=>enemy(p,x)&&canSee(g,p,x)).map(x=>x.id));
+   for(const j of o.path){
+    const from=p.pos,gate=edgeActionAllowed(g,from,j,o.a);
+    if(!gate.ok)break;
+    const step=entry(g,p,from,j);
+    if(!Number.isFinite(step))break;
+    const next=cost+step;
+    if(next>p.ap||blockedTile(g.map[j]))break;
+    cost=next;path.push(j);p.pos=j;
+    if(gate.edge&&gate.edge.kind!=='normal'){
+     p.crossedEdges.push({id:gate.edge.id,kind:gate.edge.kind,from,to:j});
+     if(gate.edge.kind==='shoal'){p.crossedShoal=true;p.crossedShoalAt=j}
+    }
+    discover(g,p);
+    if(g.rules.snare&&mobile(o)){
+     const trap=all.find(x=>enemy(p,x)&&x.order.a==='spike'&&x.order.aim===j);
+     if(trap&&!all.some(x=>x.trip===trap.id)){p.trip=trap.id;break}
+    }
+    if(mobile(o)&&all.some(x=>enemy(p,x)&&!known.has(x.id)&&canSee(g,p,x)))break
+   }
+   p.pos=start;o.cost=cost;o.path=path;o.to=path.at(-1)||start;
+   p.steps+=path.length;
+   p.fleeing=mobile(o)&&path.length&&!p.escapeCD?[...known].filter(id=>dist(start,at(g,id).pos)<=2):[];
+   p.escapeCD=Math.max(0,p.escapeCD-1)
+  }
+  function targets(g,p,a,to){
+   return living(g).filter(x=>enemy(p,x)).filter(x=>{
+    const pos=canSee(g,p,x)?x.pos:x.decoy&&clear(g,p.pos,x.decoy)&&dist(p.pos,x.decoy)>1&&dist(p.pos,x.decoy)<=sight(p,g)?x.decoy:null;
+    return pos&&(a==='spike'?meleeConnected(g,to,pos):dist(to,pos)<=2)
+   })
   }
   const aimRange=(g,a)=>a==='shoot'?(g.rules.reach?3:2):1;
-  const workFee=o=>o?.work?1:0;
+  function workFee(g,o){
+   if(!o?.work)return 0;
+   if(o.work==='repair'&&o.aim){
+    const eid=edgeId(o.aim),cost=eid?edgeRepairCost(g,eid):0;if(cost)return cost;
+   }
+   return 1;
+  }
   // 石头工事：只能处理身边一格。抢修把碎石地/断桥恢复，震裂让裂崖或金 2 预告格提前开路/塌陷。
   function workTarget(g,p,work,target){
-   if(typeof target!=='string'||!p.seen.includes(target)||dist(p.pos,target)>1)return '';
-   if(work==='repair')return ['ruins','broken'].includes(g.map[target])&&!g.lost?.[target]?target:'';
+   if(typeof target!=='string'||!p.seen.includes(target)&&!target.includes('|'))return '';
+   if(work==='repair'){
+    const eid=edgeId(target);
+    if(eid){
+     const ends=edgeEnds(eid),rec=edgeRecord(g,eid),info=edgeInfoAt(g,ends?.[0],ends?.[1]);
+     if(!ends||!rec||!['wood','stone'].includes(rec.type)||!info)return '';
+     if(ends[0]!==p.pos&&ends[1]!==p.pos)return '';
+     if(info.endpointLost||info.hp>=info.maxHp)return '';
+     if(g.fall?.due===g.round&&(g.fall.cells.includes(ends[0])||g.fall.cells.includes(ends[1])))return '';
+     if(g.hasten?.includes(ends[0])||g.hasten?.includes(ends[1]))return '';
+     return eid;
+    }
+    return dist(p.pos,target)<=1&&['ruins','broken'].includes(g.map[target])&&!g.lost?.[target]?target:'';
+   }
+   if(!p.seen.includes(target)||dist(p.pos,target)>1)return '';
    if(work!=='crack'||g.lost?.[target])return '';
    if(g.fall?.cells.includes(target))return dist(p.pos,target)===1&&g.fall.due===g.round+1&&!g.hasten?.includes(target)?target:'';
    if(g.map[target]==='cliff'&&g.works?.[target]?.type!=='ruins')return target;
@@ -5375,35 +5725,101 @@ const Frontier=(()=>{
   if(['pause','sneak','toss'].includes(o.a))guard(hunt(g),'快速局没有此指令');
   if(o.a==='toss')guard(typeof o.noise==='string'&&p.seen.includes(o.noise)&&dist(p.pos,o.noise)<=3&&o.noise!==p.pos,'请指定三格内已探索的落点');
    const rush=!!o.rush;
-   if(rush)guard(['shoot','reload','guard'].includes(o.a)&&!locked(g,p,'dash')&&!o.aim&&!o.sentry&&!o.volley,'疾行仅可搭配选人射击、装弹或防御');
+   if(rush)guard(['shoot','reload','guard'].includes(o.a)&&!locked(g,p,'dash')&&!o.aim&&!o.sentry&&!o.volley&&!o.edge,'疾行仅可搭配选人射击、装弹或防御');
    const dest=routes(g,p,o.a,rush)[o.to];guard(dest&&Array.isArray(dest.path),'无法抵达该地格');
    const work=o.work||'';guard(['','repair','crack'].includes(work),'未知石工');
+   const bridgeRaw=typeof o.edge==='string'?o.edge.trim():'';
+   if(o.edge!=null&&o.edge!==''&&o.a!=='shoot')guard(false,'桥梁目标仅用于预判射击');
    if(work){
     guard(o.a==='stone'&&!rush&&o.to===p.pos&&!o.volley&&!o.sentry,'石工需要原地使用石头');
-    guard(workTarget(g,p,work,o.aim),'这里无法施工');guard(workFee(o)+dest.cost<=p.ap,'行动点不足')
+    guard(workTarget(g,p,work,o.aim),'这里无法施工');guard(workFee(g,o)+dest.cost<=p.ap,'行动点不足')
    }
    if(['shoot','spike'].includes(o.a)){
-   if(o.aim)guard(typeof o.aim==='string'&&p.seen.includes(o.aim)&&dist(o.to,o.aim)<=aimRange(g,o.a),'请指定射程内已探索的格子');
-   else guard(targets(g,p,o.a,o.to).some(x=>x.id===o.id),'请选择射程内可见的敌人');
-   if(o.a==='shoot')guard(Number.isInteger(o.n)&&o.n>=1&&o.n<=burstLimit(p,rush),'弹药不足或超过发数上限');
+   if(o.a==='shoot'&&bridgeRaw){
+    guard(!o.aim&&!o.volley&&!o.sentry&&!rush&&!o.cast,'桥梁目标仅限普通单点预判');
+    guard(Number.isInteger(o.n)&&o.n>=1&&o.n<=burstLimit(p,rush),'弹药不足或超过发数上限');
+    const eid=edgeId(bridgeRaw),ends=edgeEnds(eid),rec=edgeRecord(g,eid);
+    guard(eid&&ends&&rec&&['wood','stone'].includes(rec.type),'请选择合法桥梁');
+    guard(p.seen?.includes(ends[0])||p.seen?.includes(ends[1]),'桥梁尚未探索');
+    const info=edgeInfoAt(g,ends[0],ends[1]);
+    guard(!info.endpointLost,'桥端已塌陷');
+    guard(!info.broken,'断桥不可作为攻击目标');
+    guard(!(g.fall?.due===g.round&&(g.fall.cells.includes(ends[0])||g.fall.cells.includes(ends[1]))),'桥端本轮将塌陷，无法瞄准');
+    guard(Math.min(dist(o.to,ends[0]),dist(o.to,ends[1]))<=aimRange(g,'shoot'),'请指定射程内已探索的桥梁');
+    guard(!recoil(g,p),'预判冷却中，第 '+p.predictAt+' 轮可用');
+   }else if(o.aim){
+    guard(typeof o.aim==='string'&&p.seen.includes(o.aim)&&dist(o.to,o.aim)<=aimRange(g,o.a),'请指定射程内已探索的格子');
+    if(o.a==='spike')guard(meleeConnected(g,o.to,o.aim),'隔河或隔着浅滩无法近身地刺');
+   }else guard(targets(g,p,o.a,o.to).some(x=>x.id===o.id),'请选择射程内可见的敌人');
+   if(o.a==='shoot'&&!bridgeRaw)guard(Number.isInteger(o.n)&&o.n>=1&&o.n<=burstLimit(p,rush),'弹药不足或超过发数上限');
   }
-  if(o.a==='shoot'&&o.aim&&!o.sentry)guard(!recoil(g,p),'预判冷却中，第 '+p.predictAt+' 轮可用');
+  if(o.a==='shoot'&&o.aim&&!o.sentry&&!bridgeRaw)guard(!recoil(g,p),'预判冷却中，第 '+p.predictAt+' 轮可用');
   if(o.volley){
    guard(g.rules.spread&&o.a==='shoot'&&Array.isArray(o.volley)&&o.volley.length===o.n&&o.aim===o.volley[0]&&new Set(o.volley).size<=3&&o.volley.every(k=>typeof k==='string'&&p.seen.includes(k)&&dist(o.to,k)<=aimRange(g,o.a)),'最多分配三个合法地格')
   }
   if(o.sentry)guard(g.rules.sentry&&o.a==='shoot'&&o.aim&&!o.volley&&!o.cast&&o.n===1&&o.to===p.pos&&p.ap>=2,'警戒需原地、1 弹和 2 AP');
   if(o.cast)guard(has(p,6)&&!p.skillCD&&!['shoot','spike'].includes(o.a)||up(p,0,2)&&o.a==='shoot'&&p.shield,'机缘技能不可用');
   if(medical(o.a))guard(p.shield>=healCost(p,o.a)&&p.hp<p.max&&!p.cd,'治疗需要受伤、'+healCost(p,o.a)+' 盾且冷却完毕');
-   return {rush,noise:o.a==='toss'?o.noise:null,volley:o.volley||null,sentry:!!o.sentry,blood:!!o.blood,a:o.a,to:o.to,id:o.aim?0:o.id,aim:work?o.aim:['shoot','spike'].includes(o.a)?o.aim:null,n:o.n,cast:!!o.cast,work,decoy:!!(o.id&&at(g,o.id)?.decoy&&!canSee(g,p,at(g,o.id))),cost:dest.cost+workFee(o),path:dest.path}
+   return {rush,noise:o.a==='toss'?o.noise:null,volley:o.volley||null,sentry:!!o.sentry,blood:!!o.blood,a:o.a,to:o.to,id:(o.aim||bridgeRaw)?0:o.id,aim:work?o.aim:['shoot','spike'].includes(o.a)&&!bridgeRaw?o.aim:null,edge:bridgeRaw?edgeId(bridgeRaw):null,n:o.n,cast:!!o.cast,work,decoy:!!(o.id&&at(g,o.id)?.decoy&&!canSee(g,p,at(g,o.id))),cost:dest.cost+workFee(g,o),path:dest.path}
+   }
+  function aiKnownGraph(g,p){
+   const map=p.knownMap||g.map,edges=g.edges?(p.knownEdges||knownEdgeMap(g,p)):undefined;
+   return {...g,map,edges,bridgeHp:g.edges?{...(p.bridgeMemory||{})}:g.bridgeHp};
+  }
+  function aiKnownOpen(g,p,gg){
+   const map=gg?.map||p.knownMap||g.map;
+   return Object.keys(map).filter(k=>g.map[k]!==undefined&&!g.lost?.[k]&&!finaleBlocked(map[k]));
+  }
+  function aiBridgeIntel(g,p,view){
+   const out={};if(!g.edges)return out;
+   const cur=new Set(view||[]),edges=p.knownEdges||knownEdgeMap(g,p);
+   for(const [id,rec] of Object.entries(edges)){
+    if(rec.type!=='wood'&&rec.type!=='stone')continue;
+    const ends=edgeEnds(id);if(!ends)continue;
+    const visibleNow=cur.has(ends[0])||cur.has(ends[1]),max=BRIDGE_MAX[rec.type];
+    const hp=visibleNow?bridgeHpAt(g,id):(p.bridgeMemory?.[id]??max);
+    const info=edgeInfoAt(g,ends[0],ends[1]);out[id]={id,type:rec.type,ends,hp,max,visible:visibleNow,damaged:hp>0&&hp<max,broken:hp<=0,endpointLost:!!(info&&info.endpointLost)};
+   }
+   return out
+  }
+  function aiStepDistances(g,p,gg,sources){
+   const seen=new Map(),q=[];
+   for(const s of sources||[]){if(typeof s==='string'&&!seen.has(s)){seen.set(s,0);q.push(s)}}
+   for(let i=0;i<q.length;i++){
+    const u=q[i],d=seen.get(u);if(!gg.map?.[u])continue;
+    for(const j of around(u)){
+     if(seen.has(j)||!gg.map?.[j]||g.lost?.[j]||finaleBlocked(gg.map[j]))continue;
+     if(g.edges&&!edgePassableOpts(gg,j,u,{}))continue;
+     seen.set(j,d+1);q.push(j)
+    }
+   }
+   return seen
   }
  function ai(g,p){
   // Score only observed terrain, public objectives and personal memories.
   const view=visible(g,p),known=new Set(p.seen),big=g.mode==='coop',safeR=big?6:safe(g);
   const ex=!big&&g.mode==='free'?storm(g):null;
+  const aiG=aiKnownGraph(g,p),knownOpen=aiKnownOpen(g,p,aiG);
+  let mainFinale=null;
+  if(finale(g)){
+   const fc=g.finaleCells.filter(k=>!g.lost?.[k]&&!finaleBlocked(g.map[k]));
+   mainFinale=new Set(edgeComponents(g,fc)[0]||[]);
+  }
   if(g.fall?.cells.includes(p.pos)||g.rift?.cells.includes(p.pos)){
    for(const a of ['guard','reload','dash'])if(!locked(g,p,a)){
-    const k=Object.keys(routes(g,p,a)).filter(k=>k!==p.pos&&dist(k,g.z.c)<=safeR&&!g.fall?.cells.includes(k)&&!g.rift?.cells.includes(k)).sort((x,y)=>dist(x,p.pos)-dist(y,p.pos)||String(x).localeCompare(String(y)))[0];
+    const all=Object.keys(routes(g,p,a)).filter(k=>k!==p.pos&&dist(k,g.z.c)<=safeR&&!g.fall?.cells.includes(k)&&!g.rift?.cells.includes(k));
+    const k=all.filter(x=>!mainFinale||mainFinale.has(x)).sort((x,y)=>dist(x,p.pos)-dist(y,p.pos)||String(x).localeCompare(String(y)))[0]||all.sort((x,y)=>dist(x,p.pos)-dist(y,p.pos)||String(x).localeCompare(String(y)))[0];
     if(k)return check(g,p,{a,to:k})
+   }
+  }
+  // V8.2：水位提前一轮预告。高位来临前若已知路线会被封闭，先过桥或移到同一安全分区。
+  if(g.edges&&!big&&p.ap>=1&&waterAt(g,g.round)==='normal'&&waterAt(g,g.round+1)==='high'){
+   const future=edgeComponents(aiG,knownOpen,{round:g.round+1})[0]||[];
+   if(future.length&&!future.includes(p.pos)){
+    for(const act of ['dash','guard','reload'])if(!locked(g,p,act)){
+     const ks=Object.keys(routes(g,p,act)).filter(k=>k!==p.pos&&future.includes(k)&&!g.fall?.cells.includes(k)&&!g.rift?.cells.includes(k)).sort((x,y)=>dist(x,p.pos)-dist(y,p.pos)||String(x).localeCompare(String(y)));
+     if(ks.length)return check(g,p,{a:act,to:ks[0]})
+    }
    }
   }
   const foes=shuffled(living(g)).filter(x=>enemy(p,x)&&(!x.boss||g.lit.length>=2)).map(x=>{
@@ -5419,6 +5835,33 @@ const Frontier=(()=>{
   const need=t=>t==='well'?p.hp<p.max-1:t==='inn'?p.ap<3:t==='altar'?g.bless&&!p.usedAltar&&!p.foe:t==='star'||t==='echo';
   const usable=k=>known.has(k)&&need(g.map[k])&&(!view.includes(k)||(g.readyAt[k]||0)<=g.round);
   const rand=Math.random();
+  const intel=aiBridgeIntel(g,p,view),lastBridge=p.lastBridgeWork||null;
+  // V8.2：只拆看得见、能一发打掉并确实把敌人隔在对岸的桥，避免无收益拆桥与自断退路。
+  if(g.edges&&!big&&!p.boss&&!locked(g,p,'shoot')&&near&&at(g,near.id)&&canSee(g,p,at(g,near.id))&&!recoil(g,p)&&p.ammo>=1&&(d>=3||(danger&&d>=2&&!near.loaded))){
+   const limit=aimRange(g,'shoot'),enemy=near.pos;let pick=null;
+   for(const b of Object.values(intel)){
+    if(!b.visible||b.broken||b.endpointLost||b.hp>burstLimit(p,false))continue;
+    if(lastBridge&&lastBridge.id===b.id&&g.round-lastBridge.round<4)continue;
+    if(Math.min(dist(enemy,b.ends[0]),dist(enemy,b.ends[1]))>3)continue;
+    if(Math.min(dist(p.pos,b.ends[0]),dist(p.pos,b.ends[1]))>limit)continue;
+    if(g.fall?.due===g.round&&b.ends.some(k=>g.fall.cells.includes(k)))continue;
+    const temp={...aiG,bridgeHp:{...aiG.bridgeHp,[b.id]:0}};
+    const comps=edgeComponents(temp,knownOpen),mine=comps.find(c=>c.includes(p.pos));
+    if(!mine||mine.length<3)continue;
+    if(!(mine.length>=8||mine.some(k=>dist(k,g.next.c)<=Math.max(2,g.next.rad)&&!g.fall?.cells.includes(k))))continue;
+    const beforePath=aiStepDistances(g,p,aiG,[p.pos]).get(enemy),afterPath=aiStepDistances(g,p,temp,[p.pos]).get(enemy);
+    const detour=beforePath==null?0:afterPath==null?99:afterPath-beforePath;
+    if(detour<1)continue;
+    const score=Math.min(dist(enemy,b.ends[0]),dist(enemy,b.ends[1]));
+    if(!pick||score<pick.score||score===pick.score&&b.hp<pick.b.hp)pick={b,score,detour};
+   }
+   const chance=danger?.82:style===4?.68:style===0?.38:style===3?.22:.3;
+   if(pick&&Math.random()<chance){
+    const b=pick.b,n=Math.min(burstLimit(p,false),b.hp);
+    p.lastBridgeWork={id:b.id,round:g.round,kind:'attack'};
+    return check(g,p,{a:'shoot',to:p.pos,n,edge:b.id})
+   }
+  }
   // 地形型 AI 更愿意改路；其他风格保留少数试探，避免每块裂崖都被瞬间震开。
   if(!big&&!p.boss&&p.ap>=1&&!locked(g,p,'stone')){
    const nearEnemy=!!near&&d<=2;
@@ -5428,14 +5871,38 @@ const Frontier=(()=>{
     const fragile=around(p.pos).filter(k=>g.fall.cells.includes(k)&&!g.lost?.[k]&&!living(g).some(u=>u.pos===k));
     if(fragile.length&&rand<.10)return check(g,p,{a:'stone',to:p.pos,work:'crack',aim:fragile[0]})
    }
-   const repairs=[p.pos,...around(p.pos)].filter(k=>view.includes(k)&&['ruins','broken'].includes(g.map[k])&&!g.lost?.[k]);
-   if(repairs.length&&!nearEnemy&&rand<(style===4?.5:.12))return check(g,p,{a:'stone',to:p.pos,work:'repair',aim:repairs[0]})
+    const repairs=[p.pos,...around(p.pos)].filter(k=>view.includes(k)&&['ruins','broken'].includes(g.map[k])&&!g.lost?.[k]);
+    if(repairs.length&&!nearEnemy&&rand<(style===4?.5:.12))return check(g,p,{a:'stone',to:p.pos,work:'repair',aim:repairs[0]})
+   }
+  // V8.2：站在桥端且确认修复能扩大通路/守住退路时才抢修，避免反复无收益修桥。
+  if(g.edges&&!big&&!p.boss&&!locked(g,p,'stone')&&!(near&&d<=1)&&p.ap>=1){
+   for(const b of Object.values(intel)){
+    if(!b.visible||(!b.damaged&&!b.broken)||b.endpointLost)continue;
+    if(b.ends[0]!==p.pos&&b.ends[1]!==p.pos)continue;
+    if(g.fall?.due===g.round&&b.ends.some(k=>g.fall.cells.includes(k)))continue;
+    if(g.hasten?.some(k=>b.ends.includes(k)))continue;
+    if(lastBridge&&lastBridge.id===b.id&&g.round-lastBridge.round<4)continue;
+    const fee=edgeRepairCost(g,b.id);if(!fee||p.ap<fee)continue;
+    let useful=false;
+    if(b.broken){
+     const temp={...aiG,bridgeHp:{...aiG.bridgeHp,[b.id]:b.max}};
+     const target=near?.pos||g.prize||g.next.c||g.z.c;
+     const beforePath=aiStepDistances(g,p,aiG,[p.pos]).get(target),afterPath=aiStepDistances(g,p,temp,[p.pos]).get(target);
+     useful=(afterPath!=null&&(beforePath==null||afterPath+1<beforePath))||(!near&&p.ap>=fee+1&&style===4);
+    }else useful=!!(danger||(near&&d<=4)||p.hp<=p.max-1);
+    if(!useful)continue;
+    const chance=b.broken?.46:style===4?.58:.24;
+    if(Math.random()<chance){
+     p.lastBridgeWork={id:b.id,round:g.round,kind:'repair'};
+     return check(g,p,{a:'stone',to:p.pos,work:'repair',aim:b.id})
+    }
+   }
   }
   let a='reload',id=0,aim;
   if(danger&&d<=2&&p.ap>=2&&!p.boss&&!near.weak&&rand<(hungry?.08:.72))a='dash';
   else if(d<=2&&p.ammo&&(near.weak||rand<(hungry?(p.ap>=2?.98:.94):style===0?.84:.64))) {a='shoot';id=near.id}
   else if(p.hp<p.max-1&&p.ap>=1&&p.shield>=healCost(p)&&!p.cd&&(d>2||rand<.5))a='heal';
-  else if(d<=1&&rand>.82){a='spike';id=near.id}
+  else if(d<=1&&meleeConnected(g,p.pos,near.pos)&&rand>.82){a='spike';id=near.id}
   else if(d<=2&&near.loaded&&rand>.65)a=rand>.87?'duck':'guard';
   else if(usable(p.pos))a='guard';
   else if(!near&&mem.length&&dist(mem[0].pos,p.pos)<=2&&p.ammo>=3&&rand<.24){a='shoot';aim=mem[0].pos}
@@ -5502,6 +5969,11 @@ const Frontier=(()=>{
    else if(marks.length&&style!==2)goals=marks.slice(-2).map(x=>x.k);
    else if(!goals.length)goals=[g.future||g.z.c]
   }
+  if(mainFinale&&!near){
+   goals=goals.filter(k=>mainFinale.has(k));
+   if(!goals.length)goals=[g.next.c,[...mainFinale][0]||p.pos]
+  }
+  const goalDist=!near&&goals.length?aiStepDistances(g,p,aiG,goals):null;
   let best=-Infinity,to=p.pos;
   for(const [k,path] of Object.entries(routes(g,p,a))){
    if(g.prize===p.pos&&a==='guard'&&k!==p.pos||p.boss&&k!==p.pos||aim&&k!==p.pos||id&&dist(k,near.pos)>(a==='shoot'?2:1))continue;
@@ -5513,12 +5985,16 @@ const Frontier=(()=>{
     if(g.rift&&g.rift.cells.includes(k))score-=7;
     if(view.includes(k)&&t==='fort')score+=danger?2.2:.85;
     if(g.fall?.cells.includes(k))score-=g.fall.due===g.round?40:8;
+    if(mainFinale&&!near&&!mainFinale.has(k))score-=20;
     if(finale(g)&&!near){if(t==='ridge')score+=1.6;else if(t==='rock'||t==='wood')score+=.8;else if(t==='plain')score-=.25}
     if(!near&&p.track?.includes(k))score+=1.5;
    if(!near&&style===4&&g.prize)score-=dist(k,g.prize);
    if(style===1&&t==='wood'&&!near)score+=1;
    if(near)score+=danger||a==='dash'?range*2.4:-Math.abs(range-(style===0?1:2))*2;
-   else if(goals.length)score-=Math.min(...goals.map(j=>dist(k,j)))*1.4;
+   else if(goals.length){
+    const gd=goalDist?.get(k);
+    score-=gd!=null?gd*1.25:Math.min(...goals.map(j=>dist(k,j)))*1.4+4;
+   }
    if(!near)score+=around(k).filter(j=>dist(j,g.z.c)<=safeR&&!known.has(j)).length*(style===2?.82:.33);
    if(usable(k))score+=a==='guard'?4:1.4;
     if(t==='wood'&&a!=='shoot')score+=style===1?1.5:.46;
@@ -5537,7 +6013,7 @@ const Frontier=(()=>{
   }
   // Only use perceived contacts, known routes and public circle forecasts.
   if(!big&&!p.boss&&!aim){
-   const safe=k=>!g.fall?.cells.includes(k)&&!blockedTile(g.map[k])&&dist(k,g.z.c)<=safeR&&dist(k,g.next.c)<=g.next.rad;
+   const safe=k=>!g.fall?.cells.includes(k)&&!blockedTile(g.map[k])&&dist(k,g.z.c)<=safeR&&dist(k,g.next.c)<=g.next.rad&&(!mainFinale||mainFinale.has(k));
    if(a==='heal'&&safe(p.pos)&&p.max-p.hp>=2&&p.shield>=healCost(p,'aid')&&p.ap>=2&&!locked(g,p,'aid')&&rand<.72)
     return check(g,p,{a:'aid',to:p.pos});
    if(near&&d<=2&&['dash','guard','duck'].includes(a)&&!locked(g,p,'slide')&&(danger||near.loaded)){
@@ -5615,10 +6091,10 @@ const Frontier=(()=>{
   const startVisible=new Map(all.map(p=>[p,all.filter(x=>canSee(g,p,x)).map(x=>x.id)]));
   for(const p of all){
    const o=p.order;p.rang=false;p.watch=Math.max(0,p.watch-1);p.evade=false;p.reveal=false;p.sources=[];p.trail=[p.pos,...p.trail].slice(0,4);p.last=o.a;p.rushed=!!o.rush;p.focused=o.a==='pause';p.silent=o.a==='sneak';p.ap-=o.cost;p.cd=Math.max(0,p.cd-1);p.skillCD=Math.max(0,p.skillCD-1);
-   p.fx={};if(o.a==='toss')p.fx.noise=o.noise;p.damage=p.hits=p.cover=p.extra=p.restore=0;p.dodged=false;p.decoy='';p.hitBy=[];p.note='';p.directHit=false;p.exhaustOffset=false;p.healStrain=false;p.damageParts=[];
+   p.fx={};if(o.a==='toss')p.fx.noise=o.noise;p.damage=p.hits=p.cover=p.extra=p.restore=0;p.dodged=false;p.decoy='';p.hitBy=[];p.note='';p.directHit=false;p.exhaustOffset=false;p.healStrain=false;p.damageParts=[];p.edgeHit=0;p.edge=null;p.repairEdge=null;
    p.trace=[p.pos,...o.path];p.attack=['shoot','spike'].includes(o.a)?o.id:0;
    if(o.cast&&has(p,6)){p.veil=2;p.skillCD=3}
-   p.aim=o.sentry||o.work?null:o.aim||null;if(p.attack||p.aim)p.veil=0;
+   p.aim=o.sentry||o.work||o.edge?null:o.aim||null;if(p.attack||p.aim)p.veil=0;
    if(up(p,6,1)&&p.veil&&o.path.length){p.decoy=p.pos;p.echoInfo={hp:p.hp,max:p.max,shield:p.shield,ammo:p.ammo}}
    if(o.cast&&up(p,0,2)){p.shield--;p.extra++}
    for(const k of o.path){p.pos=k;discover(g,p)}
@@ -5650,7 +6126,7 @@ const Frontier=(()=>{
    if(o.a==='stone')p.shield+=Number(tile==='rock')+Number(up(p,5,2));
    if(o.a==='stone'||tile!=='fire')p.heat=Math.max(0,p.heat-2);
    p.rebate=false;
-   if(o.a==='shoot'&&!o.sentry){if(p.charged){p.rebate=true;p.charged=Math.max(0,p.charged-o.n)}p.ammo-=o.n}
+   if(o.a==='shoot'&&!o.sentry){if(p.charged&&!o.edge){p.rebate=true;p.charged=Math.max(0,p.charged-o.n)}p.ammo-=o.n}
    p.ap=Math.min(6,p.ap+(o.sentry?0:returns(o.a,o.path.length))+Number(up(p,8,2)&&round%4===0));
    p.shield=Math.min(5,p.shield);p.ammo=Math.min(p.boss?6:5,p.ammo);
    p.scout=up(p,2,0)&&o.a==='reload'&&!o.cost;
@@ -5690,6 +6166,7 @@ const Frontier=(()=>{
     }else if(o.sentry)p.note='警戒中 · 保留弹药';
     continue
    }
+   if(o.a==='shoot'&&o.edge){p.predictAt=round+3;p.note='桥梁目标';continue}
    if(o.a==='shoot'&&o.aim){p.predictAt=round+3;prediction(g,p,all,o.volley||Array(o.n).fill(o.aim),false);continue}
    if(o.work||!p.attack&&!o.aim)continue;
    const t=o.aim?shuffled(all).find(x=>enemy(p,x)&&x.pos===o.aim):at(g,o.id),shot=o.a==='shoot';
@@ -5697,6 +6174,7 @@ const Frontier=(()=>{
    if(!t){p.note='预判落空';continue}
    const range=dist(p.pos,t.pos);
    if(!o.aim&&(o.decoy||!t.hp||range>(shot?2:1)||!locks.has(p))){p.note='目标脱离锁定';continue}
+   if(o.a==='spike'&&!meleeConnected(g,p.pos,t.pos)){p.note='隔河无法近身';continue}
    if(t.boss&&g.lit.length<2){p.note='封印未解除';continue}
    if(shot){
     if(['duck','slide','spike'].includes(t.last)){p.note='对方闪避';t.dodged=true;continue}
@@ -5773,7 +6251,7 @@ const Frontier=(()=>{
     if(p.damageParts.some(x=>x.offset))rows.push('主动进攻 · 抵消衰竭 1 点');
     add(p,'受伤明细 · '+rows.join(' / '))
    }
-   add(p,'R'+round+' · '+(p.rushed?'疾行＋':'')+skills[p.last][0]+(p.order.a==='shoot'?' ×'+p.order.n+(p.order.aim?' · 预判':' 对 P'+p.order.id):'')+(p.note?' · '+p.note:'')+(p.order.cost?'　−'+p.order.cost+' AP':'')+(p.damage?'　生命 −'+p.damage:'')+(p.exhaustOffset?' · 主动抵消衰竭':'')+(p.healStrain?' · 连疗负荷':''));
+   add(p,'R'+round+' · '+(p.rushed?'疾行＋':'')+skills[p.last][0]+(p.order.a==='shoot'?(p.order.edge?' ×'+p.order.n+' · 桥梁目标':p.order.aim?' ×'+p.order.n+' · 预判':' ×'+p.order.n+' 对 P'+p.order.id):'')+(p.note?' · '+p.note:'')+(p.order.cost?'　−'+p.order.cost+' AP':'')+(p.damage?'　生命 −'+p.damage:'')+(p.exhaustOffset?' · 主动抵消衰竭':'')+(p.healStrain?' · 连疗负荷':''));
    for(const x of nearby)if(enemy(p,x))p.read[x.id]=x.last;
    if(g.mode==='team'&&g.rules.burn&&p.last==='shoot'&&g.map[p.pos]==='wood')g.burned[p.pos]=round+2;
    p.fromIds=startVisible.get(p)
@@ -5785,7 +6263,7 @@ const Frontier=(()=>{
   }
   leaveClues(g,all);
   collect(g);
-   for(const row of record.units){const p=at(g,row.id);row.end=p.pos;row.after=p.hp;row.grade=p.grade;row.aim=p.aim;row.volley=p.order.volley;row.damage=p.damage;row.offset=!!p.exhaustOffset;row.healStrain=!!p.healStrain;row.damageParts=(p.damageParts||[]).map(x=>({...x}))}
+    for(const row of record.units){const p=at(g,row.id);row.end=p.pos;row.after=p.hp;row.grade=p.grade;row.aim=p.aim;row.volley=p.order.volley;row.edge=p.order.edge||p.edge||'';row.edgeHit=p.edgeHit||0;row.repairEdge=p.repairEdge||'';row.damage=p.damage;row.offset=!!p.exhaustOffset;row.healStrain=!!p.healStrain;row.damageParts=(p.damageParts||[]).map(x=>({...x}))}
   if(g.raid)raidAfter(g,all);
   g.history.push(record);
   all.forEach(p=>p.order=null);finish(g);if(g.state==='fight'){g.round++;prepare(g);settle(g)}
@@ -5842,7 +6320,7 @@ const Frontier=(()=>{
     if(c.type==='rules'){
      guard(host,'仅房主可操作');
      for(const k of Object.keys(defaults)){
-      const v=c.rules?.[k]??(k==='difficulty'?'normal':undefined),allowed={difficulty:Object.keys(difficulty),pace:['hunt','quick'],zone:['fixed','offset','fast','slow','roam','arc'],size:['auto','small','large','wild','grand'],core:['off','random',...Object.keys(prizes)]};
+      const v=c.rules?.[k]??(k==='difficulty'?'normal':undefined),allowed={difficulty:Object.keys(difficulty),pace:['hunt','quick'],zone:['fixed','offset','fast','slow','roam','arc'],size:['auto','small','large','wild','grand'],geo:['random','none','plain','split','triple','citadel','marsh'],core:['off','random',...Object.keys(prizes)]};
       guard(allowed[k]?allowed[k].includes(v):typeof v==='boolean','实验规则无效')
      }
      g.rules=Object.fromEntries(Object.keys(defaults).map(k=>[k,c.rules[k]??defaults[k]]));
@@ -5865,7 +6343,7 @@ const Frontier=(()=>{
      for(const u of g.units)if(!u.ai&&u.id!==1)u.ready=false
     }
    }else if(c.type==='reset'){
-    guard(g.state==='end','本局还未结束');g.result='';delete g.raid;delete g.works;delete g.lost;delete g.fall;delete g.standing;delete g.passable;delete g.durable;delete g.hasten;delete g.finaleCenter;delete g.finaleName;delete g.finaleCells;delete g.finaleTurn;delete g.finaleMap;g.rift=null;g.units=g.units.filter(x=>!x.foe).map(({id,name,side,ai,token,uid})=>({id,name,side,ai,token,uid:uid||'',ready:id===1||ai}));g.state='lobby';g.round=0;delete g.map;delete g.history;delete g.base;
+    guard(g.state==='end','本局还未结束');g.result='';delete g.raid;delete g.works;delete g.lost;delete g.fall;delete g.standing;delete g.passable;delete g.durable;delete g.hasten;delete g.finaleCenter;delete g.finaleName;delete g.finaleCells;delete g.finaleTurn;delete g.finaleMap;delete g.edges;delete g.bridgeHp;delete g.geo;delete g.geoName;delete g.geoPlan;delete g.geologyError;g.rift=null;g.units=g.units.filter(x=>!x.foe).map(({id,name,side,ai,token,uid})=>({id,name,side,ai,token,uid:uid||'',ready:id===1||ai}));g.state='lobby';g.round=0;delete g.map;delete g.history;delete g.base;
    }else if(c.type==='replace'||c.type==='leave'){
     let p=c.type==='leave'?me:at(g,c.id);guard(p&&p.id!==1&&!p.ai,'不可替换');
     p.ai=true;p.token='';p.order=null;advance(g)
@@ -5893,12 +6371,12 @@ const Frontier=(()=>{
  }
  // Each player gets only their own terrain memory, never another player's orders.
  // Whitelist the spectator model. Never forward a player's token, order, private log or chat.
- function watch(g,viewer){
-  guard(g,'房间不存在或已解散');
-  const started=g.state!=='lobby',restricted=!!viewer&&g.mode!=='free';
-  const allies=restricted?living(g).filter(u=>u.side===viewer.side):[];
-  const vis=!started?[]:restricted?[...new Set(allies.flatMap(u=>visible(g,u)))]:Object.keys(g.map);
-  const map=Object.fromEntries(vis.map(k=>[k,g.map[k]]));
+  function watch(g,viewer){
+   guard(g,'房间不存在或已解散');
+   const started=g.state!=='lobby',restricted=!!viewer&&g.mode!=='free';
+   const allies=restricted?living(g).filter(u=>u.side===viewer.side):[];
+   const vis=!started?[]:restricted?[...new Set(allies.flatMap(u=>visible(g,u)))]:Object.keys(g.map);
+   const map=Object.fromEntries(vis.map(k=>[k,g.map[k]]));
   const units=g.units.map(u=>{
    const friendly=!restricted||u.side===viewer.side;
    const v={id:u.id,name:clean(u.name),side:u.side,dead:u.hp===0,ai:!!u.ai,ready:!!u.ready,uid:u.uid||'',style:u.style};
@@ -5908,10 +6386,32 @@ const Frontier=(()=>{
    }else if(restricted)return null;
    return v
   }).filter(Boolean);
-  const out={units,map,vis,restricted,me:viewer?.id||0,lit:(g.lit||[]).filter(k=>vis.includes(k)),shadows:[],clues:[]};
-  for(const k of ['state','round','version','session','mode','field','radius','rules','z','next','next2','weather','sky','fog','warn','rift','fall','lost','standing','passable','durable','future','prize','result','choosing'])out[k]=g[k];
-  if(finale(g)&&!Number.isFinite(g.passable)){const fc=finaleCounts(g);out.standing=g.standing??fc.standing;out.passable=fc.passable;out.durable=fc.durableCount}
-  out.exhaust=storm(g);
+   const out={units,map,vis,restricted,me:viewer?.id||0,lit:(g.lit||[]).filter(k=>vis.includes(k)),shadows:[],clues:[]};
+   for(const k of ['state','round','version','session','mode','field','radius','rules','z','next','next2','weather','sky','fog','warn','rift','fall','lost','standing','passable','durable','future','prize','result','choosing'])out[k]=g[k];
+   out.geo=g.geo||'';out.geoName=g.geoName||'';out.geoPlan=publicGeoPlan(g);
+   out.waterLevel=g.waterLevel||waterAt(g,g.round);out.waterNext=g.waterNext||waterAt(g,g.round+1);out.waterState=g.waterState||waterInfo(g);out.waterInfo=waterInfo(g);out.water=out.waterLevel==='high';
+   if(finale(g)&&!Number.isFinite(g.passable)){const fc=finaleCounts(g);out.standing=g.standing??fc.standing;out.passable=fc.passable;out.durable=fc.durable}
+   let edges={},bridgeHp={};
+   if(started&&g.edges){
+    if(!restricted){
+     edges={...g.edges};
+     for(const [id,rec] of Object.entries(g.edges))if(rec.type==='wood'||rec.type==='stone')bridgeHp[id]=bridgeHpAt(g,id);
+    }else{
+     const known=new Set(),mems=[],seers=[...(viewer?[viewer]:[]),...allies];
+     for(const u of seers){for(const k of u.seen||[])known.add(k);if(u.bridgeMemory)mems.push(u.bridgeMemory)}
+     const cur=new Set(vis);if(viewer&&viewer.hp)for(const k of visible(g,viewer))cur.add(k);
+     for(const [id,rec] of Object.entries(g.edges)){
+      const e=edgeEnds(id);if(!e||!(known.has(e[0])||known.has(e[1])))continue;
+      edges[id]={...rec};
+      if(rec.type==='wood'||rec.type==='stone'){
+       if(cur.has(e[0])||cur.has(e[1]))bridgeHp[id]=bridgeHpAt(g,id);
+       else{let hp=BRIDGE_MAX[rec.type];for(const m of mems)if(m[id]!=null){hp=m[id];break}bridgeHp[id]=hp}
+      }
+     }
+    }
+   }
+   out.edges=edges;out.bridgeHp=bridgeHp;
+   out.exhaust=storm(g);
   if(g.raid){
    const {warning,event,blocked,marks}=g.raid;
    out.raid={warning,event,blocked,marks}
@@ -5926,19 +6426,21 @@ const Frontier=(()=>{
   const humans=g.units.filter(u=>!u.ai&&u.hp>0);
   let out={chat:g.chat||[],chatSeq:g.chatSeq||0,configRev:g.configRev||0,
    progress:{total:humans.length,done:humans.filter(u=>g.choosing?!u.offer:!!u.order).length},
-   rules:g.rules,readyAt:{},layout:g.layout||0,field:g.field,bless:g.bless,choosing:g.choosing,mode:g.mode,state:g.state,version:g.version,round:g.round,session:g.session,radius:g.radius,result:g.result,me:p.id,vis,litCount:g.lit?.length||0,map:{},lit:[],finale:false,finaleName:'',finaleTurn:0,rift:null,passable:0,durable:0,exhaust:storm(g),step:Number.isInteger(g._finaleStep)?g._finaleStep:null};
+   rules:g.rules,readyAt:{},layout:g.layout||0,field:g.field,bless:g.bless,choosing:g.choosing,mode:g.mode,state:g.state,version:g.version,round:g.round,session:g.session,radius:g.radius,result:g.result,me:p.id,vis,litCount:g.lit?.length||0,map:{},lit:[],finale:false,finaleName:'',finaleTurn:0,rift:null,passable:0,durable:0,exhaust:storm(g),step:Number.isInteger(g._finaleStep)?g._finaleStep:null,edges:{},bridgeHp:{},geo:g.geo||'',geoName:g.geoName||'',geoPlan:publicGeoPlan(g),waterLevel:waterAt(g,g.round),waterNext:waterAt(g,g.round+1),waterState:waterInfo(g),waterInfo:waterInfo(g),water:waterAt(g,g.round)==='high'};
   if(!lobby){
+   syncEdgeKnowledge(g,p,vis);out.edges=knownEdgeMap(g,p);out.bridgeHp=playerBridgeHp(g,p,vis);
    if(!p.hp&&p.fx?.farewell)out.farewell=p.fx.farewell;out.shadows=shadows(g,p);out.clues=clues(g,p);
    out.buildings=Object.fromEntries(vis.filter(k=>['fort','rock','cliff','bridge'].includes(g.map[k])).map(k=>[k,{hp:g.works?.[k]?.hp??2,left:g.works?.[k]?.until-g.round+1||0}]));
-   if(finale(g)){const fc=finaleCounts(g);out.standing=Number.isFinite(g.standing)?g.standing:fc.standing;out.passable=Number.isFinite(g.passable)?g.passable:fc.passable;out.durable=Number.isFinite(g.durable)?g.durable:fc.durableCount}
+   if(finale(g)){const fc=finaleCounts(g);out.standing=Number.isFinite(g.standing)?g.standing:fc.standing;out.passable=Number.isFinite(g.passable)?g.passable:fc.passable;out.durable=Number.isFinite(g.durable)?g.durable:fc.durable}
    out.fall=g.fall;out.lost=g.lost;if(out.standing==null)out.standing=g.standing;out.passable=Number.isFinite(g.passable)?g.passable:(out.passable||0);out.durable=Number.isFinite(g.durable)?g.durable:(out.durable||0);out.finale=finale(g);out.finaleName=g.finaleName||'';out.finaleTurn=g.finaleTurn||0;out.rift=g.rift||null;out.exhaust=storm(g);
-   out.water=g.mode==='free'&&['rain','storm'].includes(g.weather)&&Object.values(g.base||{}).includes('river');
+   out.geo=g.geo||'';out.geoName=g.geoName||'';out.geoPlan=publicGeoPlan(g);
+   out.waterLevel=g.waterLevel||waterAt(g,g.round);out.waterNext=g.waterNext||waterAt(g,g.round+1);out.waterState=g.waterState||waterInfo(g);out.waterInfo=waterInfo(g);out.water=out.waterLevel==='high';
    for(const k of ['weather','outlook','z','next','next2','fog','warn','sky','forecast','prize','future','kind','taken'])out[k]=g[k];
    if(g.state==='end'){
     const cells=Object.keys(g.base);
     out.scoreboard=g.units.filter(u=>!u.foe).map(u=>({id:u.id,side:u.side,name:u.name,
      values:[u.dealt,u.kills,u.steps,Math.round(100*u.seen.length/cells.length)]}));
-    out.history=g.history.map(t=>({...t,map:{...g.base,...t.changes},units:t.units.map(u=>({...u,vis:u.vis.map(i=>cells[i])}))}))
+    out.history=g.history.map(t=>{const row={...t,map:{...g.base,...t.changes},units:t.units.map(u=>({...u,vis:u.vis.map(i=>cells[i])})),edges:out.edges};delete row.edgeHp;return row})
    }
    for(const k of p.seen)out.map[k]=vis.includes(k)?g.map[k]:p.knownMap?.[k]||g.map[k];for(const k of vis)if(g.readyAt[k])out.readyAt[k]=g.readyAt[k];out.lit=g.lit.filter(k=>vis.includes(k))}
   if(g.raid&&!lobby){
@@ -5982,7 +6484,8 @@ const Frontier=(()=>{
   if(g.state==='fight'&&!p.hp&&!p.down)out.watch=watch(g,p);
   return out
  }
-  return {medical,fee,returns,burstLimit,watch,difficulty,towerNames,signals,events,phases,storm,recoil,hunt,radiusFor,detect,shadows,clues,inCone,aimRange,prepare,defaults,prizes,entry,stations,dirs,styles,clear,canSee,gifts,has,up,sight,maxShot,healCost,moveLimit,terrains,skills,dist,xy,key,around,visible,fields,generate,create,apply,view,check,routes,targets,at,enemy,safe,locked,towers,lair,clean,blockedTile,effectiveTile,passableAt,workTarget,connected,components,largestComponent,finaleCounts,resolve,fieldWork,overlayWorks,fracture,evacuate,makeRift}
+  return {medical,fee,returns,burstLimit,watch,difficulty,towerNames,signals,events,phases,storm,recoil,hunt,radiusFor,detect,shadows,clues,inCone,aimRange,prepare,defaults,prizes,entry,stations,dirs,styles,clear,canSee,gifts,has,up,sight,maxShot,healCost,moveLimit,terrains,skills,dist,xy,key,around,visible,fields,generate,create,apply,view,check,routes,targets,at,enemy,safe,locked,towers,lair,clean,blockedTile,effectiveTile,passableAt,workTarget,connected,components,largestComponent,finaleCounts,resolve,fieldWork,overlayWorks,fracture,evacuate,makeRift,
+   edgeId,edgeKey,boundaryId:edgeKey,edgeEnds,edgeInfo,boundaryAt:edgeInfo,edgeState:edgeInfo,edgeAt,edgesAt,edgePassable,entryEdgeCost,meleeEdge:meleeConnected,meleeConnected,canMeleeEdge:meleeConnected,edgeRepairCost,bridgeInfo,waterInfo,weatherAt,waterAt,edgeConnected,edgeComponents,edgeRouteInfo,knownEdgeMap,playerEdges,playerBridgeHp,publicGeoPlan,edgeStats,bridgeMaxFor,bridgeHpAt,BRIDGE_MAX}
 })();
 
 // Optional local network host: run node script.js; no packages or account required.
@@ -6110,7 +6613,7 @@ if(typeof document!=='undefined')(()=>{
  const sync=window.PSSync||null;
  if(sync)sync.configure({
   databaseURL:firebaseConfig.databaseURL,root:'frontier_v6',
-  protocolFor:g=>g.mode==='coop'?89:88,create:F.create,apply:F.apply,view:F.view,watch:F.watch
+   protocolFor:g=>g.mode==='coop'?91:90,create:F.create,apply:F.apply,view:F.view,watch:F.watch
  });
  let cloudWatchEpoch=0;
  function stopCloudWatch(){cloudWatchEpoch++;try{sync&&sync.stop&&sync.stop()}catch{}}
@@ -6149,6 +6652,11 @@ if(typeof document!=='undefined')(()=>{
   const DEVLOG_DEVELOPER_UID='355383';
   const DEVLOG_KINDS=['更新','修复','说明'];
   const DEVLOG_SEED=[
+   {
+    id:'ai-820-river',version:'8.2.0',kind:'更新',title:'山河为界 · 河桥边界、四类河网与桥梁攻防',
+    body:'河流与桥梁从完整地格独立为六边形公共边界：主河阻挡通行，浅滩在目标格地形费外附加 2 AP 并产生方向性水声，木桥 2 耐久、石桥 4 耐久；断桥可站在端点用石头抢修（木桥 1 AP、石桥 2 AP）。单点预判可瞄准已知桥梁，每发 1 点耐久，共用弹药与预判冷却，不触发人物伤害收益。\n\n新增断流双岸、三河洲、孤城、千岛水乡，并保留旷野无河；可随机或指定地理模板。暴雨/灵能风暴涨水时会涨水浅滩关闭，其余浅滩附加费升为 3/4 AP，桥梁不受影响。终局按真实边界校验当前与全桥失效+封滩的最坏连通，始终至少保留 14 格连通可通行。AI、图鉴（126 项）、文字教程 48 节、第 13 章河桥七练（72 步）、联机协议 90/91、自动更新清单与增量发布工具同步更新；未推送 GitHub、未部署线上。',
+    authorType:'ai',authorName:'AI',createdAt:1797652933266,updatedAt:1797652933266
+   },
    {
     id:'ai-810-standoff',version:'8.1.0',kind:'更新',title:'绝境争锋 · 终局连通、失稳衰竭与进攻抵消',
     body:'自由混战的风暴眼裂隙只落在当前实际可通行、未进入塌陷预告/提前震裂且未被石工改出的有效格；终局按真实地形与所有木桥被毁后的替代路线校验，始终连通并至少保留 14 格实际可通行，物理地块可多于 14 格。\n\n全域衰竭改为：快速 30、32、34 轮每两回合全员 −1，35 轮起每回合 −1；长局 60、62、64 轮，65 轮起每回合 −1；25–29 / 53–59 轮为战场失稳，风暴眼裂隙更活跃并启用连疗负荷。新增「进攻抵消」：本回合有效直接伤害造成后，可免去自己本回合 1 点全域衰竭，每回合最多 1 点，不抵其他环境伤害、不回血、不跨回合。\n\n浅河与木桥加入单桥河谷、双桥争夺、长河绕行、浅滩桥梁交错四种布局，部分大型地图有两座相隔至少 3 格的木桥。AI、主图/小地图/预报、图鉴、文字教程、第 12 章终局实操、离线指南与联机协议（88/89）同步更新；未推送 GitHub、未部署线上。',
@@ -6615,7 +7123,7 @@ if(typeof document!=='undefined')(()=>{
  ];
  function lesson(advanced=false){
   home();training=true;token='student';
-  const g=F.create('free','学员',token);g.rules.pace='quick';Object.assign(g.rules,{fog:false,sky:false,core:'off',woods:false,burn:false,scan:false,tracks:false});
+  const g=F.create('free','学员',token);g.rules.pace='quick';g.rules.geo='none';Object.assign(g.rules,{fog:false,sky:false,core:'off',woods:false,burn:false,scan:false,tracks:false});
   F.apply(g,'coach',{type:'join',name:'教官'});F.apply(g,'coach',{type:'ready',value:true});
   F.apply(g,token,{type:'start'});
   const [p,t]=g.units;
@@ -6671,6 +7179,27 @@ if(typeof document!=='undefined')(()=>{
   return '<div class="ftip"><b>'+g.round+' / '+course.length+'</b><span>'+message+'</span></div>'
  }
  function lessonCue(g,p){
+  if(training==='earth'&&g.state==='fight'&&workshops.earth){
+   const step=workshops.earth.steps[g.round-1]||[],a=step[0],k=step[1],work=step[7]||'',target=step[8]||'';let id='';
+   if(work)id=action!=='stone'?'act:stone':stoneOp!==work?'stoneOp:'+work:stoneTarget===target?'lock':'';
+   else if(a==='shoot')id=action!=='shoot'?'act:shoot':!cellAim?'aimMode':targetEdge===target?(count===2?'lock':'shots'):'';
+   else id=action!==a?'act:'+a:dest===k?'lock':'';
+   if(id)field.querySelector(id==='shots'?'#fshots':'[data-f="'+id+'"]')?.classList.add('fCue');
+   return
+  }
+  if(training==='river'&&g.state==='fight'){
+   const C13=typeof globalThis!=='undefined'&&globalThis.PSContentV82&&globalThis.PSContentV82.chapter13;
+   const st=C13&&C13.stages[Number.isInteger(g._riverStage)?g._riverStage:g.round-1],o=st&&st.orders?.[0],want=st&&st.steps?.[0]?.[1];
+   if(o){
+    let id='';
+    if(o.a==='stone'&&o.work)id=action!=='stone'?'act:stone':stoneOp!==o.work?'stoneOp:'+o.work:stoneTarget===o.aim?'lock':'';
+    else if(o.a==='shoot'&&o.edge)id=action!=='shoot'?'act:shoot':!cellAim?'aimMode':targetEdge===o.edge?(count===o.n?'lock':'shots'):'';
+    else if(o.a==='shoot'&&o.aim)id=action!=='shoot'?'act:shoot':!cellAim?'aimMode':targetEdge?'':blindCell===o.aim?(count===o.n?'lock':'shots'):'';
+    else id=action!==o.a?'act:'+o.a:dest===o.to?'lock':'';
+    if(id)field.querySelector(id==='shots'?'#fshots':'[data-f="'+id+'"]')?.classList.add('fCue');
+    return
+   }
+  }
   if(workshops[training]&&g.state==='fight'){
    const i=training==='finale'?(Number.isInteger(g.step)?g.step:0):g.round-1;
    const [a,k,,, , , ,work='',target='']=workshops[training].steps[i];
@@ -7572,8 +8101,8 @@ if(typeof document!=='undefined')(()=>{
   }
  let blood=false,replayIndex=0,replaySeat=0;
  const zones={roam:'十九格巡游',arc:'环形巡游',slow:'缓慢横移',fast:'快速横移',offset:'偏移停驻',fixed:'固定中心'};
- const ruleNames={difficulty:'讨伐难度',pace:'节奏',stamina:'长局 · 10 点生命',area:'区域预判 · 中心和相邻六格，只打 1 人',shade:'暗幕降临 · 半径 2 格（关闭为 1 格）',reach:'预判中心最远 3 格（关闭为 2 格）',intercept:'路径拦截',precise:'中心命中 +1',spread:'实验 · 分配弹药',snare:'实验 · 地刺绊阻',sentry:'实验 · 两轮警戒',zone:'安全区',size:'地图',core:'巡游核心',fog:'穿行雾潮',sky:'圣辉与长夜（长局含暴雨、灵能风暴）',woods:'松林蔓延',burn:'林中射击清障',renew:'建筑复苏',scan:'主动侦察',tracks:'活动踪迹',blood:'嗜血命中返还'};
- const options={difficulty:F.difficulty,pace:{hunt:'雾中猎场 · 长局',quick:'快速对战'},zone:zones,size:{auto:'按人数',small:'61 格',large:'91 格',wild:'127 格',grand:'169 格'},core:{random:'随机属性',off:'关闭',...F.prizes}};
+  const ruleNames={difficulty:'讨伐难度',pace:'节奏',stamina:'长局 · 10 点生命',area:'区域预判 · 中心和相邻六格，只打 1 人',shade:'暗幕降临 · 半径 2 格（关闭为 1 格）',reach:'预判中心最远 3 格（关闭为 2 格）',intercept:'路径拦截',precise:'中心命中 +1',spread:'实验 · 分配弹药',snare:'实验 · 地刺绊阻',sentry:'实验 · 两轮警戒',zone:'安全区',size:'地图',geo:'地理模板 · 河桥边界',core:'巡游核心',fog:'穿行雾潮',sky:'圣辉与长夜（长局含暴雨、灵能风暴）',woods:'松林蔓延',burn:'林中射击清障',renew:'建筑复苏',scan:'主动侦察',tracks:'活动踪迹',blood:'嗜血命中返还'};
+  const options={difficulty:F.difficulty,pace:{hunt:'雾中猎场 · 长局',quick:'快速对战'},zone:zones,size:{auto:'按人数',small:'61 格',large:'91 格',wild:'127 格',grand:'169 格'},geo:{random:'随机地理（含无河地图）',none:'旷野无河',split:'断流双岸',triple:'三河洲',citadel:'孤城',marsh:'千岛水乡'},core:{random:'随机属性',off:'关闭',...F.prizes}};
  function ruleDialog(){
   const host=state.me===1&&state.state==='lobby',coop=state.mode==='coop';
   dialog('实验规则', '<p>'+(coop?'讨伐长局 217 格、70 轮，快速 127 格、50 轮。两种节奏都需要点亮两塔。':'长局自动地图按 2 人、3–4 人、5–6 人分别选 91、127、169 格。快速局默认 61 或 91 格。命运核心需要机缘，关机缘时改成魔能。')+'</p>'+
@@ -7600,11 +8129,11 @@ if(typeof document!=='undefined')(()=>{
   const a=[];
   if(F.hunt(g)){
    if(g.weather)a.push(skies[g.weather]);
-   if(g.water)a.push('涨水河');
    if(g.outlook?.length)a.push((g.outlook[0].r-g.round)+' 轮后'+skies[g.outlook[0].name]);
    if(g.rules.woods&&[10,11,12,31,32,33].includes(g.round))a.push('林盛');
    if(g.rules.renew&&[18,38].includes(g.round))a.push('建筑复苏')
   }else if(g.fog.length)a.push('雾潮');else if(g.warn.length)a.push('下轮起雾');
+  const wi=F.waterInfo(g);if(wi.level==='high')a.push('涨水 · 浅滩附加 '+(wi.weather==='storm'?4:3)+' AP');else if(wi.next==='high')a.push('下轮涨水');
   if(!F.hunt(g)&&(g.sky||g.forecast))a.push((g.sky?'':'下轮')+((g.sky||g.forecast)>0?'圣辉':'长夜'));
   if(g.taken?.r===g.round-1)a.push('P'+g.taken.id+' 取得核心');
   if(g.prize||g.future)a.push((g.prize?'':'下轮')+F.prizes[g.kind]+'核心');
@@ -7644,7 +8173,7 @@ if(typeof document!=='undefined')(()=>{
    (g.mode==='coop'?'<p>本局没有缩圈。点亮两塔，击败领主。</p>':'<h3>'+zones[g.rules.zone]+'　'+eventName(g)+'</h3><div class="tForecast">'+ring.map((z,i)=>'<span>R'+(g.round+i)+' · '+(i===0&&g.standing?'余 '+g.standing+' 格 / 可通行 '+(g.passable??0)+' 格':'可通行 ≥14 格')+'<b>'+z.c+'</b></span>').join('')+'</div><p>红色斜纹是本轮圈外，薄荷色实线是本轮边界，金色虚线是下轮边界。蓝十字是两轮后的中心。圈外按全场轮次扣血。'+(F.storm(g).loss?'本轮圈外扣 '+F.storm(g).loss+' 血。':'下次在第 '+F.storm(g).next+' 轮扣血。')+exhaustRulesLine(g)+'</p>'+
    (g.prize||g.future?'<p>✦ '+F.prizes[g.kind]+'核心 · '+reward[g.kind]+'。紫星为当前位置，空星为下轮位置。独占并原地防御一轮即可领取。</p>':g.taken?'<p>P'+g.taken.id+' 于第 '+g.taken.r+' 轮领取核心。</p>':'')+
    (g.fog.length||g.warn.length?'<p>两条平行雾带之间留一格通道。白雾阻挡穿过它的远距视线，青色虚线为下一轮雾带。</p>':''))+
-   '<p>你的位置　'+p.pos+'</p>'+b('live63','查天气和脚下地形','fsecondary')+b('rules','查看本局规则','fsecondary')+b('atlas','全图规划疾行','fprimary'))
+   '<p>水情　'+F.waterInfo(g).labels.level+' · 下一轮 '+F.waterInfo(g).labels.next+(F.waterInfo(g).nextWeather!=='晴朗'?'（'+F.waterInfo(g).nextWeather+'）':'')+'。涨水时封水浅滩关闭，其余浅滩附加费提高；桥梁不受影响。</p><p>你的位置　'+p.pos+'</p>'+b('live63','查天气和脚下地形','fsecondary')+b('rules','查看本局规则','fsecondary')+b('atlas','全图规划疾行','fprimary'))
  }
  function overlays(g,p,k,mini,unsafe){
   let s='';
@@ -7703,16 +8232,16 @@ if(typeof document!=='undefined')(()=>{
   finale:{number:12,title:'绝境争锋 · 塌陷、木桥与进攻抵消',rounds:[16,17,18,30],steps:[
    ['guard','1,0','离开红 1','你脚下 0,0 是红 1，本轮末就会塌陷。选「防御」，点右边安全的 1,0 并锁定。','红 1 是本轮末塌陷，金 2 是下轮末。看地图标记和回合旁的预报；停在塌陷格会扣 1 血并被转移。','先离开红色预告。防御还能补 1 盾，即使没有敌人也值得。','reload'],
    ['stone','0,0','震裂打开新路','你现在站在金 2 上，右侧裂崖挡住去路。选「石头」→「震裂」，点 1,0 的裂崖并锁定。','金 2 表示下轮末塌陷。相邻用石头震裂裂崖后，下轮它会塌成碎石地，打开一条新路。','震裂必须原地，额外花 1 AP；石头照常回 3 AP。先开路，再借新路转移。','reload','crack','1,0'],
-   ['dash','4,0','过桥，再涉浅河','走上碎石地后，前方是木桥与浅河。选「疾行」，点右侧 4,0 的落点并锁定。','从 1,0 出发：踏过 2,0 木桥花 1 AP，2,0→3,0 进入浅河花 2 AP，3,0→4,0 河中移动花 1 AP，合计 4 AP。','木桥只花 1 AP，浅河更慢但能绕行；桥被拆时不要把自己困在唯一路线里。','reload'],
+   ['dash','4,0','过桥，再涉浅滩','走上碎石地后，前方是木桥与浅滩。选「疾行」，点右侧 4,0 的落点并锁定。','从 1,0 出发：踏过 1,0→2,0 木桥花 1 AP，2,0→3,0 过浅滩进草甸花 3 AP，3,0→4,0 再花 1 AP，合计 5 AP。','木桥只花 1 AP；浅滩在草甸地形费外再付 2 AP。桥被拆时留意替代路线。','reload'],
    ['shoot','0,0','主动进攻，抵消衰竭','第 30 轮已进入全域衰竭。你只剩 2 血。选「射击」，目标 P2、1 发，原地锁定。','本回合本应受 1 点全域衰竭。对 P2 造成实际伤害后，会触发「主动进攻 · 抵消衰竭」，你仍保持 2 血。','必须造成实际生命伤害。被完全挡下、闪避或落空不能抵消；多目标也只免 1 点，其他环境伤害照扣。','reload','','1,0']
   ]},
-  earth:{number:11,title:'裂崖开路、断桥与抢修',terrain:{'1,0':'cliff','2,0':'river','3,0':'bridge'},steps:[
-   ['stone','0,0','震开裂崖','选「石头」，点「震裂」，再点右边的裂崖并锁定。','裂崖挡住视线也挡路。相邻用石头震裂后，下轮会塌成碎石地。','震裂花 1 AP，石头还会回 3 AP；每块裂崖只能裂一次。','reload','crack','1,0'],
-   ['guard','1,0','踏过新路','选「防御」，走进右边的碎石地并锁定。','裂崖已经塌成碎石地。这里不再挡视线，也不再有废墟的石头加成。','原来的悬崖位置现在能进入了。','reload'],
-   ['shoot','1,0','打断木桥','选「射击」→「预判」，点正右方的木桥，选 2 发并锁定。','木桥的预测中心累计 2 发就会断。桥上没人时也能拆。','你正站在碎石地上，隔着一格浅河瞄准木桥。','reload','','3,0'],
-   ['guard','2,0','涉水靠近','选「防御」，走进右边的浅河并锁定。','浅河通常进入要 2 AP；下雨或灵能风暴时会涨水，进入要 3 AP。','桥已经断了。走到河边，下一步才能抢修。','reload'],
-   ['stone','2,0','抢修断桥','选「石头」，点「抢修」，再点右边的断桥并锁定。','抢修同样花 1 AP，下轮断桥恢复为木桥，耐久回到 2。','抢修不能隔着多格；只能处理身边一格。','reload','repair','3,0']
-  ]},
+  earth:{number:11,title:'裂崖开路、断桥与抢修',terrain:{'1,0':'cliff'},edges:{'1,0|2,0':{type:'shoal'},'2,0|3,0':{type:'wood'}},bridgeHp:{},steps:[
+    ['stone','0,0','震开裂崖','选「石头」，点「震裂」，再点右边的裂崖并锁定。','裂崖挡住视线也挡路。相邻用石头震裂后，下轮会塌成碎石地。','震裂花 1 AP，石头还会回 3 AP；每块裂崖只能裂一次。','reload','crack','1,0'],
+    ['guard','1,0','踏过新路','选「防御」，走进右边的碎石地并锁定。','裂崖已经塌成碎石地。这里不再挡视线，也不再有废墟的石头加成。','原来的悬崖位置现在能进入了。','reload'],
+    ['shoot','1,0','打断木桥','选「射击」→「预判」，点正右方 2,0|3,0 的木桥，选 2 发并锁定。','桥梁目标单独结算：每发扣 1 点耐久，木桥的 2 点耐久会被 2 发打空；桥上没人时也能拆。','你正站在碎石地上，越过 1,0|2,0 的浅滩瞄准 2,0|3,0 的木桥。','reload','','2,0|3,0'],
+    ['guard','2,0','涉浅滩靠近','选「防御」，走进右边的浅滩并锁定。','浅滩在草甸地形费外再付 2 AP；暴雨涨水时变 3 AP，灵能风暴时变 4 AP，标了涨水关闭的浅滩不能走。','桥已经断了。走到桥头 2,0，下一步才能抢修。','reload'],
+    ['stone','2,0','抢修断桥','选「石头」→「抢修」，再点右边的断桥 2,0|3,0 并锁定。','木桥抢修花 1 AP（石桥要 2 AP），石头照常回 3 AP；下轮恢复 2 点耐久。','必须站在桥的任一端点；同轮多人修只恢复一次，抢修不能隔着多格。','reload','repair','2,0|3,0']
+   ]},
   forge:{number:10,title:'石垒、拆墙与林火',terrain:{'1,0':'wood','2,0':'rock'},steps:[
    ['stone','0,0','把草甸变成掩体','选「石头」，原地锁定。','这格草甸下轮会变成石垒，持续两轮。','建造当轮没有减伤，离开后别人也能用。'],
    ['reload','0,0','石垒挡住一发','选「装弹」，原地锁定，观察自己的血量。','教官会打来 1 发，石垒能帮你挡下。','每轮只减 1 点射击总伤害。','shoot'],
@@ -7753,9 +8282,10 @@ if(typeof document!=='undefined')(()=>{
   ]}
  };
  // 终局实操分四个可控局面：红 1 撤离 → 金 2 旁震裂 → 木桥浅河疾行 → 全域衰竭回合命中抵消。
- function finaleStage(g,i){
-  const lab=workshops.finale,keys=Object.keys(g.base),[p,t]=g.units;
-  for(const k of keys)g.base[k]=g.map[k]='plain';
+  function finaleStage(g,i){
+   const lab=workshops.finale,keys=Object.keys(g.base),[p,t]=g.units;
+   for(const k of keys)g.base[k]=g.map[k]='plain';
+   g.edges={};g.bridgeHp={};
   g.round=lab.rounds[i];g.state='fight';g.choosing=false;g._finaleStep=i;
   g.finaleCenter='0,0';g.finaleName='绝境演练';g.finaleTurn=16;g.finaleMap={};g.finaleCells=keys.filter(k=>F.dist(k,'0,0')<=3);
   g.z={c:'0,0',rad:3};g.next={c:'0,0',rad:3};g.next2={c:'0,0',rad:3};
@@ -7765,16 +8295,22 @@ if(typeof document!=='undefined')(()=>{
   Object.assign(t,{pos:'-2,0',hp:8,max:8,ap:4,ammo:0,shield:0,cd:0,lastHealRound:0,heat:0,hidden:false,veil:0,order:null,last:'',revived:false,exhaustOffset:false,directHit:false,healStrain:false,damageParts:[],news:[],fx:{}});
   if(i===0)g.fall={due:16,cells:['0,0']};
   if(i===1){g.base['1,0']=g.map['1,0']='cliff';g.fall={due:18,cells:['0,0']}}
-  if(i===2){g.base['1,0']=g.map['1,0']='ruins';g.base['2,0']=g.map['2,0']='bridge';g.base['3,0']=g.map['3,0']='river';g.base['4,0']=g.map['4,0']='river';Object.assign(p,{pos:'1,0',hp:5,ap:4,ammo:2})}
+   if(i===2){g.base['1,0']=g.map['1,0']='ruins';g.edges={'1,0|2,0':{type:'wood'},'2,0|3,0':{type:'shoal'}};g.bridgeHp={};Object.assign(p,{pos:'1,0',hp:5,ap:5,ammo:2})}
   if(i===3){Object.assign(p,{pos:'0,0',hp:2,ap:4,ammo:1,shield:0});Object.assign(t,{pos:'1,0',hp:7,ap:4,ammo:0,shield:0})}
   for(const u of [p,t]){u.seen=keys.slice();u.knownMap={...g.map}}
-  g.standing=keys.filter(k=>F.dist(k,'0,0')<=3&&!g.lost[k]).length;
-  g.passable=g.finaleCells.filter(k=>!g.lost[k]&&!F.blockedTile(g.base[k])).length;
-  g.durable=g.finaleCells.filter(k=>!g.lost[k]&&!F.blockedTile(g.base[k])&&g.base[k]!=='bridge').length;
- }
+   const fc=F.finaleCounts(g);g.standing=fc.standing;g.passable=fc.passable;g.durable=fc.durable;
+  }
  function workshopStart(id){
-  if(!Object.hasOwn(workshops,id))return;
+  if(!Object.hasOwn(workshops,id)&&id!=='river')return;
   home();training=id;token='student';
+  if(id==='river'){
+   const C13=typeof globalThis!=='undefined'&&globalThis.PSContentV82&&globalThis.PSContentV82.chapter13;
+   if(!C13)return toast('河桥训练内容未加载，请刷新页面');
+   const g=solo=F.create('free','学员',token);
+   Object.assign(g.rules,{...C13.rules,geo:'none'});g.bless=false;
+   F.apply(g,'coach',{type:'join',name:'教官'});F.apply(g,'coach',{type:'ready',value:true});F.apply(g,token,{type:'start'});
+   riverStage(g,0);refresh(F.view(g,token));return
+  }
   if(id==='raid'){
    const g=solo=F.create('coop','学员',token);g.rules.pace='quick';g.rules.scan=false;
    for(const type of ['bot','bot','start'])F.apply(g,token,{type});
@@ -7785,15 +8321,16 @@ if(typeof document!=='undefined')(()=>{
   }
   if(id==='finale'){
    const g=solo=F.create('free','学员',token);
-   Object.assign(g.rules,{pace:'quick',scan:false,fog:false,core:'off',woods:false,sky:false,burn:false,tracks:false});
+   Object.assign(g.rules,{pace:'quick',scan:false,fog:false,core:'off',woods:false,sky:false,burn:false,tracks:false,geo:'none'});
    F.apply(g,'coach',{type:'join',name:'教官'});F.apply(g,'coach',{type:'ready',value:true});F.apply(g,token,{type:'start'});
    finaleStage(g,0);refresh(F.view(g,token));return
   }
   const g=solo=F.create('free','学员',token);
-  Object.assign(g.rules,{pace:'quick',scan:false,fog:false,core:'off',woods:false,sky:false});
+  Object.assign(g.rules,{pace:'quick',scan:false,fog:false,core:'off',woods:false,sky:false,geo:'none'});
   F.apply(g,'coach',{type:'join',name:'教官'});F.apply(g,'coach',{type:'ready',value:true});F.apply(g,token,{type:'start'});
   for(const k in g.base)g.base[k]='plain';
   Object.assign(g.base,workshops[id].terrain);
+  g.edges=JSON.parse(JSON.stringify(workshops[id].edges||{}));g.bridgeHp=JSON.parse(JSON.stringify(workshops[id].bridgeHp||{}));
   const [p,t]=g.units;
   Object.assign(p,{pos:'0,0',seen:[],knownMap:{},hp:p.max-(id==='aid'?2:0),shield:0,ammo:0});
   if(id==='earth')p.ammo=3;
@@ -7803,6 +8340,7 @@ if(typeof document!=='undefined')(()=>{
   F.prepare(g);refresh(F.view(g,token))
  }
  function workshopTurn(c){
+  if(training==='river'){riverTurn(c);return}
   const {steps,title}=workshops[training],g=solo,[p,t]=g.units;
   if(training==='finale'){
    const i=Math.max(0,Math.min(steps.length-1,Number.isInteger(g._finaleStep)?g._finaleStep:0)),step=steps[i],tip=step[3];
@@ -7830,11 +8368,48 @@ if(typeof document!=='undefined')(()=>{
   if(c.type!=='order'||c.order.a!==skill||c.order.to!==to||training==='motion'&&skill==='reload'&&!c.order.rush)throw Error(tip);
   if(training==='forge'&&skill==='shoot'&&(c.order?.aim!=='2,0'||c.order.n!==2||c.order.volley))throw Error(tip);
   if(training==='earth'&&work&&(c.order?.work!==work||c.order.aim!==target))throw Error(tip);
-  if(training==='earth'&&skill==='shoot'&&(c.order?.aim!==target||c.order.n!==2||c.order.volley))throw Error(tip);
+  if(training==='earth'&&skill==='shoot'&&(target.includes('|')?(c.order?.edge!==target||c.order.aim||c.order.n!==2||c.order.volley):(c.order?.aim!==target||c.order.n!==2||c.order.volley)))throw Error(tip);
   F.check(g,p,c.order);
   F.apply(g,'coach',{...c,order:{a:coach,to:t.pos,n:1,id:p.id}});
   F.apply(g,token,c);
   if(g.round>steps.length){g.state='end';g.round=steps.length;g.result=title+' · 完成'}
+ }
+ // V8.2 第 13 章「河桥七练」固定河段：每节重新铺同一张 plain 地图 + 固定边界/水位/轮次。
+ function riverStage(g,i){
+  const C13=typeof globalThis!=='undefined'&&globalThis.PSContentV82&&globalThis.PSContentV82.chapter13;
+  if(!C13)throw Error('河桥训练内容未加载');
+  const st=C13.stages[i];if(!st)return g;
+  const [p,t]=g.units,all=Object.keys(g.base||g.map),clone=v=>v==null?v:JSON.parse(JSON.stringify(v));
+  g.round=st.round;g.state='fight';g.choosing=false;g._riverStage=i;g._finaleStep=null;
+  for(const [k,v] of Object.entries(C13.reset||{}))g[k]=v&&typeof v==='object'?clone(v):v;
+  for(const k of all)g.base[k]='plain',g.map[k]='plain';
+  Object.assign(g.base,clone(st.setup.map||{}));g.map={...g.base};
+  g.edges=clone(st.setup.edges||{});g.bridgeHp=clone(st.setup.bridgeHp||{});
+  g.weather=st.setup.weather||'';g.seasons=clone(st.setup.seasons||[]);
+  g.burned={};g.history=[];g.readyAt={};g.lit=[];g.fog=[];g.warn=[];g.outlook=[];g.picked=true;
+  for(const [name,u] of [['player',p],['coach',t]]){
+   Object.assign(u,clone(C13.unitDefaults),clone(st.setup.units?.[name]||{}));
+   u.seen=all.slice();u.knownMap={...g.map};delete u.knownEdges;delete u.bridgeMemory;u.lastBridgeWork=null;u.crossedEdges=[];u.crossedShoal=false
+  }
+  F.prepare(g);
+  const fails=C13.evaluateExpect(g,F,st.expectBefore||[]);
+  if(fails.length)throw Error('河桥训练环境异常：'+JSON.stringify(fails).slice(0,260));
+  return g
+ }
+ function riverTurn(c){
+  const C13=typeof globalThis!=='undefined'&&globalThis.PSContentV82&&globalThis.PSContentV82.chapter13;
+  if(!C13)return;
+  const g=solo,i=Number.isInteger(g._riverStage)?g._riverStage:0,st=C13.stages[i];if(!st)return;
+  const p=g.units[0],want=st.orders?.[0]||{},tip=st.steps?.[0]?.[3]||'请按金圈提示行动。';
+  if(c.type!=='order'||!c.order)throw Error(tip);
+  for(const [k,v] of Object.entries(want))if(c.order[k]!==v)throw Error(tip);
+  F.check(g,p,c.order);
+  for(const co of st.coach||[])F.apply(g,'coach',{type:'order',session:g.session,round:g.round,order:JSON.parse(JSON.stringify(co))});
+  F.apply(g,'student',c);
+  const fails=C13.evaluateExpect(g,F,st.expect||[]);
+  if(fails.length)throw Error('河桥训练结算异常：'+JSON.stringify(fails).slice(0,260));
+  if(i+1<C13.stages.length)riverStage(g,i+1);
+  else{g.state='end';g.round=st.round;g.result=C13.title+' · 完成'}
  }
  const tideSteps=[
   ["reload", "-2,0", "先看明白星星", "点上方「侦察」看远一格，再选「装弹」，走到左边的空心星并锁定。"],
@@ -7847,7 +8422,7 @@ if(typeof document!=='undefined')(()=>{
    '<h3>生存练习</h3>'+Object.entries(workshops).filter(([id])=>id!=='raid').sort(([,a],[,b])=>a.number-b.number).map(([id,x])=>b('workshop:'+id,String(x.number).padStart(2,'0')+'　'+x.title+' · '+x.steps.length+' 轮','fsecondary')).join(''))
  }
  function tideLesson(){
-  home();training='tide';token='student';const g=solo=F.create('free','学员',token);g.rules.pace='quick';
+  home();training='tide';token='student';const g=solo=F.create('free','学员',token);g.rules.pace='quick';g.rules.geo='none';
   Object.assign(g.rules,{core:'mana',fog:false,woods:false});
   F.apply(g,'coach',{type:'join',name:'教官'});F.apply(g,'coach',{type:'ready',value:true});F.apply(g,token,{type:'start'});
   g.round=9;g.phase=(g.orbit.indexOf('-2,0')+2)%12;g.axis='1,0';
@@ -8001,6 +8576,15 @@ manual.push(['45　全域衰竭与「进攻抵消」',
  '例子　快速第 30 轮，你剩 2 血，在圈内射击 P2 并造成 1 点实际伤害：本应扣的衰竭被抵消，你仍是 2 血。若 P2 防御把这次射击完全挡住，则不能抵消，你会掉到 1 血。若你同时在圈外（−2）且脚下有风暴裂隙（−1），即使命中也只免衰竭的 1 点，仍会承受 3 点环境伤害。']);
 
  manual.push(['46　实操 12　绝境争锋：塌陷、木桥与进攻抵消',...workshops.finale.steps.flatMap(([,,name,tip,why,limit],i)=>['第 '+(i+1)+' 步　'+name,why,limit,tip])]);
+ // V8.2 图鉴/教程/第 13 章内容模块。旧条目原地替换，新条目追加；无模块时保留 V8.1 文本。
+ const V82=(typeof globalThis!=='undefined'&&globalThis.PSContentV82)||null;
+ if(V82){
+  archive.splice(0,archive.length,...V82.mergeArchive(archive));
+  checks.push(...(V82.checks||[]));
+  manual.push(...(V82.manualAdditions||[]));
+  for(const f of V82.manualFixes||[]){const mi=manual.findIndex(m=>m[0].startsWith(f.prefix));if(mi>=0)manual[mi]=f.section}
+  if(V82.chapter13){workshops.river={number:V82.chapter13.number,title:V82.chapter13.title,steps:V82.chapter13.stages.flatMap(s=>s.steps)}}
+ }
  const shelves=[...new Set(archive.map(x=>x[7]))],lookup=Object.fromEntries(archive.map(x=>[x[0],x]));
  let shelf=0,needle='',scrollBook=0;
  function art63(id){
@@ -8032,6 +8616,7 @@ manual.push(['45　全域衰竭与「进攻抵消」',
   input.oninput=()=>{needle=input.value;render63()};render63();pop.scrollTop=scrollBook
  }
  const referenceNotes={"reload":"基础行动点（AP）恢复量为原地 2 点，移动后 1 点。最多存 6 点。移动费用要先付。","guard":"基础行动点（AP）恢复量为原地 2 点，移动后 1 点。最多存 6 点。移动费用要先付。","shoot":"基础行动点（AP）恢复量为原地 2 点，移动后 1 点。最多存 6 点。移动费用要先付。警戒另算。","duck":"基础行动点（AP）恢复量为原地 3 点。最多存 6 点。移动费用要先付。","spike":"基础行动点（AP）恢复量为原地 2 点。最多存 6 点。移动费用要先付。","stone":"基础行动点（AP）恢复量为原地 3 点。最多存 6 点。移动费用要先付。","heal":"包扎无论是否移动都回 1 AP。先付费再恢复。","dash":"基础行动点（AP）恢复量为原地 2 点，移动后 1 点。最多存 6 点。移动费用要先付。","pause":"仅限长局。点侦察面板选择。占用本轮主要动作，不能再装弹或防御。原地行动恢复 2 AP。","sneak":"仅限长局。点侦察面板选择。占用本轮主要动作，不能再装弹或防御。走完恢复 1 AP。","toss":"仅限长局。点侦察面板选择。占用本轮主要动作，不能再装弹或防御。原地行动恢复 2 AP。","predict":"中心必须已探索，可以是暗格。从自己走完后的位置量距离。房主关闭 3 格射程后最远选 2 格。关闭区域预判只判中心。关闭路径拦截只判停留。关闭中心奖励则命中中心也不加伤。","spread":"中心必须已探索，可以是暗格。从自己走完后的位置量距离。房主关闭 3 格射程后最远选 2 格。该方式只判指定格，不覆盖邻格。","watch":"中心必须已探索，可以是暗格。从自己走完后的位置量距离。房主关闭 3 格射程后最远选 2 格。该方式只判指定格，不覆盖邻格。","fire":"进入此格消耗 1 AP。按本轮移动结束时的位置检查效果。","mirror":"进入此格消耗 1 AP。按本轮移动结束时的位置检查效果。","void":"进入此格消耗 1 AP。是否禁止重复动作取决于本轮开始时的位置。","sun":"进入此格消耗 1 AP。按本轮移动结束时的位置检查效果。","well":"走到建筑上防御也有效。同轮符合条件的人可一起触发。第 5 轮使用后，第 6 至 8 轮冷却，第 9 轮恢复。对抗开启建筑复苏时，快速局第 14 轮、长局第 18 和 38 轮可提前恢复。","inn":"走到建筑上防御也有效。同轮符合条件的人可一起触发。第 5 轮使用后，第 6 至 8 轮冷却，第 9 轮恢复。对抗开启建筑复苏时，快速局第 14 轮、长局第 18 和 38 轮可提前恢复。","star":"走到建筑上防御也有效。同轮符合条件的人可一起触发。第 5 轮使用后，第 6 至 8 轮冷却，第 9 轮恢复。对抗开启建筑复苏时，快速局第 14 轮、长局第 18 和 38 轮可提前恢复。","echo":"走到建筑上防御也有效。同轮符合条件的人可一起触发。第 5 轮使用后，第 6 至 8 轮冷却，第 9 轮恢复。对抗开启建筑复苏时，快速局第 14 轮、长局第 18 和 38 轮可提前恢复。","altar":"走到建筑上防御也有效。同轮符合条件的人可一起触发。第 5 轮使用后，第 6 至 8 轮冷却，第 9 轮恢复。对抗开启建筑复苏时，快速局第 14 轮、长局第 18 和 38 轮可提前恢复。","holy":"仅限对抗。站在实心星原地防御，承受伤害后仍存活且独占此格，才获得奖励。快速局第 10–14 轮，长局第 13–17、34–38 轮，每段只发一份。","mana":"仅限对抗。站在实心星原地防御，承受伤害后仍存活且独占此格，才获得奖励。快速局第 10–14 轮，长局第 13–17、34–38 轮，每段只发一份。","eye":"仅限对抗。站在实心星原地防御，承受伤害后仍存活且独占此格，才获得奖励。快速局第 10–14 轮，长局第 13–17、34–38 轮，每段只发一份。","fate":"仅限对抗。站在实心星原地防御，承受伤害后仍存活且独占此格，才获得奖励。快速局第 10–14 轮，长局第 13–17、34–38 轮，每段只发一份。","day":"默认长局对抗从第 6 轮起出现天气，每次持续 3–5 轮，两次开始间隔 8–12 轮。快速对抗第 14 至 15 轮出现圣辉或长夜之一。合作讨伐没有天气。","mist":"默认长局对抗从第 6 轮起出现天气，每次持续 3–5 轮，两次开始间隔 8–12 轮。快速对抗第 6 至 9 轮有雾带。合作讨伐没有天气。","night":"默认长局对抗从第 6 轮起出现天气，每次持续 3–5 轮，两次开始间隔 8–12 轮。快速对抗第 14 至 15 轮出现圣辉或长夜之一。合作讨伐没有天气。","rain":"默认长局对抗从第 6 轮起出现天气，每次持续 3–5 轮，两次开始间隔 8–12 轮。快速局没有这种天气。合作讨伐没有天气。","storm":"默认长局对抗从第 6 轮起出现天气，每次持续 3–5 轮，两次开始间隔 8–12 轮。快速局没有这种天气。合作讨伐没有天气。","field1":"对抗地图。长局自动按 2、3–4、5–6 人分配 91、127、169 格。位置每局变化，长按地格或用鼠标悬停可查地形。","field2":"对抗地图。长局自动按 2、3–4、5–6 人分配 91、127、169 格。位置每局变化，长按地格或用鼠标悬停可查地形。","field3":"对抗地图。长局自动按 2、3–4、5–6 人分配 91、127、169 格。位置每局变化，长按地格或用鼠标悬停可查地形。","gift0":"开启机缘并选中「圣盾坚壁」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift1":"开启机缘并选中「双向渡灵」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift2":"开启机缘并选中「巡光之眼」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift3":"开启机缘并选中「嗜血狂热」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift4":"开启机缘并选中「猎魂印记」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift5":"开启机缘并选中「熔火之心」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift6":"开启机缘并选中「缄默」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift7":"开启机缘并选中「镜中人」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","gift8":"开启机缘并选中「归光还魂」后获得基础能力。快速对抗第 6 轮、长局对抗第 10 和 30 轮各选一项升级。合作每点亮前两座不同的封印塔之一，全队获得一次升级。","log":"战报会列出伤害来源与抵消结果；要对照双方起点和落点，等本局结束后看复盘。","exhaust":"自由混战的全域衰竭与圈外伤害独立；时间表为快速 30/32/34→35+，长局 60/62/64→65+。","offset":"有效直接伤害可抵消本回合 1 点全域衰竭，每回合最多 1 点；不抵其他环境伤害。","healStrain":"失稳起，最近 4 轮内治疗过会触发；基础治疗−1 最低 1、冷却+1。","riverLayout":"四种河川布局由种子决定；双桥只在半径 5 以上的部分地图出现，两桥间距至少 3 格。"};
+ const __RF=(typeof globalThis!=='undefined'&&globalThis.PSContentV82)||null;if(__RF)Object.assign(referenceNotes,__RF.referenceNotesFixes||{});
  function entry63(id){
   if(!lookup[id])return;
   if($('find63'))scrollBook=pop.scrollTop;
@@ -8195,9 +8780,100 @@ manual.push(['45　全域衰竭与「进攻抵消」',
   const win=!!training||wonBy(g,p);
   const title=workshops[training]?'训练完成 · '+workshops[training].title:training==='hunt'?'训练完成 · 雾中猎场':training==='read'?'训练完成 · 洞察':training==='tide'?'训练完成 · 流转圣域':training&&win?'训练完成 · 预判命中':win?(g.mode==='free'?'最后的生还者':g.mode==='team'?(p.side===1?'青队 · 战旗高扬':'红队 · 战旗高扬'):'深渊已净化'):g.result==='同归于尽'?'无人生还':g.result;
   const stats=[['造成伤害',Math.round(p.dealt*10)/10],['移动',p.steps+' 格'],['探索',Math.round(100*p.seen.length/(1+3*g.radius*(g.radius+1)))+'%'],['击败',p.kills]];
-  dialog(title,'<div class="vDossier">'+av(p)+'<div><b>'+F.clean(p.name)+(p.ai?' · AI':'')+'</b><small>P'+p.id+' · 第 '+g.round+' 回合结束</small></div></div>'+'<div class="fFinal '+(win?'won':'')+'">'+(win?Array.from({length:20},(_,i)=>'<i style="left:'+i*5+'%;animation-delay:-'+(i%7)*.33+'s"></i>').join(''):'')+'<strong>'+(win?g.mode==='team'?'<span style="color:'+(p.side===1?'#76fff3':'#ff8070')+'">⚑</span>':g.mode==='coop'?'✧':'♛':'◇')+'</strong><p>'+g.result+'　·　第 '+g.round+' 回合</p><div>'+stats.map(([k,v])=>'<span>'+k+'<b>'+v+'</b></span>').join('')+'</div><p>'+giftName(p)+' '+(p.branches||[]).map(i=>F.gifts[p.core][i+2][0]).join(' · ')+'</p></div>'+(training?(['motion','raid'].includes(training)?b('academy','返回新手训练','fprimary'):training==='terrain'?b('workshop:motion','机动练习','fprimary'):training==='aid'?b('workshop:terrain','下一章 · 熔毁与镜海','fprimary'):training==='hunt'?b('workshop:aid','下一章 · 废墟包扎','fprimary'):training==='read'?b('hunter','下一章 · 雾中猎场','fprimary'):training==='forge'?b('workshop:earth','下一章 · 地脉改道','fprimary'):training==='earth'?b('academy','返回新手训练','fprimary'):training==='finale'?b('academy','返回新手训练','fprimary'):training==='tide'?b('drill','下一章 · 预判对练','fprimary'):b('tideLesson','下一章 · 战场潮汐','fprimary')):b('replay','战局复盘','fsecondary'))+(!training&&g.me===1?b('reset','返回战前大厅','fprimary'):b('close','查看战场','fprimary')));
-  if(win&&speed){tone(520);setTimeout(()=>tone(660),185);setTimeout(()=>tone(790),390)}
+  dialog(title,'<div class="vDossier">'+av(p)+'<div><b>'+F.clean(p.name)+(p.ai?' · AI':'')+'</b><small>P'+p.id+' · 第 '+g.round+' 回合结束</small></div></div>'+'<div class="fFinal '+(win?'won':'')+'">'+(win?Array.from({length:20},(_,i)=>'<i style="left:'+i*5+'%;animation-delay:-'+(i%7)*.33+'s"></i>').join(''):'')+'<strong>'+(win?g.mode==='team'?'<span style="color:'+(p.side===1?'#76fff3':'#ff8070')+'">⚑</span>':g.mode==='coop'?'✧':'♛':'◇')+'</strong><p>'+g.result+'　·　第 '+g.round+' 回合</p><div>'+stats.map(([k,v])=>'<span>'+k+'<b>'+v+'</b></span>').join('')+'</div><p>'+giftName(p)+' '+(p.branches||[]).map(i=>F.gifts[p.core][i+2][0]).join(' · ')+'</p></div>'+(training?(['motion','raid'].includes(training)?b('academy','返回新手训练','fprimary'):training==='terrain'?b('workshop:motion','机动练习','fprimary'):training==='aid'?b('workshop:terrain','下一章 · 熔毁与镜海','fprimary'):training==='hunt'?b('workshop:aid','下一章 · 废墟包扎','fprimary'):training==='read'?b('hunter','下一章 · 雾中猎场','fprimary'):training==='forge'?b('workshop:earth','下一章 · 地脉改道','fprimary'):training==='earth'?b('academy','返回新手训练','fprimary'):training==='finale'?b('academy','返回新手训练','fprimary'):training==='river'?b('academy','返回新手训练','fprimary'):training==='tide'?b('drill','下一章 · 预判对练','fprimary'):b('tideLesson','下一章 · 战场潮汐','fprimary')):b('replay','战局复盘','fsecondary'))+(!training&&g.me===1?b('reset','返回战前大厅','fprimary'):b('close','查看战场','fprimary')));
+   if(win&&speed){tone(520);setTimeout(()=>tone(660),185);setTimeout(()=>tone(790),390)}
  }
+  const PSUI=(typeof globalThis!=='undefined'&&globalThis.PSBoundaryUI)||null;
+  let boundaryCache=new Map(),bridgeChoiceIds=[];
+  function boundaryScale(){
+   const el=$('fbig');
+   try{const m=el&&el.getScreenCTM&&el.getScreenCTM();if(m&&isFinite(m.a)&&m.a>0)return Math.max(.3,Math.min(4,m.a))}catch{}
+   try{if(el&&el.clientWidth&&el.viewBox&&el.viewBox.baseVal&&el.viewBox.baseVal.width)return Math.max(.3,Math.min(4,el.clientWidth/el.viewBox.baseVal.width))}catch{}
+   return .8
+  }
+  function boundaryMode(g,p){
+   if(playing||!PSUI||!g||!p||!g.edges||p.order||p.dead||g.state!=='fight'||g.choosing)return 'off';
+   if(action==='shoot'&&cellAim&&!rush7&&method==='single'&&!F.recoil(g,p))return 'aim';
+   if(action==='stone'&&(stoneOp==='repair'||stoneOp==='auto'))return 'repair';
+   return 'off'
+  }
+  function boundaryIds(g,p,mode){
+   const ids=[];if(!g.edges)return ids;
+   if(mode==='aim'){
+    const limit=F.aimRange(g,'shoot');
+    for(const [id,rec] of Object.entries(g.edges)){
+     if(!['wood','stone'].includes(rec.type))continue;
+     const ends=F.edgeEnds(id),info=F.edgeInfo(g,id);
+     if(!ends||!info||info.broken||info.endpointLost)continue;
+     if(g.fall?.due===g.round&&ends.some(k=>g.fall.cells.includes(k)))continue;
+     if(g.hasten?.some(k=>ends.includes(k)))continue;
+     if(!p.seen.includes(ends[0])&&!p.seen.includes(ends[1]))continue;
+     if(Math.min(F.dist(dest,ends[0]),F.dist(dest,ends[1]))<=limit)ids.push(id)
+    }
+   }else if(mode==='repair'){
+    for(const id of Object.keys(g.edges))if(F.workTarget(g,p,'repair',id))ids.push(id)
+   }else if(mode==='inspect'){
+    for(const [id,rec] of Object.entries(g.edges))if(['wood','stone'].includes(rec.type))ids.push(id)
+   }
+   return ids
+  }
+  function bridgeAimBrief(g){
+   if(!targetEdge)return '';const bi=F.bridgeInfo(g,targetEdge),ends=F.edgeEnds(targetEdge);if(!bi)return '';
+   const vn=ends&&(g.vis.includes(ends[0])||g.vis.includes(ends[1])),n=Math.max(1,count);
+   return ' · 弹 ×'+n+' · '+(vn?('预计耐久 '+bi.hp+' → '+Math.max(0,bi.hp-n)+' / '+bi.maxHp):('耐久未知（记忆 '+bi.hp+' / '+bi.maxHp+'）'))+' · 共享预判冷却'
+  }
+  function boundaryPreview(g,p,mode){
+   if(!g.edges)return null;
+   if(mode==='aim'&&targetEdge&&action==='shoot'){
+    const info=F.edgeInfo(g,targetEdge),ends=F.edgeEnds(targetEdge);if(!info||!ends)return null;
+    if(!g.vis.includes(ends[0])&&!g.vis.includes(ends[1]))return null;
+    const n=Math.max(1,count);return {edgeId:targetEdge,hpAfter:Math.max(0,info.hp-n),delta:-Math.min(n,info.hp)}
+   }
+   if(mode==='repair'&&stoneWork==='repair'&&stoneTarget){
+    const info=F.edgeInfo(g,stoneTarget);if(info)return {edgeId:stoneTarget,hpAfter:info.maxHp,delta:info.maxHp-info.hp}
+   }
+   return null
+  }
+  function boundaryInput(g,p,mini,paths){
+   if(!PSUI||!g||!p||!g.edges||!Object.keys(g.edges).length)return null;
+   const mode=mini?'off':boundaryMode(g,p),path=paths&&paths[dest]&&paths[dest].path;
+   const input={edges:g.edges,bridgeHp:g.bridgeHp||{},waterLevel:g.waterLevel||(g.water?'high':'normal'),weather:(g.waterInfo&&g.waterInfo.weather)||g.weather||'',vis:g.vis||[],seen:Object.keys(g.map||{}),lost:g.lost||{},center,shape:{hx:43.5,hy:39.5,my:19.7},mode,playerPos:p.pos,scale:mini?1:boundaryScale(),selectedEdgeId:targetEdge||(stoneWork==='repair'?stoneTarget:''),hotspotIds:boundaryIds(g,p,mode),preview:boundaryPreview(g,p,mode),route:path&&path.length?{from:p.pos,path}:null,routeLabels:'full'};
+   if(mini)input.visibility='known';
+   return input
+  }
+  function boundaryRender(g,p,mini,paths){
+   const input=boundaryInput(g,p,mini,paths);if(!input)return null;
+   const keys=PSUI.layerKeys(input),k=(mini?'m|':'b|')+keys.all;
+   if(boundaryCache.has(k))return boundaryCache.get(k);
+   const res=mini?PSUI.renderMinimap(input):PSUI.renderBoard(input);
+   boundaryCache.set(k,res);if(boundaryCache.size>16)boundaryCache.delete(boundaryCache.keys().next().value);
+   return res
+  }
+  function bridgeDetailHtml(g,p,eid){
+   const info=F.edgeInfo(g,eid),bi=F.bridgeInfo(g,eid);if(!info||!bi)return '';
+   const ends=F.edgeEnds(eid),visNow=ends&&(g.vis.includes(ends[0])||g.vis.includes(ends[1]));
+   const word=bi.type==='wood'?'木桥':'石桥';
+   const repair=F.workTarget(g,p,'repair',eid);
+   let rep='需站在桥的任一端点，桥受损或已断、两端未塌且本轮不塌。';
+   if(repair)rep='可抢修 · '+F.edgeRepairCost(g,eid)+' AP（石头照常回 3 AP，下轮生效）';
+   else if(info.endpointLost)rep='不可抢修 · 桥端已塌陷';
+   else if(info.hp>=info.maxHp)rep='无需抢修 · 耐久已满';
+   else if(g.fall?.due===g.round&&ends.some(k=>g.fall.cells.includes(k)))rep='不可抢修 · 桥端本轮将塌陷';
+   else if(g.hasten?.some(k=>ends.includes(k)))rep='不可抢修 · 桥端本轮将塌陷';
+   else if(!(ends.includes(p.pos)))rep='不可抢修 · 需站在桥的任一端点';
+   const hp=visNow?('当前 '+info.hp+' / '+info.maxHp+(info.broken?' · 已断':info.damaged?' · 受损':'')):'未知（当前不可见；上次可见记忆 '+info.hp+' / '+info.maxHp+'）';
+   const stateText=info.broken?'断桥':info.damaged?'受损 · 尚可通行':'完好';
+   const passText=info.passable?'可通行 · 附加 0 AP':info.reason==='broken'?'不可通行 · 断桥':info.reason==='collapsed'?'不可通行 · 桥端塌陷':'不可通行';
+   return '<div class="psb-tip"><div class="psb-tip-head"><b>'+word+'</b><span>'+eid+'</span></div><div class="psb-tip-row"><span>状态</span><b>'+stateText+'</b></div><div class="psb-tip-row"><span>耐久</span><b>'+hp+'</b></div><div class="psb-tip-row"><span>通行</span><b>'+passText+'</b></div><div class="psb-tip-row"><span>抢修</span><b>'+rep+'</b></div>'+(ends?'<div class="psb-tip-note">桥端：'+ends.join(' / ')+'　·　当前可见 '+(visNow?'是':'否')+(info.hp>0?'　·　'+Math.min(F.maxShot(p),info.hp)+' 发可拆':'')+'</div>':'')+'</div>'
+  }
+  function inspectBridgeAt(clientX,clientY,mode){
+   if(!PSUI||!state)return false;const g=state,p=F.at(g,g.me),svg=$('fbig');if(!g||!p||!svg||!svg.getScreenCTM)return false;
+   let pt;try{pt=svg.createSVGPoint();pt.x=clientX;pt.y=clientY;pt=pt.matrixTransform(svg.getScreenCTM().inverse())}catch{return false}
+   const input=boundaryInput(g,p,false,{});if(!input)return false;input.mode=mode||'inspect';input.hotspotIds=boundaryIds(g,p,'inspect');input.preview=null;input.route=null;input.selectedEdgeId='';
+   const hs=PSUI.buildHotspots(input),hits=PSUI.hotspotsAt(hs,pt.x,pt.y);if(!hits.length)return false;
+   if(hits.length>1){bridgeChoiceIds=hits.map(x=>x.edgeId);dialog('选择桥梁','<p>这个位置有多座桥，请选择要查看的一座。</p>'+hits.map((x,i)=>b('bridgePick:'+i,x.label,'fsecondary')).join('')+b('close','取消','fsecondary'));return true}
+   dialog('桥梁详情 · '+hits[0].label,bridgeDetailHtml(g,p,hits[0].edgeId)+b('close','关闭','fprimary'));return true
+  }
  function tileMap(g,p,mini,paths,watchBox){
   let land='',over='',actors='',hits='',r=g.radius,view=watchBox|| (mini?[-r*87-60,-r*59-65,r*174+120,r*118+130]:camera());
   const vis=new Set(g.vis),known=new Set(p.seen),road=paths[dest]?.path||[];
@@ -8265,7 +8941,8 @@ manual.push(['45　全域衰竭与「进攻抵消」',
   const rift=(g.rift&&g.rift.cells?g.rift.cells:[]).map(k=>{const [x,y]=center(k);return '<g class="tRift" transform="translate('+x+' '+y+')"><polygon points="'+hex+'" fill="#ff6a3c24" stroke="#ffc06a" stroke-width="'+(mini?3:2.8)+'" stroke-dasharray="8 5"/><circle class="riftGlow" r="34" fill="#ff7a3c12" stroke="#ffce7f" stroke-width="2.6"/><circle class="riftGlow2" r="22" fill="none" stroke="#ffe0a1" stroke-width="1.4" stroke-dasharray="4 7"/><path class="riftCrack" d="M-30-9 -13 2 -2-6 12 7 27-1 34 9M-6-27 2-8 12-15 20 2M-25 20 -8 9 5 18" fill="none" stroke="#ffd79c" stroke-width="2.6" stroke-linecap="round"/><circle class="riftSpark" cx="-9" cy="6" r="2.8" fill="#fff1bc"/><circle class="riftSpark" cx="18" cy="-4" r="2.2" fill="#ffd27a" style="animation-delay:-.7s"/><circle class="riftSpark" cx="3" cy="20" r="1.8" fill="#ffb36a" style="animation-delay:-1.1s"/></g>'}).join('');
   const points=road.length&&!mini?[p.pos,...road].map(k=>center(k).join(',')).join(' '):'';
   const path=points?'<polyline points="'+points+'" stroke="#302612" fill="none" stroke-width="7"/><polyline points="'+points+'" stroke="#ffe69d" fill="none" stroke-dasharray="8 4" stroke-width="4"/>':'';
-  return '<svg class="'+(watchBox?'castSvg':mini?'fmini':'fbig')+'" id="'+(watchBox?'castSvg':mini?'fmini':'fbig')+'" viewBox="'+view.join(' ')+'" aria-label="'+(mini?'个人小地图':'六角战场')+'">'+(mini?'':defs)+land+over+cracks+path+actors+rift+(mini?'<rect id="fcam" fill="none" stroke="#fff" stroke-width="6" opacity=".7"/>':'')+hits+'</svg>'
+  const bnd=boundaryRender(g,p,mini,paths||{});const bUnder=bnd?(mini?bnd.svg:bnd.under):'',bMid=bnd&&!mini?bnd.mid:'',bHot=bnd&&!mini?bnd.hotspotSvg:'';
+  return '<svg class="'+(watchBox?'castSvg':mini?'fmini':'fbig')+'" id="'+(watchBox?'castSvg':mini?'fmini':'fbig')+'" viewBox="'+view.join(' ')+'" aria-label="'+(mini?'个人小地图':'六角战场')+'">'+(mini?'':defs)+land+(mini?'':bUnder)+over+(mini?bUnder:'')+cracks+path+bMid+actors+rift+(mini?'<rect id="fcam" fill="none" stroke="#fff" stroke-width="6" opacity=".7"/>':'')+hits+bHot+'</svg>'
  }
   const skies={mist:'雾潮',rain:'暴雨',storm:'灵能风暴',day:'圣辉',night:'长夜'};
  const arrows=['→','↘','↙','←','↖','↗'];
@@ -8281,7 +8958,7 @@ manual.push(['45　全域衰竭与「进攻抵消」',
  function hunterLesson(){
   home();training='hunt';token='student';
   const g=solo=F.create('free','学员',token);
-  Object.assign(g.rules,{pace:'hunt',size:'large',fog:false,sky:false,core:'off',woods:false});
+  Object.assign(g.rules,{pace:'hunt',size:'large',fog:false,sky:false,core:'off',woods:false,geo:'none'});
   F.apply(g,'coach',{type:'join',name:'教官'});F.apply(g,'coach',{type:'ready',value:true});F.apply(g,token,{type:'start'});
   for(const k in g.base)g.base[k]='plain';g.base['2,0']='wood';
   g.units.forEach((u,i)=>Object.assign(u,{pos:i?'3,0':'0,0',seen:[],knownMap:{}}));F.prepare(g);refresh(F.view(g,token))
@@ -8324,16 +9001,16 @@ manual.push(['45　全域衰竭与「进攻抵消」',
   },2200)
  }
 
- let volley=[],method='single';
+ let volley=[],method='single',targetEdge='';
  let rush7=false,explicit7=false;
  const rushKeys=['reload','shoot','guard'];
  function pairing(id){
   if((training&&training!=='motion')||rush7||!explicit7||cellAim)return '';
   return action==='dash'&&rushKeys.includes(id)?id:id==='dash'&&rushKeys.includes(action)?action:''
  }
- function clearAim(){rush7=explicit7=false;method='single';volley=[];blindCell='';cellAim=false}
+ function clearAim(){rush7=explicit7=false;method='single';volley=[];blindCell='';targetEdge='';cellAim=false}
  function aimCell(k){
-  const me=F.at(state,state.me);
+  targetEdge='';const me=F.at(state,state.me);
   if(!me.seen.includes(k)||F.dist(dest,k)>F.aimRange(state,action)){toast('请选择射程内已探索的地格');return}
   if(method==='spread'){
    if(volley.length>=F.maxShot(me))return toast('弹量已满，点清空重新分配');
@@ -8343,7 +9020,7 @@ manual.push(['45　全域衰竭与「进攻抵消」',
   board()
  }
  function meters(g,p,path,active){
-  const a=active?action:'',k=dest,t=g.map[k],cost=(method==='watch'&&a==='shoot'?2:path?.cost||0)+(active&&a==='stone'&&stoneWork?1:0);
+  const a=active?action:'',k=dest,t=g.map[k],cost=(method==='watch'&&a==='shoot'?2:path?.cost||0)+(active&&a==='stone'&&stoneWork?(stoneTarget.includes('|')?F.edgeRepairCost(g,stoneTarget):1):0);
   let hp=p.hp,ammo=p.ammo,shield=p.shield,ap=p.ap;
   const up=(x,i)=>F.up(p,x,i);
   if(active){
@@ -8396,7 +9073,7 @@ manual.push(['45　全域衰竭与「进攻抵消」',
   }
   if(a==='dash')return risk+(training&&training!=='motion'?'疾行 · 按金圈提示选择路线':'疾行 · 可搭配装弹、射击或防御');
   if(a==='stone'){
-   if(stoneWork&&stoneTarget)return risk+'石工 · '+(stoneWork==='crack'?'震裂 ':'抢修 ')+stoneTarget+' · 1 AP · 石头回 3 AP';
+   if(stoneWork&&stoneTarget)return risk+'石工 · '+(stoneWork==='crack'?'震裂 ':'抢修 ')+stoneTarget+' · '+(stoneTarget.includes('|')?F.edgeRepairCost(g,stoneTarget):1)+' AP · 石头回 3 AP';
    if(stoneOp==='repair')return '抢修 · 点身边一格碎石地或断桥';
    if(stoneOp==='crack')return '震裂 · 点身边一格裂崖或金 2 预告格';
    if(stoneOp==='build')return risk+'筑垒 · 在草甸落点或原地用石头';
@@ -8406,7 +9083,7 @@ manual.push(['45　全域衰竭与「进攻抵消」',
  }
  const drill=[["shoot","2,0","从这里经过","教官从右边第 2 格出发，经过第 3 格，停在第 4 格。选「射击」→「预判」，点金圈，选 1 发锁定。"],["guard","0,0","防御等一轮","预判冷却还剩 2 轮。选「防御」，留在原地锁定。"],["stone","0,0","预判即将恢复","冷却还剩 1 轮。选「石头」，原地锁定。"],["shoot","3,0","这回停在这里","教官折回第 3 格。这次把中心选在第 3 格。再选「射击」→「预判」，点金圈，选 1 发锁定。"],["guard","0,0","防御等一轮","预判冷却还剩 2 轮。选「防御」，留在原地锁定。"],["stone","0,0","预判即将恢复","冷却还剩 1 轮。选「石头」，原地锁定。"],["shoot","3,0","猜对也可能落空","这次教官不走，但会趴下。照旧选「射击」→「预判」，点金圈，选 1 发锁定。"],["reload","0,0","看懂下方数字","刚才没打中，弹药也用完了。选「装弹」，看看「弹」旁边的箭头，再原地锁定。"]];
  function drillStart(){
-  home();training='read';token='student';const g=solo=F.create('free','学员',token);g.rules.pace='quick';g.rules.area=true;g.rules.fog=false;
+  home();training='read';token='student';const g=solo=F.create('free','学员',token);g.rules.pace='quick';g.rules.geo='none';g.rules.area=true;g.rules.fog=false;
   F.apply(g,'coach',{type:'join',name:'教官'});F.apply(g,'coach',{type:'ready',value:true});F.apply(g,token,{type:'start'});
   for(const k in g.base)g.base[k]='plain';
   g.rules.scan=false;
@@ -8426,20 +9103,22 @@ manual.push(['45　全域衰竭与「进攻抵消」',
   const item=workshops[training]?workshops[training].steps[idx].slice(2):lessonNotes[state.round-1+({hunt:22,read:14,tide:2}[training]||0)];
   dialog(item[0],'<p>'+item[2]+'</p><p>'+item[3]+'</p><h3>现在试一试</h3><p>'+item[1]+'</p>'+b('close','回到这一轮','fprimary')+b('guide','查纯文字教程','fsecondary')+b('academy','返回训练目录','fsecondary'))
  }
- function order(g,p){const work=action==='stone'&&stoneTarget&&stoneWork?stoneWork:'';return {rush:rush7,noise:action==='toss'?blindCell:null,volley:method==='spread'?volley.slice():null,sentry:method==='watch',blood:action==='reload'&&blood,a:action,to:work?p.pos:dest,id:cellAim?0:target,aim:work?stoneTarget:cellAim?blindCell:null,n:count,cast,work}}
+ function order(g,p){const work=action==='stone'&&stoneTarget&&stoneWork?stoneWork:'';return {rush:rush7,noise:action==='toss'?blindCell:null,volley:method==='spread'?volley.slice():null,sentry:method==='watch',blood:action==='reload'&&blood,a:action,to:work?p.pos:dest,id:cellAim?0:target,aim:work?stoneTarget:cellAim?blindCell:null,edge:action==='shoot'&&targetEdge?targetEdge:null,n:count,cast,work}}
  function board(){
   if(menu==='spectate'||state?.watch&&!training){spectateRender();return}
   const g=state,p=F.at(g,g.me),big=g.mode==='coop',active=g.state==='fight'&&!g.choosing&&!p.dead&&!p.order;
   const ex=F.storm(g);
-  if(p.order){rush7=!!p.order.rush;method=p.order.sentry?'watch':p.order.volley?'spread':'single';volley=p.order.volley||[];blood=!!p.order.blood;blindCell=p.order.noise||p.order.aim||'';cellAim=!!p.order.aim&&p.order.a!=='stone';action=p.order.a;dest=p.order.to;target=p.order.id;count=p.order.n||1;if(p.order.a==='stone'){stoneWork=p.order.work||'';stoneTarget=stoneWork?p.order.aim||'':'';stoneOp=stoneWork||'auto'}else{stoneWork='';stoneTarget='';stoneOp='auto'}}
+  if(p.order){rush7=!!p.order.rush;method=p.order.sentry?'watch':p.order.volley?'spread':'single';volley=p.order.volley||[];blood=!!p.order.blood;blindCell=p.order.noise||p.order.aim||'';targetEdge=p.order.edge||'';cellAim=(!!p.order.aim&&p.order.a!=='stone')||!!p.order.edge;action=p.order.a;dest=p.order.to;target=p.order.id;count=p.order.n||1;if(p.order.a==='stone'){stoneWork=p.order.work||'';stoneTarget=stoneWork?p.order.aim||'':'';stoneOp=stoneWork||'auto'}else{stoneWork='';stoneTarget='';stoneOp='auto'}}
   if(!p.order&&stoneWork&&stoneTarget&&!F.workTarget(g,p,stoneWork,stoneTarget)){stoneWork='';stoneTarget='';if(action==='stone')blindCell='';if(stoneOp==='repair'||stoneOp==='crack')stoneOp='auto'}
+  if(!p.order&&targetEdge&&(!g.edges?.[targetEdge]||action!=='shoot'||!cellAim||method!=='single'))targetEdge='';
+  if(!p.order&&targetEdge){const tei=F.edgeInfo(g,targetEdge);if(!tei||tei.broken||tei.endpointLost)targetEdge=''}
   const paths=active||p.order?F.routes(g,p,action,rush7):{};
   if(!paths[dest])dest=p.pos;
   const aimed=['shoot','spike'].includes(action),foes=aimed?F.targets(g,p,action,dest):[];
   if(cellAim)target=0;else if(!foes.find(u=>u.id===target))target=foes[0]?.id||0;
   count=Math.max(1,Math.min(count,F.burstLimit(p,rush7)));
   let reason='';
-  if(active&&cellAim&&!blindCell)reason='点格';else if(active)try{F.check(g,p,order(g,p))}catch(e){reason=e.message}
+  if(active&&cellAim&&!blindCell&&!targetEdge)reason='点桥或点格';else if(active)try{F.check(g,p,order(g,p))}catch(e){reason=e.message}
   if(active&&action==='stone'&&(stoneOp==='repair'||stoneOp==='crack')&&!stoneTarget)reason=stoneOp==='repair'?'请选择身边碎石地或断桥':'请选择身边裂崖或下轮将塌陷格';
  let tile=g.map[focus],visible=g.vis.includes(focus),detail=!tile?'未探索':!visible?'地形记忆 · '+F.terrains[tile][0]:F.terrains[tile][0]+'　'+(F.blockedTile(tile)?'不可达':F.entry(g,p,p.pos,focus)+' AP');
    const {total:humanCount,done:locked}=g.progress;
@@ -8455,22 +9134,23 @@ manual.push(['45　全域衰竭与「进攻抵消」',
    return b('act:'+id,icon(id)+'<span>'+name+'</span>'+(tag?'<small>'+tag+'</small>':''),selected?'sel':ready?'link7':'',!!off).replace('<button ','<button title="'+lore[id]+'" aria-pressed="'+selected+'" ')
   }).join('');
   const cooling=action==='shoot'?F.recoil(g,p):0;
-  const chooseMethod=cellAim&&action==='shoot'&&(g.rules.spread||g.rules.sentry);
-  const aim=aimed?'<div class="faim">'+(action==='shoot'&&method==='single'?'<label>弹量 <select id="fshots">'+Array.from({length:F.burstLimit(p,rush7)},(_,i)=>'<option '+(count===i+1?'selected':'')+'>'+(i+1)+'</option>').join('')+'</select></label>':'')+(rush7?'':b('aimMode',cellAim?'预判 ✓':cooling?(g.rules.sentry?'警戒':'预判 '+cooling):'预判',cellAim?'sel':'',!!cooling&&!g.rules.sentry))+(cellAim?(chooseMethod?b('method',method==='spread'?'分配':method==='watch'?'警戒':'单点')+(method==='spread'?b('erase','清空'):''):'<small>'+(blindCell?'已指定':'点格')+'</small>'):foes.length?'<label>目标 <select id="ftarget">'+foes.map(x=>'<option value="'+x.id+'" '+(target===x.id?'selected':'')+'>P'+x.id+' '+F.clean(x.name)+'</option>').join('')+'</select></label>':rush7?'<small>需可见目标</small>':cooling?'<small>冷却中</small>':'<small>可预判</small>')+'</div>':action==='stone'?'<div class="faim fstone">'+[['auto','自动'],['build','筑垒'],['repair','抢修'],['crack','震裂']].map(([k,label])=>b('stoneOp:'+k,label,k===stoneOp?'sel':'')).join('')+'<small>'+(stoneOp==='auto'?'点裂崖即震裂':stoneOp==='build'?'草甸筑垒':'点身边目标')+'</small></div>':'';
-  let status=g.state==='end'&&training?b('home','完成训练','fprimary'):g.choosing?(p.offer?b('choice',p.core==null?'选择机缘':'选择觉醒','fprimary'):b('roster','等待选择 · '+g.units.filter(x=>x.pending).length+' 人','fsecondary')):g.state==='end'?b('summary','结算')+(g.me===1?b('reset','返回战前大厅','fprimary'):'等待房主重开'):p.dead?(p.down?'倒地 · 还可救援 '+p.down+' 轮':'你已退场，等待战局结束'):p.order?b('undo','已锁定 · 撤回','fsecondary'):b('lock',(reason?(!paths[dest]?'请选择落点':action==='sneak'?'请选择邻格':action==='toss'?'指定落点':cellAim?'请选择地格':'选择目标'):(rush7?'疾行＋':'锁定 · ')+(method==='watch'?'警戒':F.skills[action][0])+' /'+(method==='watch'?2:(paths[dest]?.cost||0)+(action==='stone'&&stoneWork?1:0))+' AP'),'fprimary',!!reason);
+  const chooseMethod=cellAim&&action==='shoot'&&!targetEdge&&(g.rules.spread||g.rules.sentry);
+  const aim=aimed?'<div class="faim">'+(action==='shoot'&&method==='single'?'<label>弹量 <select id="fshots">'+Array.from({length:F.burstLimit(p,rush7)},(_,i)=>'<option '+(count===i+1?'selected':'')+'>'+(i+1)+'</option>').join('')+'</select></label>':'')+(rush7?'':b('aimMode',cellAim?'预判 ✓':cooling?(g.rules.sentry?'警戒':'预判 '+cooling):'预判',cellAim?'sel':'',!!cooling&&!g.rules.sentry))+(cellAim?(chooseMethod?b('method',method==='spread'?'分配':method==='watch'?'警戒':'单点')+(method==='spread'?b('erase','清空'):''):targetEdge?'<span class="fBridgeTarget">桥梁目标 · '+((F.bridgeInfo(g,targetEdge)||{}).label||'')+bridgeAimBrief(g)+'</span>':'<small>'+(blindCell?'已指定':'点桥或点格')+'</small>'):foes.length?'<label>目标 <select id="ftarget">'+foes.map(x=>'<option value="'+x.id+'" '+(target===x.id?'selected':'')+'>P'+x.id+' '+F.clean(x.name)+'</option>').join('')+'</select></label>':rush7?'<small>需可见目标</small>':cooling?'<small>冷却中</small>':'<small>可预判</small>')+'</div>':action==='stone'?'<div class="faim fstone">'+[['auto','自动'],['build','筑垒'],['repair','抢修'],['crack','震裂']].map(([k,label])=>b('stoneOp:'+k,label,k===stoneOp?'sel':'')).join('')+'<small>'+(stoneOp==='repair'&&stoneWork==='repair'&&stoneTarget?(((F.bridgeInfo(g,stoneTarget)||{}).label||stoneTarget)+' → 预计满耐久 · '+F.edgeRepairCost(g,stoneTarget)+' AP'):stoneOp==='auto'?'点裂崖即震裂':stoneOp==='build'?'草甸筑垒':'点身边目标')+'</small></div>':'';
+  let status=g.state==='end'&&training?b('home','完成训练','fprimary'):g.choosing?(p.offer?b('choice',p.core==null?'选择机缘':'选择觉醒','fprimary'):b('roster','等待选择 · '+g.units.filter(x=>x.pending).length+' 人','fsecondary')):g.state==='end'?b('summary','结算')+(g.me===1?b('reset','返回战前大厅','fprimary'):'等待房主重开'):p.dead?(p.down?'倒地 · 还可救援 '+p.down+' 轮':'你已退场，等待战局结束'):p.order?b('undo','已锁定 · 撤回','fsecondary'):b('lock',(reason?(!paths[dest]?'请选择落点':action==='sneak'?'请选择邻格':action==='toss'?'指定落点':cellAim?'请选择地格':'选择目标'):(rush7?'疾行＋':'锁定 · ')+(method==='watch'?'警戒':F.skills[action][0])+' /'+(method==='watch'?2:(paths[dest]?.cost||0)+(action==='stone'&&stoneWork?(stoneTarget.includes('|')?F.edgeRepairCost(g,stoneTarget):1):0))+' AP'),'fprimary',!!reason);
   hideTip();const oldScroll=root.scrollTop;
   const here=g.map[p.pos];
   const terrainHint=here==='mirror'?'镜海 · '+(g.round%5===0?'本轮弹盾互换':'再过 '+(5-g.round%5)+' 轮弹盾互换'):here==='fire'?'熔毁 · 热量 '+p.heat+' / 4':here==='sun'?'圣堂 · '+(g.round%4?'再过 '+(4-g.round%4)+' 轮洗礼':'本轮洗礼'):here==='void'?'教廷 · 指令不可连用':'';
   if(g.raid&&!training&&F.towers.includes(p.pos)&&!g.lit.includes(p.pos))goal='原地防御激活'+F.towerNames[F.towers.indexOf(p.pos)]+'塔';
   if(training)goal=g.state==='end'?'训练完成':workshops[training]?(training==='finale'?workshops[training].steps[Number.isInteger(g.step)?g.step:0][2]:workshops[training].steps[g.round-1][2]):training==='hunt'?hunterCourse[g.round-1][2]:training==='read'?drill[g.round-1][2]:training==='tide'?tideSteps[g.round-9][2]+' · 预报':(g.round<5?'基础 · ':'进阶 · ')+course[g.round-1][2];
   if(terrainHint&&!training&&!big&&(g.mode==='free'?!g.finaleCenter:g.round<(F.hunt(g)?60:27))&&F.dist(p.pos,g.z.c)<=F.safe(g))goal=terrainHint;
+  if(active&&action==='shoot'&&cellAim&&targetEdge&&g.edges?.[targetEdge]){const bi=F.bridgeInfo(g,targetEdge),ends=F.edgeEnds(targetEdge),vn=ends&&(g.vis.includes(ends[0])||g.vis.includes(ends[1])),n=Math.max(1,count);if(bi)detail='桥梁目标 · '+bi.label+' · 弹量 ×'+n+' · '+(vn?('预计耐久 '+bi.hp+' → '+Math.max(0,bi.hp-n)+' / '+bi.maxHp):('耐久未知（记忆 '+bi.hp+' / '+bi.maxHp+'）'))+' · 锁定后共享预判冷却'}
   if(!training&&active&&g.mode==='free'){
    if(action==='stone'&&here==='plain')detail='石头 · 下轮建石垒，持续两轮';
-   if(action==='stone'&&stoneWork&&stoneTarget)detail=(stoneWork==='crack'?(g.fall?.cells.includes(stoneTarget)?'震裂 · 本轮末提前塌陷':'震裂 · 下轮塌成碎石地'):'抢修 · 下轮恢复')+'　'+stoneTarget+' · 1 AP';
+   if(action==='stone'&&stoneWork&&stoneTarget)detail=(stoneWork==='crack'?(g.fall?.cells.includes(stoneTarget)?'震裂 · 本轮末提前塌陷':'震裂 · 下轮塌成碎石地'):('抢修 · 下轮恢复 '+((F.bridgeInfo(g,stoneTarget)||{}).label||'')+' · '+(stoneTarget.includes('|')?F.edgeRepairCost(g,stoneTarget):1)+' AP'));
    if(cellAim&&action==='shoot'&&g.buildings?.[blindCell])detail='拆除 · 中心还需 '+g.buildings[blindCell].hp+' 发';
    if(action==='shoot'&&g.map[dest]==='wood'&&g.rules.burn&&g.weather!=='rain')detail='林中开火 · 有引燃风险'
   }
-  if(g.standing)goal='余 '+g.standing+' 格 · 可通行 '+(g.passable??0)+' 格 · '+(g.fall?(g.fall.due===g.round?'红 1 本轮末塌陷':'金 2 下轮末塌陷'):'塌陷停止')+(g.rift?' · 避开橙裂隙':'');
+  if(g.standing)goal='余 '+g.standing+' 格 · 可通行 '+(g.passable??0)+' 格 · '+(g.fall?(g.fall.due===g.round?'红 1 本轮末塌陷':'金 2 下轮末塌陷'):'塌陷停止')+(g.rift?' · 避开橙裂隙':'')+(g.waterLevel==='high'?' · 涨水':g.waterNext==='high'?' · 下轮涨水':'');
   const phaseTag=!training&&g.mode==='free'&&ex.phase?'<span class="fPhaseTag" title="'+ex.warning+'">'+ex.phase+'</span>':'';
   field.innerHTML='<div class="fgame '+(g.weather==='rain'?'hRain ':g.weather==='storm'?'hStorm ':'')+(g.sky>0?'tDay':g.sky<0?'tNight':'')+'"><header><div class="fgroup">'+tool('exit','back','退出战局')+'<strong>'+(training?'新手训练':g.field?F.fields[g.field][0]:modes[g.mode])+'</strong>'+(training?b('academy','目录'):roomInfo())+'</div><div class="fgroup">'+roomChatButton(true)+tool('roster','users','参战者')+tool('log','log','战报')+tool('guide','book','纯文字教程')+tool('config','settings','战场设置')+'</div></header>'+
      '<div class="fplay"><section class="fmap"><div class="frow fbrief"><b>第 '+g.round+' 回合</b>'+(g.finale?'<span class="fFinaleTag" title="'+(g.rift?'本轮裂隙 '+g.rift.cells.length+' 处':'终局地貌')+'">终局</span>':'')+phaseTag+b(training&&g.state==='fight'&&training!=='tide'?'why':'tides',((!training&&(g.finale?goal:eventName(g)))||goal)+' 〉','tBrief')+(F.hunt(g)&&active?b('intel',p.beam!=null?'已侦察':'侦察','tScan'):g.rules.scan&&active?b('scan',p.scan?'侦察中':p.scanAt>g.round?'冷却 '+(p.scanAt-g.round):'侦察 2AP','tScan',p.ap<2||p.scanAt>g.round):'')+'</div>'+crewStrip(g,p)+
@@ -8523,18 +9203,73 @@ manual.push(['45　全域衰竭与「进攻抵消」',
   }
   board()
  }
+  let bridgeChoiceMode='aim';
+  function currentBridgeHits(clientX,clientY,mode){
+   if(!PSUI||!state)return [];
+   const g=state,p=F.at(g,g.me),svg=$('fbig');if(!g||!p||!svg||!svg.getScreenCTM)return [];
+   let pt;try{pt=svg.createSVGPoint();pt.x=clientX;pt.y=clientY;pt=pt.matrixTransform(svg.getScreenCTM().inverse())}catch{return []}
+   const input=boundaryInput(g,p,false,{});if(!input)return [];
+   input.mode=mode||'inspect';input.hotspotIds=boundaryIds(g,p,input.mode==='inspect'?'inspect':input.mode);input.preview=null;input.route=null;input.selectedEdgeId='';
+   const hs=PSUI.buildHotspots(input);return PSUI.hotspotsAt(hs,pt.x,pt.y).map(x=>x.edgeId)
+  }
+  function showBridgeDetail(eid){const g=state,p=F.at(g,g.me);if(!g||!p||!eid)return;const bi=F.bridgeInfo(g,eid);dialog('桥梁详情 · '+(bi?bi.label:eid),bridgeDetailHtml(g,p,eid)+b('close','关闭','fprimary'))}
+  function bridgeChoiceDialog(hits,mode){
+   bridgeChoiceIds=hits.slice();bridgeChoiceMode=mode||'aim';
+   dialog('选择桥梁','<p>这个位置有多座桥，请选择其中一座。</p>'+bridgeChoiceIds.map((id,i)=>{const bi=F.bridgeInfo(state,id);return b('bridgePick:'+i,(bi?bi.label:id),'fsecondary')}).join('')+b('close','取消','fsecondary'))
+  }
+  function chooseBridgeEdge(eid){
+   const g=state,p=F.at(g,g.me);if(!g||!p||!eid||p.order||p.dead||g.state!=='fight'||g.choosing)return;
+   if(action==='shoot'&&cellAim){
+    if(rush7||method!=='single')return toast('桥梁目标仅限普通单点预判');
+    if(F.recoil(g,p))return toast('预判冷却中，第 '+p.predictAt+' 轮可用');
+    if(targetEdge===eid){targetEdge='';board();return}
+    targetEdge=eid;blindCell='';count=Math.max(1,Math.min(count,F.maxShot(p)));board();return
+   }
+   if(action==='stone'&&(stoneOp==='repair'||stoneOp==='auto')){
+    if(!F.workTarget(g,p,'repair',eid))return toast('请站在桥的任一端点，再选择受损或断开的桥');
+    stoneOp='repair';stoneWork='repair';stoneTarget=eid;dest=p.pos;blindCell=eid;target=0;cast=false;board();return
+   }
+   if(action==='shoot')return toast('先点「预判」，再点桥梁目标');
+   toast('当前不是桥梁瞄准或抢修状态')
+  }
+  function nearCellInsteadOfBridge(g,clientX,clientY,svg,hits){
+   if(!svg||!svg.getScreenCTM)return '';
+   let pt;try{pt=svg.createSVGPoint();pt.x=clientX;pt.y=clientY;pt=pt.matrixTransform(svg.getScreenCTM().inverse())}catch{return ''}
+   let bk='',bd=Infinity;for(const k of Object.keys(g.map)){const c=center(k),d=Math.hypot(c[0]-pt.x,c[1]-pt.y);if(d<bd){bd=d;bk=k}}
+   let mid=Infinity;for(const hid of hits){const en=F.edgeEnds(hid);if(en){const a=center(en[0]),b=center(en[1]),d=Math.hypot((a[0]+b[0])/2-pt.x,(a[1]+b[1])/2-pt.y);if(d<mid)mid=d}}
+   return bk&&(bd<12||bd+10<mid)?bk:''
+  }
+  function handleBridgeClick(e){
+   if(!state||!PSUI||playing||busy)return false;
+   const svg=e.target&&e.target.closest&&e.target.closest('#fbig');if(!svg)return false;
+   const g=state,p=F.at(g,g.me);if(!g||!p||p.order||p.dead||g.state!=='fight'||g.choosing)return false;
+   const mode=boundaryMode(g,p);
+   if(mode==='off'&&!e.target.closest('[data-psb-edge]'))return false;
+   const hits=currentBridgeHits(e.clientX,e.clientY,mode==='off'?'inspect':mode);
+   if(!hits.length)return false;
+   // 56px 热区会覆盖相邻格边缘：靠近格心时仍让地块点击优先，避免无法瞄准桥边相邻格。
+   let pt;try{pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;pt=pt.matrixTransform(svg.getScreenCTM().inverse())}catch{pt=null}
+   if(pt){let bk='',bd=Infinity;for(const k of Object.keys(g.map)){const c=center(k),d=Math.hypot(c[0]-pt.x,c[1]-pt.y);if(d<bd){bd=d;bk=k}}
+    let mid=Infinity;for(const hid of hits){const en=F.edgeEnds(hid);if(en){const a=center(en[0]),b=center(en[1]),d=Math.hypot((a[0]+b[0])/2-pt.x,(a[1]+b[1])/2-pt.y);if(d<mid)mid=d}}
+    if(bk&&(bd<12||bd+10<mid)){cell(bk,false);return true}
+   }
+   if(hits.length>1){bridgeChoiceDialog(hits,mode);return true}
+   if(mode==='off')showBridgeDetail(hits[0]);else chooseBridgeEdge(hits[0]);
+   return true
+  }
  function changeZoom(f){zoom=Math.max(1,Math.min(3.5,zoom*f));scheduleCam()}
  root.addEventListener('wheel',e=>{if(!playing&&!pop.open&&e.target.closest('#fbig')){e.preventDefault();changeZoom(e.deltaY<0?1.15:1/1.15)}},{passive:false});
- let holdTimer,held=false,startPress,touches=new Map(),pinch=0;
+ let holdTimer,bridgeHoldTimer=0,held=false,startPress,touches=new Map(),pinch=0;
  function span(){const [a,b]=Array.from(touches.values());return Math.hypot(a.x-b.x,a.y-b.y)}
  root.addEventListener('pointerdown',e=>{
   if(playing)return;
-  hideTip();clearTimeout(holdTimer);held=false;startPress=[e.clientX,e.clientY];
+  hideTip();clearTimeout(holdTimer);clearTimeout(bridgeHoldTimer);held=false;startPress=[e.clientX,e.clientY];
   const land=e.target.closest('#fbig [data-cell]');
   if(land&&e.pointerType!=='mouse')holdTimer=setTimeout(()=>{held=true;previewTile(land.dataset.cell,e.clientX,e.clientY)},410);
   const act=e.target.closest('[data-f^="act:"]');
   if(act){const k=act.dataset.f.slice(4);holdTimer=setTimeout(()=>{held=true;dialog(F.skills[k][0],'<p>'+lore[k]+'</p>')},480)}
   if(e.target.closest('#fbig')){
+   const bm=state?boundaryMode(state,F.at(state,state.me)):'off';bridgeHoldTimer=setTimeout(()=>{if(held)return;const hits=currentBridgeHits(e.clientX,e.clientY,'inspect');if(!hits.length)return;if(nearCellInsteadOfBridge(state,e.clientX,e.clientY,$('fbig'),hits))return;held=true;clearTimeout(holdTimer);hideTip();if(hits.length>1)bridgeChoiceDialog(hits,'inspect');else showBridgeDetail(hits[0])},bm==='off'?390:410);
    touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
    if(touches.size>=2){clearTimeout(holdTimer);hideTip();pinch=span();drag=null;skip=true;return}
   }
@@ -8543,14 +9278,14 @@ manual.push(['45　全域衰竭与「进攻抵消」',
   drag={x:e.clientX,y:e.clientY,pan:[...pan],scale:svg.getScreenCTM().a,id:e.pointerId}
  });
  root.addEventListener('pointermove',e=>{
-  if(startPress&&Math.hypot(e.clientX-startPress[0],e.clientY-startPress[1])>6)clearTimeout(holdTimer);
+  if(startPress&&Math.hypot(e.clientX-startPress[0],e.clientY-startPress[1])>6){clearTimeout(holdTimer);clearTimeout(bridgeHoldTimer)}
   if(touches.has(e.pointerId))touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(touches.size===2){let now=span();if(pinch>0)changeZoom(now/pinch);pinch=now;return}
   if(!drag||drag.id!==e.pointerId)return;
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
   if(Math.hypot(dx,dy)>5){skip=true;pan=[drag.pan[0]-dx/drag.scale,drag.pan[1]-dy/drag.scale];scheduleCam()}
  });
- for(const e of ['pointerup','pointercancel'])window.addEventListener(e,ev=>{clearTimeout(holdTimer);touches.delete(ev.pointerId);drag=null;if(held)setTimeout(()=>{held=false;hideTip()},650)});
+ for(const e of ['pointerup','pointercancel'])window.addEventListener(e,ev=>{clearTimeout(holdTimer);clearTimeout(bridgeHoldTimer);touches.delete(ev.pointerId);drag=null;if(held)setTimeout(()=>{held=false;hideTip()},650)});
  root.addEventListener('change',e=>{
   if(playing)return;
   if(e.target.id==='replaySeat')replay(replayIndex,+e.target.value);
@@ -8610,7 +9345,8 @@ manual.push(['45　全域衰竭与「进攻抵消」',
   if(id==='replay')replay();
   if(id==='forward'||id==='rewind')replay(replayIndex+(id==='forward'?1:-1),replaySeat);
   if(id==='skipIntro')pop.close();
-  if(id==='stoneOp'){stoneOp=arg;stoneTarget='';stoneWork='';blindCell='';dest=u.pos;target=0;cast=false;board();return}
+  if(id==='bridgePick'){pop.close();const eid=bridgeChoiceIds[+arg];if(eid){if(bridgeChoiceMode==='inspect')showBridgeDetail(eid);else chooseBridgeEdge(eid)}return}
+  if(id==='stoneOp'){stoneOp=arg;stoneTarget='';stoneWork='';blindCell='';targetEdge='';dest=u.pos;target=0;cast=false;board();return}
   if(id==='aimMode'&&!rush7){const was=cellAim;clearAim();cellAim=!was;if(cellAim&&action==='shoot'&&F.recoil(state,u)){method='watch';count=1;cast=false;dest=u.pos}board()}
   if(id==='method'){
    const cd=F.recoil(state,u);dialog('选择预判方式',b('plan:single','单点 · 选一个中心，指定弹量','fprimary',!!cd)+(state.rules.spread?b('plan:spread','分配 · 点一次放一发，最多三格','fsecondary',!!cd):'')+(state.rules.sentry?b('plan:watch','警戒 · 原地 2 AP，保留一发','fsecondary',u.ap<2):'')+'<p>切换方式会清空已选地格。警戒本轮不恢复基础 AP，未触发时持续至下一轮，移动或进攻取消。</p>')
@@ -8706,6 +9442,7 @@ manual.push(['45　全域衰竭与「进攻抵消」',
   const tile=e.target.closest('[data-cell]'),key=e.target.closest('[data-f]')?.dataset.f;
   if(key==='roomChat'){openRoomChat();return}
   if(busy||playing||held)return;
+  if(handleBridgeClick(e))return;
   if(tile){if(!skip)cell(tile.dataset.cell,+tile.dataset.mini);return}
   if(key){command(key);tone()}
  });

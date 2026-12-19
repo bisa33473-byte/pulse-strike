@@ -1,4 +1,4 @@
-/* Pulse Strike (焦土战线) 8.1.0 — 好友 / 在线状态 / 邀请 / 观战入口
+/* Pulse Strike (焦土战线) 8.2.0 — 好友 / 在线状态 / 邀请 / 观战入口
  * 与经典模式（圣魔机缘）共用 users/{uid}/friends、friend_requests 等数据，
  * 好友关系和在线状态两边互通；新游戏的房间邀请与观战走 frontier_invites 和 frontier_v5。
  * 依赖：account.js（PSAccount）先加载；观战/加入房间通过 script.js 暴露的 __ps* 钩子完成。

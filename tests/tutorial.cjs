@@ -1,6 +1,7 @@
 // Run with node tests/tutorial.cjs. Load the actual browser lesson definitions without starting the UI.
 const assert = require('node:assert/strict');
 const F = require('../script.js');
+const C13 = require('../content-v82.js').chapter13;
 const src = require('node:fs').readFileSync(require.resolve('../script.js'), 'utf8');
 function section(from, to) {
   const start = src.indexOf(from), end = src.indexOf(to, start);
@@ -63,7 +64,7 @@ for (const [start,steps,teach] of chapters) {
   }
 }
 assert.equal(index,lessonNotes.length);
-for (const [id,lab] of Object.entries(workshops)) {
+for (const [id,lab] of Object.entries(workshops).filter(([id])=>id!=='river')) {
   workshopStart(id);
   const g=current(), p=g.units[0];
   for (const step of lab.steps) {
@@ -73,7 +74,7 @@ for (const [id,lab] of Object.entries(workshops)) {
     assert.throws(()=>workshopTurn({...cmd,order:{a:id==='finale'&&a==='dash'?'reload':'dash',to}}),{message:tip});
     assert(!g.units[1].order);
     const view=F.view(g,'student');
-    const order=id==='earth'?(work?{a,to,work,aim:target}:a==='shoot'?{a,to,aim:target,n:2}:{a,to}):id==='finale'?(a==='stone'?{a,to,work,aim:target}:a==='shoot'?{a,to,id:2,n:1}:{a,to}):id==='forge'&&a==='shoot'?{a,to,aim:'2,0',n:2}:a==='support'?{a,to,id:2,kind}:{a,to,rush:id==='motion'&&a==='reload'};
+    const order=id==='earth'?(work?{a,to,work,aim:target}:a==='shoot'?{a,to,edge:target,n:2}:{a,to}):id==='finale'?(a==='stone'?{a,to,work,aim:target}:a==='shoot'?{a,to,id:2,n:1}:{a,to}):id==='forge'&&a==='shoot'?{a,to,aim:'2,0',n:2}:a==='support'?{a,to,id:2,kind}:{a,to,rush:id==='motion'&&a==='reload'};
     F.check(view,view.units[0],order);
     workshopTurn({...cmd,order});
     const i=cmd.round-1;
@@ -95,9 +96,9 @@ for (const [id,lab] of Object.entries(workshops)) {
       if(i===5)assert(p.rushed);
     }else if(id==='earth'){
       if(i===0)assert.equal(g.map['1,0'],'ruins');
-      if(i===2)assert.equal(g.map['3,0'],'broken');
-      if(i===3){assert.equal(p.pos,'2,0');assert.equal(p.ap,5)}
-      if(i===4)assert.equal(g.map['3,0'],'bridge');
+      if(i===2)assert.equal(F.edgeInfo(g,'2,0|3,0').kind,'broken');
+      if(i===3){assert.equal(p.pos,'2,0');assert.equal(p.ap,4)}
+      if(i===4){assert.equal(F.edgeInfo(g,'2,0|3,0').kind,'wood');assert.equal(F.edgeInfo(g,'2,0|3,0').hp,2)}
     }else if(id==='finale'){
       if(i===0){assert.equal(g._finaleStep,1);assert.equal(g.round,17);assert.equal(g.history.at(-1).units[0].end,'1,0')}
       if(i===1){assert.equal(g._finaleStep,2);assert.equal(g.round,18);assert.equal(g.map['1,0'],'ruins');assert.equal(p.pos,'1,0')}
@@ -118,6 +119,21 @@ for (const [id,lab] of Object.entries(workshops)) {
   }
   assert.equal(F.view(g,'student').state,'end');
   assert.equal(g.history.length,lab.steps.length);
+}
+// 第 13 章河桥七练：走真实 riverStage / riverTurn，与 content82 的逐节断言互为验证。
+workshopStart('river');
+for (let i=0;i<C13.stages.length;i++) {
+  const st=C13.stages[i],g=current(),p=g.units[0];
+  assert.equal(g._riverStage,i);
+  assert.equal(g.round,st.round);
+  assert(!g.units[1].order);
+  assert(manual.flat().includes(st.steps[0][3]));
+  const view=F.view(g,'student'),order=JSON.parse(JSON.stringify(st.orders[0]));
+  F.check(view,view.units[0],order);
+  workshopTurn({type:'order',session:g.session,round:g.round,order});
+  if(i+1<C13.stages.length){assert.equal(g._riverStage,i+1);assert.equal(g.units[1].order,null);}
+  else {assert.equal(g.state,'end');assert.match(g.result,/河桥七练/);}
+  index++;
 }
 // Advance the same map through the default roaming threshold for each pace.
 for (const [pace,shrink,roam] of [['quick',16,20],['hunt',44,52]]) {

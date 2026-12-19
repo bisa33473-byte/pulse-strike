@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),F=require('../script.js');
 let seed=88031;Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 function duel(terrain={},A={},B={},rules={}){
  const g=F.create('free','甲','a');
- Object.assign(g.rules,{pace:'quick',fog:false,scan:false,sky:false,woods:false,area:true,intercept:true,burn:false},rules);
+ Object.assign(g.rules,{pace:'quick',fog:false,scan:false,sky:false,woods:false,area:true,intercept:true,burn:false,geo:'legacy'},rules);
  F.apply(g,'b',{type:'join',name:'乙'});F.apply(g,'b',{type:'ready',value:true});F.apply(g,'a',{type:'start'});
  for(const k in g.base)g.base[k]='plain';Object.assign(g.base,terrain);
  const [a,b]=g.units;
@@ -25,7 +25,7 @@ function warningFixture(){
 }
 // 1. Every free map keeps a river, 1 or 2 bridges, two adjacent cliffs; walkability and bridge-free detour stay connected.
 for(const pace of ['quick','hunt'])for(const n of [2,3,4,6])for(const field of [1,2,3]){
- const g=F.create('free','甲','a');g.rules.pace=pace;g.rules.bless=false;g.layout=field;
+ const g=F.create('free','甲','a');g.rules.pace=pace;g.rules.bless=false;g.layout=field;g.rules.geo='legacy';
  for(let i=1;i<n;i++)F.apply(g,'a',{type:'bot'});
  F.apply(g,'a',{type:'start'});
  const tiles=Object.values(g.map),cliffs=Object.keys(g.map).filter(k=>g.map[k]==='cliff');
@@ -40,19 +40,19 @@ for(const pace of ['quick','hunt'])for(const n of [2,3,4,6])for(const field of [
  assert(g.units.every(u=>!F.blockedTile(g.map[u.pos])),`${pace}/${n}/${field} spawn`);
 }
 for(const [mode,label] of [['team','分队'],['coop','讨伐']]){
- const g=F.create(mode,'甲','a');g.rules.bless=false;g.rules.pace='quick';
+ const g=F.create(mode,'甲','a');g.rules.bless=false;g.rules.pace='quick';g.rules.geo='none';
  if(mode==='coop'){for(let i=0;i<2;i++)F.apply(g,'a',{type:'bot'})}else F.apply(g,'a',{type:'bot'});
  F.apply(g,'a',{type:'start'});
  assert(!Object.values(g.map).some(t=>['river','swell','bridge','broken','cliff'].includes(t)),label+' must keep old terrain rules');
 }
-assert.equal(F.create('free','甲','a').protocol,88);
-assert.equal(F.create('coop','甲','a').protocol,89);
+assert.equal(F.create('free','甲','a').protocol,90);
+assert.equal(F.create('coop','甲','a').protocol,91);
 // 审查复现：只有零星草甸的边界图也必须落成完整浅河/木桥/双裂崖。
 {
  const saved=Math.random;
  Math.random=()=>3012243919/4294967296;
  try{
-  const g=F.create('free','甲','a');g.rules.pace='quick';g.rules.bless=false;g.layout=1;
+  const g=F.create('free','甲','a');g.rules.pace='quick';g.rules.bless=false;g.layout=1;g.rules.geo='legacy';
   F.apply(g,'a',{type:'bot'});F.apply(g,'a',{type:'start'});
   const tiles=Object.values(g.map);
   assert(tiles.filter(t=>t==='bridge').length>=1&&tiles.filter(t=>t==='bridge').length<=2,'sparse map bridge');
@@ -66,7 +66,7 @@ assert.equal(F.create('coop','甲','a').protocol,89);
  try{
   for(let i=0;i<150;i++){
    s=(Math.imul(s,1664525)+1013904223)>>>0;const val=s/4294967296;Math.random=()=>val;
-   const g=F.create('free','甲','a');g.rules.pace='quick';g.rules.bless=false;g.layout=1+i%3;
+   const g=F.create('free','甲','a');g.rules.pace='quick';g.rules.bless=false;g.layout=1+i%3;g.rules.geo='legacy';
    F.apply(g,'a',{type:'bot'});F.apply(g,'a',{type:'start'});
    const tiles=Object.values(g.map),pass=Object.keys(g.map).filter(k=>!F.blockedTile(g.map[k]));
     const bridgeN=tiles.filter(t=>t==='bridge').length;
@@ -209,7 +209,7 @@ console.log('accelerated collapse, damage and evacuation OK');
  try{
   for(let i=0;i<40;i++){
    const val=((i*2654435761+12345)>>>0)/4294967296;Math.random=()=>val;
-   const g=F.create('free','甲','a');g.rules.pace='quick';g.rules.bless=false;g.layout=1+i%3;
+   const g=F.create('free','甲','a');g.rules.pace='quick';g.rules.bless=false;g.layout=1+i%3;g.rules.geo='legacy';
    F.apply(g,'a',{type:'bot'});F.apply(g,'a',{type:'start'});
    const before={...g.map};g.round=16;F.prepare(g);
    for(const k of g.finaleCells)if(['river','bridge','cliff'].includes(before[k])){

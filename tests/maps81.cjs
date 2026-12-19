@@ -49,6 +49,7 @@ function startSeeded(engine, seed, players, pace, layout) {
     g.rules.pace = pace;
     g.rules.bless = false;
     g.layout = layout;
+    g.rules.geo = 'legacy';
     for (let i = 1; i < players; i++) engine.apply(g, 'a', { type: 'bot' });
     engine.apply(g, 'a', { type: 'start' });
     return g;
@@ -161,7 +162,7 @@ function inspectFinale(engine, g, where) {
   assert.equal(c.standing, live.length, `${where}: finaleCounts.standing ${c.standing} !== ${live.length}`);
   assert.equal(c.passable, open.length, `${where}: finaleCounts.passable ${c.passable} !== ${open.length}`);
   assert.equal(c.durableCount, durable.length, `${where}: finaleCounts.durableCount ${c.durableCount} !== ${durable.length}`);
-  assert.equal(c.durable.length, durable.length, `${where}: finaleCounts.durable.length ${c.durable.length} !== ${durable.length}`);
+  assert.equal(c.durable, durable.length, `${where}: finaleCounts.durable ${c.durable} !== ${durable.length}`);
 
   assert.equal(g.standing, live.length, `${where}: g.standing ${g.standing} !== live ${live.length}`);
   assert.equal(g.passable, open.length, `${where}: g.passable ${g.passable} !== passable ${open.length}`);
@@ -529,7 +530,7 @@ function runNewCaseA() {
   assert.equal(g.fall, null, `${tag}: r24 should have no extra wave`);
   const c = F.finaleCounts(g);
   assert(F.connected(c.open), `${tag}: r24 passable disconnected`);
-  assert(F.connected(c.durable), `${tag}: r24 bridge-free durable disconnected`);
+  assert(F.connected(c.durableCells), `${tag}: r24 bridge-free durable disconnected`);
 
   // An extra round must not resurrect a fifth wave or change the settled counts.
   g.round = 25;
@@ -713,7 +714,7 @@ function runMultiHasten() {
     `${tag}: duplicate living unit positions in this fixture`);
   assert.equal(g.standing, beforeCounts.c.standing - 3, `${tag}: standing drift`);
   assert.equal(g.passable, beforeCounts.c.passable - 3, `${tag}: passable drift`);
-  assert.equal(g.durable, beforeCounts.c.durableCount - 3, `${tag}: durable drift`);
+  assert.equal(g.durable, beforeCounts.c.durable - 3, `${tag}: durable drift`);
   assert.equal(g.passable, after.open.length, `${tag}: passable count inconsistent after resolve`);
   assert(g.passable >= 14, `${tag}: passable ${g.passable} < 14`);
   assert(g.durable >= 14, `${tag}: durable ${g.durable} < 14`);
@@ -721,7 +722,7 @@ function runMultiHasten() {
 
   return {
     fallBefore: fallBefore.length, hasten, remaining: remaining.length,
-    before: { standing: beforeCounts.c.standing, passable: beforeCounts.c.passable, durable: beforeCounts.c.durableCount },
+    before: { standing: beforeCounts.c.standing, passable: beforeCounts.c.passable, durable: beforeCounts.c.durable },
     after: { standing: g.standing, passable: g.passable, durable: g.durable },
     moved, stationary: stationary.pos, riftPost: g.rift?.cells.length ?? 0,
   };
@@ -880,7 +881,7 @@ function runBridgeBreak(sample, pace) {
 
   return {
     meta, index, r, bridges, moved, fallHits, waveSizes: freshWaveSizes,
-    entry: { standing: c0.c.standing, passable: c0.c.passable, durable: c0.c.durableCount },
+    entry: { standing: c0.c.standing, passable: c0.c.passable, durable: c0.c.durable },
     final: { standing: g.standing, passable: g.passable, durable: g.durable },
   };
 }

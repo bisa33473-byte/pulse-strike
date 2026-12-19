@@ -19,17 +19,20 @@ const url=require('node:url').pathToFileURL(require('path').resolve(process.env.
  await p.locator('.fbrief b').filter({hasText:'第 2 回合'}).waitFor();
  await click('act:guard');await move('1,0');await click('lock');
  await p.locator('.fbrief b').filter({hasText:'第 3 回合'}).waitFor();
- await click('act:shoot');await click('aimMode');await move('3,0');await p.selectOption('#fshots',{label:'2'});await click('lock');
+ await click('act:shoot');await click('aimMode');
+ const bb=await p.locator('.psb-hotspot[data-psb-edge="2,0|3,0"]').first().boundingBox();assert(bb,'bridge aim hotspot');await p.touchscreen.tap(bb.x+bb.width/2,bb.y+bb.height/2);
+ await p.selectOption('#fshots',{label:'2'});await click('lock');
  await p.locator('.fbrief b').filter({hasText:'第 4 回合'}).waitFor();
  await click('act:guard');await move('2,0');await click('lock');
  await p.locator('.fbrief b').filter({hasText:'第 5 回合'}).waitFor();
- await click('act:stone');await click('stoneOp:repair');await move('3,0');
+ await click('act:stone');await click('stoneOp:repair');
+ const bb2=await p.locator('.psb-hotspot[data-psb-edge="2,0|3,0"]').first().boundingBox();assert(bb2,'bridge repair hotspot');await p.touchscreen.tap(bb2.x+bb2.width/2,bb2.y+bb2.height/2);
  assert((await p.locator('[data-f="lock"]:visible').innerText()).includes('/1 AP'));
  await click('lock');
  await p.locator('#fpop h2').filter({hasText:'训练完成'}).waitFor();
  if(process.env.SHOT)await p.screenshot({path:process.env.SHOT});
  // 真实自由混战视图：读取断桥/浅河/裂崖耐久，检查石工菜单与横竖屏。
- const g=F.create('free','地脉测试','a');g.rules.pace='quick';g.rules.bless=false;g.rules.fog=false;g.rules.sky=false;g.rules.woods=false;
+ const g=F.create('free','地脉测试','a');g.rules.pace='quick';g.rules.bless=false;g.rules.fog=false;g.rules.sky=false;g.rules.woods=false;g.rules.geo='none';
  F.apply(g,'a',{type:'bot'});F.apply(g,'a',{type:'start'});
  for(const k in g.base)g.base[k]='plain';
  Object.assign(g.base,{'1,0':'cliff','2,0':'river','3,0':'bridge','4,0':'river'});
@@ -52,8 +55,8 @@ const url=require('node:url').pathToFileURL(require('path').resolve(process.env.
  // 图鉴能查到新地形，教程有对应章节。
  await p.setViewportSize({width:393,height:852});await click('guide');
  const book=await p.locator('#learnBody').innerText();
- assert(book.includes('裂崖、木桥与浅河')&&book.includes('实操 11'),'manual updated');
- await p.locator('#learnQuery').fill('涨水河');await p.waitForTimeout(100);
+ assert(book.includes('裂崖、桥梁与边界速览')&&book.includes('实操 11'),'manual updated');
+ await p.locator('#learnQuery').fill('涨水');await p.waitForTimeout(100);
  assert(await p.locator('#learnHit').innerText().then(t=>t.includes('找到')));
  await p.locator('[data-f="close"]:visible').last().tap();
  await click('guide');await click('library63');

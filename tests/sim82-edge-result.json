@@ -1,0 +1,47 @@
+{
+  "games": 60,
+  "ended": 60,
+  "errors": 0,
+  "attackGames": 24,
+  "attacks": 33,
+  "shots": 66,
+  "destroyed": 22,
+  "repairGames": 10,
+  "repairs": 11,
+  "geo": {
+    "split": {
+      "games": 15,
+      "attacks": 11,
+      "repairGames": 5,
+      "repairs": 6,
+      "attackGames": 8,
+      "destroyed": 6
+    },
+    "triple": {
+      "games": 15,
+      "attacks": 6,
+      "repairGames": 1,
+      "repairs": 1,
+      "attackGames": 6,
+      "destroyed": 5
+    },
+    "citadel": {
+      "games": 15,
+      "attacks": 8,
+      "repairGames": 3,
+      "repairs": 3,
+      "attackGames": 5,
+      "destroyed": 5
+    },
+    "marsh": {
+      "games": 15,
+      "attacks": 8,
+      "repairGames": 1,
+      "repairs": 1,
+      "attackGames": 5,
+      "destroyed": 6
+    }
+  },
+  "issues": [],
+  "ok": true
+}

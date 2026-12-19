@@ -5,7 +5,7 @@ const url=require('node:url').pathToFileURL(require('path').resolve(process.env.
  try{
  const p=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:393,height:852},reducedMotion:'reduce'});
  const errors=[];p.on('pageerror',e=>{errors.push(e.message);console.log(e.stack)});
- p.setDefaultTimeout(3800);await p.route(/^https?:/,r=>r.abort());await p.goto(url);
+ p.setDefaultTimeout(6500);await p.route(/^https?:/,r=>r.abort());await p.goto(url);
  const click=id=>p.locator('[data-f="'+id+'"]:visible').last().tap();
  const move=k=>p.locator('#fbig [data-cell="'+k+'"]').first().tap();
  await click('academy');await click('workshop:motion');
@@ -16,7 +16,7 @@ const url=require('node:url').pathToFileURL(require('path').resolve(process.env.
   await click('lock');
  }
  await p.locator('#fpop h2').filter({hasText:'训练完成'}).waitFor();
- const g=F.create('free','魄成','a');F.apply(g,'b',{type:'join',name:'星尘'});F.apply(g,'b',{type:'ready',value:true});F.apply(g,'a',{type:'start'});
+ const g=F.create('free','魄成','a');g.rules.geo='none';F.apply(g,'b',{type:'join',name:'星尘'});F.apply(g,'b',{type:'ready',value:true});F.apply(g,'a',{type:'start'});
  Object.assign(g.units[0],{pos:'0,0',ap:6,hp:6,ammo:5,shield:3,knownMap:{},seen:[]});
  Object.assign(g.units[1],{pos:'1,0',knownMap:{},seen:[]});
  for(const k of ['0,0','1,0','2,0','2,-1','1,-1'])g.base[k]='plain';

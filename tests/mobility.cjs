@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),F=require('../script.js');
 function duel(A={},B={},terrain={}){
  const g=F.create('free','甲','a');
- Object.assign(g.rules,{pace:'quick',fog:false,scan:false,sky:false,woods:false,area:true,intercept:true});
+ Object.assign(g.rules,{pace:'quick',fog:false,scan:false,sky:false,woods:false,area:true,intercept:true,geo:'none'});
  F.apply(g,'b',{type:'join',name:'乙'});F.apply(g,'b',{type:'ready',value:true});F.apply(g,'a',{type:'start'});
  for(const k in g.base)g.base[k]='plain';
  Object.assign(g.base,terrain);

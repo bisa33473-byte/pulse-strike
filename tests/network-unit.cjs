@@ -44,7 +44,7 @@ function baseConfig(world, extra) {
  return Object.assign({
   databaseURL: DB_URL,
   root: 'frontier_v6',
-  protocolFor: (g) => g.mode === 'coop' ? 89 : 88,
+  protocolFor: (g) => g.mode === 'coop' ? 91 : 90,
   create: F.create,
   apply: F.apply,
   view: F.view,
@@ -118,12 +118,12 @@ function test(name, fn) { tests.push([name, fn]); }
 test('codec: gzip 往返（中文 / 长 history / 四段版本 / transient 剥离）', async () => {
  const P = freshNetwork();
  const I = P._internals;
- assert.equal(P.version, '8.1.0');
+ assert.equal(P.version, '8.2.0');
  const g = F.create('free', '甲', TOKEN_A);
  F.apply(g, TOKEN_B, { type: 'join', name: '乙' });
  g.history = [];
  for (let i = 0; i < 500; i++) g.history.push({ r: i, units: [{ id: 1, pos: '0,0', hp: 8, note: '中文记录' + i }], changes: { '0,0': 'plain' } });
- g.appVersion = '8.1.0';
+ g.appVersion = '8.2.0';
  g.中文 = '保留';
  g.chat = [{ seq: 99, body: 'transient' }];
  g.chatSeq = 99;
@@ -131,7 +131,7 @@ test('codec: gzip 往返（中文 / 长 history / 四段版本 / transient 剥�
  assert.ok(encoded.startsWith('PSGZ1:'), 'write prefers gzip');
  assert.ok(encoded.length < 20000, 'long history compresses: ' + encoded.length);
  const back = I.decodeState(encoded);
- assert.equal(back.appVersion, '8.1.0');
+ assert.equal(back.appVersion, '8.2.0');
  assert.equal(back.中文, '保留');
  assert.equal(back.history.length, 500);
  assert.equal(back.history[499].units[0].note, '中文记录499');
@@ -145,11 +145,11 @@ test('codec: gzip 往返（中文 / 长 history / 四段版本 / transient 剥�
  const raw = 'PSRAW1:' + JSON.stringify(expected);
  assert.deepEqual(I.decodeState(raw), back);
  // 旧版四段版本号 / 版本号字段照常保留
- assert.equal(I.expectedProtocol({ mode: 'free' }), 88);
- assert.equal(I.expectedProtocol({ mode: 'team' }), 88);
- assert.equal(I.expectedProtocol({ mode: 'coop' }), 89);
- assert.equal(I.checkProtocol({ mode: 'coop', protocol: 89 }), true);
- assert.throws(() => I.checkProtocol({ mode: 'coop', protocol: 87 }), /请用同一版本新建房间/);
+ assert.equal(I.expectedProtocol({ mode: 'free' }), 90);
+ assert.equal(I.expectedProtocol({ mode: 'team' }), 90);
+ assert.equal(I.expectedProtocol({ mode: 'coop' }), 91);
+ assert.equal(I.checkProtocol({ mode: 'coop', protocol: 91 }), true);
+ assert.throws(() => I.checkProtocol({ mode: 'coop', protocol: 89 }), /请用同一版本新建房间/);
 });
 
 test('codec: 坏数据 / 超长 / 不安全字符串 / 解压炸弹拒绝', async () => {
@@ -271,7 +271,7 @@ test('lazy: configure / getDiagnostics 不加载 SDK、不发请求；未联机�
  assert.ok(afterOff >= 2);
 });
 
-test('REST create: frontier_v6 / PSGZ / bless / protocol 88/89 / 冲突 / 旧房清 c', async () => {
+test('REST create: frontier_v6 / PSGZ / bless / protocol 90/91 / 冲突 / 旧房清 c', async () => {
  const world = tk.createWorld();
  const { P } = boot(world, { disableRealtime: true });
  const v = await P.request(ROOM, TOKEN_A, { type: 'create', mode: 'free', name: '甲', uid: '123456' });
@@ -283,7 +283,7 @@ test('REST create: frontier_v6 / PSGZ / bless / protocol 88/89 / 冲突 / 旧房
  const s = world.server.getS(ROOM);
  assert.ok(s.startsWith('PSGZ1:'));
  const g = P._internals.decodeState(s);
- assert.equal(g.protocol, 88);
+ assert.equal(g.protocol, 90);
  assert.equal(g.bless, true);
  assert.ok(typeof g.active === 'number' && Math.abs(Date.now() - g.active) < 5000);
  assert.equal(g.units[0].uid, '123456');
@@ -303,13 +303,13 @@ test('REST create: frontier_v6 / PSGZ / bless / protocol 88/89 / 冲突 / 旧房
  assert.equal(vOld.state, 'lobby');
  assert.equal(vOld.chat.length, 0);
  assert.equal(world.server.room(OLD).c, null, 'old c cleared on create');
- assert.equal(P._internals.decodeState(world.server.getS(OLD)).protocol, 88);
+ assert.equal(P._internals.decodeState(world.server.getS(OLD)).protocol, 90);
  assert.equal(P._internals.decodeState(world.server.getS(OLD)).bless, true);
  // coop → 89
  const COOP = 'COOP89';
  const vCoop = await P.request(COOP, TOKEN_A, { type: 'create', mode: 'coop', name: '讨伐', uid: '' });
  assert.equal(vCoop.mode, 'coop');
- assert.equal(P._internals.decodeState(world.server.getS(COOP)).protocol, 89);
+ assert.equal(P._internals.decodeState(world.server.getS(COOP)).protocol, 91);
  // spectate 只读读取
  const sv = await P.request(ROOM, '', { type: 'spectate' });
  assert.equal(typeof sv.state, 'string');

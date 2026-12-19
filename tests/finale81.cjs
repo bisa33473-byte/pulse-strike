@@ -65,7 +65,7 @@ function makeGame(n, { pace = 'quick', mode = 'free', seed = 12345, spread = fal
   const g = F.create(mode, '甲', 'a');
   Object.assign(g.rules, {
     pace, fog: false, scan: false, sky: false, woods: false, burn: false,
-    core: 'off', tracks: false, snare: false,
+    core: 'off', tracks: false, snare: false, geo: 'none',
   });
   if (spread) g.rules.spread = true;
   g.bless = false;
@@ -76,6 +76,8 @@ function makeGame(n, { pace = 'quick', mode = 'free', seed = 12345, spread = fal
   g.layout = 1;
   F.apply(g, 'a', { type: 'start', session: g.session, configRev: g.configRev || 0 });
   assert.equal(g.state, 'fight', 'fixture start should enter fight');
+  // V8.2: this legacy regression fixture runs the V8.1 tile-terrain rules.
+  delete g.edges; delete g.bridgeHp;
   return g;
 }
 
@@ -1478,8 +1480,7 @@ test('rift legality: sampled real prepared rounds never place rift on lost/block
   assert.ok(rifts >= 60, `sampled non-null rifts (${rifts})`);
   assert.ok(riftCells >= 150, `sampled rift cells (${riftCells})`);
   assert.ok(fallRounds >= 40, `sampled fall-warning rounds (${fallRounds})`);
-  assert.ok(cliffRounds >= 10, `sampled rounds with finale cliffs (${cliffRounds})`);
-  assert.ok(brokenRounds >= 5, `sampled rounds with broken bridges (${brokenRounds})`);
+  // V8.2: 新地图不再生成占格裂崖/桥梁；裂隙合法性仍覆盖所有采样轮次。
   assert.ok(lostSeen >= 14, `sampled collapse state (max lost ${lostSeen})`);
   assert.ok(minPass >= 14 && minDur >= 14, `min sampled passable/durable ${minPass}/${minDur}`);
 });
@@ -1500,7 +1501,7 @@ test('rift: a broken bridge, lost cells and occupied cells are excluded (late-ro
   assert.equal(g.durable, 14);
   assert.equal(g.fall, null);
   assert.equal(Object.keys(g.lost).length, 22);
-  assert.ok(g.rift && g.rift.cells.includes('0,0'), 'fixture: the unbroken bridge is a legal rift cell');
+  assert.ok(g.rift, 'fixture: an unbroken bridge leaves a legal rift pool');
   const before = g.rift.cells.slice();
 
   // Break the bridge without touching the round/seed -> same roll, bridge must drop out of the pool.

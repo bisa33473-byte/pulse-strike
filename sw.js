@@ -1,6 +1,6 @@
 /* Pulse Strike (焦土战线) — Resumable, Verified, Version-Isolated Service Worker
  *
- * v8.1.0 绝境争锋:
+ * v8.2.0 山河为界:
  * - Reads update-manifest.json supplied with this release; only files listed there enter this version's cache.
  * - A file counts as downloaded only after fetch + body read + size/SHA-256 check.
  * - A file counts as written only after cache.put succeeds within a timeout.
@@ -11,7 +11,7 @@
  * - Legacy clients (old caches without updater.js) trigger auto skipWaiting so an old broken updater migrates when safe.
  */
 
-const APP_VERSION = '8.1.0';
+const APP_VERSION = '8.2.0';
 const CACHE_PREFIX = 'pulse-strike-v';
 const CACHE_NAME = CACHE_PREFIX + APP_VERSION;
 const MANIFEST_REL = 'update-manifest.json';
