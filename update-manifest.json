@@ -1,59 +1,59 @@
 {
   "schema": 1,
-  "version": "8.0.0.4",
-  "build": "20261218-31",
-  "notes": "稳链更新：自动更新与实时联机",
-  "generatedAt": "2026-12-18T15:53:26.779Z",
+  "version": "8.1.0",
+  "build": "20261219-32",
+  "notes": "绝境争锋：终局连通、失稳衰竭与进攻抵消",
+  "generatedAt": "2026-12-19T00:19:48.493Z",
   "files": [
     {
       "url": "./index.html",
-      "size": 80870,
-      "sha256": "d86e0abc1d2f71665162892e2656139455c10e7942254cfe1a33899023df5ee9"
+      "size": 80850,
+      "sha256": "03c169ed2a90f6064752bd4e172bc8378e5f920bda54c394d68e1e262a42a685"
     },
     {
-      "url": "./style.css?v=8.0.0.4",
-      "size": 168172,
-      "sha256": "9dd2c0af6ee038669da3c65dd98027fefd3cea7700298252593a4bb9ceea6581"
+      "url": "./style.css?v=8.1.0",
+      "size": 168698,
+      "sha256": "36832514dc160e9d8e35590d459e68953311e22107ba63552c16218ac14d16e3"
     },
     {
-      "url": "./updater.js?v=8.0.0.4",
-      "size": 41487,
-      "sha256": "e7fc0d3f5f9d97e81c52d626b7e457e08008b65c6004aecd582382db9614d2dc"
+      "url": "./updater.js?v=8.1.0",
+      "size": 42386,
+      "sha256": "e742215569faf6667fb4d93d14fd9075d8aa206016c31638bfc3303d27f1fd6b"
     },
     {
-      "url": "./pwa.js?v=8.0.0.4",
-      "size": 22360,
-      "sha256": "2aa16ad429084ff205476d1e60bda6b9fcc88ab7c89baf2613faeec82e0bcdcd"
+      "url": "./pwa.js?v=8.1.0",
+      "size": 22804,
+      "sha256": "851f209f7e4eac26d64b67cd8962c43d5536062aa135d19855143060277758d9"
     },
     {
-      "url": "./network.js?v=8.0.0.4",
-      "size": 91179,
-      "sha256": "0ec992c25db90e033e4d2949e6f0c6e88a8cb176687dc9118fcdf3d78fdf7cf1"
+      "url": "./network.js?v=8.1.0",
+      "size": 93611,
+      "sha256": "dc5b8c56d59b1eadca17746d6589c59878bab89cb8ddffb6636a185da993988c"
     },
     {
-      "url": "./network-diagnostics.js?v=8.0.0.4",
-      "size": 27684,
-      "sha256": "45feb904852a4e031f6c005b9503ce2d859516f7151e18e5b3124be43937f513"
+      "url": "./network-diagnostics.js?v=8.1.0",
+      "size": 28254,
+      "sha256": "5442724b20727849b1039f037f1ec2f9447f32734b35dd2b8fac2e9e1d12f801"
     },
     {
-      "url": "./script.js?v=8.0.0.4",
-      "size": 677381,
-      "sha256": "850548ef60c2c738333a2e4564cf6974d444083ea7246ef1d9d73d37d97472cf"
+      "url": "./script.js?v=8.1.0",
+      "size": 712776,
+      "sha256": "a18b3823c4ad29cc5342d821ab3fdc719f9a32a4e12f6530454bb4ea1f4718ba"
     },
     {
-      "url": "./account.js?v=8.0.0.4",
-      "size": 44176,
-      "sha256": "b372b44c91c35d56da4cb4ae51786b543ed77bf3f272e08713a6657f64b0a8ef"
+      "url": "./account.js?v=8.1.0",
+      "size": 44174,
+      "sha256": "83ab085381817a67cf9f257a7e92034d77ec486b3df657a31f22593a38e3287a"
     },
     {
-      "url": "./social.js?v=8.0.0.4",
-      "size": 30852,
-      "sha256": "a8947ab7e4a4a04a0d54ac377ad1a40c57689ba0828ed0f2a6400bb3ee1ec301"
+      "url": "./social.js?v=8.1.0",
+      "size": 30850,
+      "sha256": "1cadc7f02c74b56fa0c5a3210c530d9b48092b24a6ffdd33e618009dec905adf"
     },
     {
       "url": "./devhub.html",
-      "size": 85153,
-      "sha256": "43e81416b17f24b4b7760dd0718982938dd818fd75b02b11acc4adbaf843f4c2"
+      "size": 85602,
+      "sha256": "40774ae218e5742f0d596fee2f20ed7927efc58ffdaad14a4e8d0c53689ddecb"
     },
     {
       "url": "./manifest.webmanifest",

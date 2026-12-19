@@ -67,13 +67,13 @@ for (const [id,lab] of Object.entries(workshops)) {
   workshopStart(id);
   const g=current(), p=g.units[0];
   for (const step of lab.steps) {
-    const [a,to,,tip]=step,kind=id==='raid'?step[6]:undefined,work=id==='earth'?step[7]:undefined,target=id==='earth'?step[8]:undefined;
+    const [a,to,,tip]=step,kind=id==='raid'?step[6]:undefined,work=(id==='earth'||id==='finale')?step[7]:undefined,target=(id==='earth'||id==='finale')?step[8]:undefined;
     assert(manual.flat().includes(tip));
     const cmd={type:'order',session:g.session,round:g.round};
-    assert.throws(()=>workshopTurn({...cmd,order:{a:'dash',to}}),{message:tip});
+    assert.throws(()=>workshopTurn({...cmd,order:{a:id==='finale'&&a==='dash'?'reload':'dash',to}}),{message:tip});
     assert(!g.units[1].order);
     const view=F.view(g,'student');
-    const order=id==='earth'?(work?{a,to,work,aim:target}:a==='shoot'?{a,to,aim:target,n:2}:{a,to}):id==='forge'&&a==='shoot'?{a,to,aim:'2,0',n:2}:a==='support'?{a,to,id:2,kind}:{a,to,rush:id==='motion'&&a==='reload'};
+    const order=id==='earth'?(work?{a,to,work,aim:target}:a==='shoot'?{a,to,aim:target,n:2}:{a,to}):id==='finale'?(a==='stone'?{a,to,work,aim:target}:a==='shoot'?{a,to,id:2,n:1}:{a,to}):id==='forge'&&a==='shoot'?{a,to,aim:'2,0',n:2}:a==='support'?{a,to,id:2,kind}:{a,to,rush:id==='motion'&&a==='reload'};
     F.check(view,view.units[0],order);
     workshopTurn({...cmd,order});
     const i=cmd.round-1;
@@ -98,6 +98,11 @@ for (const [id,lab] of Object.entries(workshops)) {
       if(i===2)assert.equal(g.map['3,0'],'broken');
       if(i===3){assert.equal(p.pos,'2,0');assert.equal(p.ap,5)}
       if(i===4)assert.equal(g.map['3,0'],'bridge');
+    }else if(id==='finale'){
+      if(i===0){assert.equal(g._finaleStep,1);assert.equal(g.round,17);assert.equal(g.history.at(-1).units[0].end,'1,0')}
+      if(i===1){assert.equal(g._finaleStep,2);assert.equal(g.round,18);assert.equal(g.map['1,0'],'ruins');assert.equal(p.pos,'1,0')}
+      if(i===2){assert.equal(g._finaleStep,3);assert.equal(g.round,30);assert.equal(g.history.at(-1).units[0].end,'4,0')}
+      if(i===3){assert.equal(g.state,'end');assert.equal(p.hp,2);assert.equal(g.units[1].hp,5);assert.equal(g.history.at(-1).units[0].offset,true);assert(g.history.at(-1).units[0].damageParts.some(x=>x.offset))}
     }else if(id==='aid') {
       assert.equal(p.shield,[1,2,0,0,1,2,0][i]);
       assert.equal(p.hp,p.max-[2,2,1,1,1,1,0][i]);

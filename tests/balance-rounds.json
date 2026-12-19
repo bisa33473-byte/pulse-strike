@@ -1,0 +1,366 @@
+{
+  "schema": "pulse-strike-balance-rounds/1",
+  "note": "全部为 fixed-seed 300 局 AI 模拟（25 局/主格 + 3 人快速/长局各 50 局，bless=false）。同一组种子；旧/新引擎同参数。早期轮次 globalInvolved 口径曾因 harness 修正有 1–2 例差异，环境单独/回合/平局/抵消指标稳定。不是真人结论。 原始逐局记录仅最终基线与采用版随包提供；其余调参轮的汇总指标保存在本文件，临时引擎副本已清理。",
+  "rounds": [
+    {
+      "id": "baseline",
+      "label": "V8.0.0.4 旧引擎",
+      "decision": "旧版基线",
+      "games": 300,
+      "avgRounds": 41.68,
+      "deaths": 783,
+      "envOnlyDeaths": 379,
+      "envOnlyOfDeaths": 48.4,
+      "playerOnlyOfDeaths": 41.5,
+      "globalOnlyDeaths": 330,
+      "globalOnlyOfDeaths": 42.1,
+      "mutualEndings": 33,
+      "hardDraws": 0,
+      "offsets": 0,
+      "quickAvg": {
+        "quick-2": 27.56,
+        "quick-3": 30.64,
+        "quick-4": 30.72,
+        "quick-6": 31.76,
+        "quick-3-extra": 30
+      },
+      "huntAvg": {
+        "hunt-2": 46.52,
+        "hunt-3": 53.36,
+        "hunt-4": 56.36,
+        "hunt-6": 60.24,
+        "hunt-3-extra": 51.52
+      }
+    },
+    {
+      "id": "R1-initial",
+      "label": "V8.1 初版（完整抵消、新终局/地图）",
+      "decision": "环境单杀偏高、硬平局增加",
+      "games": 300,
+      "avgRounds": 43.92,
+      "deaths": 762,
+      "envOnlyDeaths": 303,
+      "envOnlyOfDeaths": 39.8,
+      "playerOnlyOfDeaths": 52.5,
+      "globalOnlyDeaths": 269,
+      "globalOnlyOfDeaths": 35.3,
+      "mutualEndings": 27,
+      "hardDraws": 15,
+      "offsets": 326,
+      "quickAvg": {
+        "quick-2": 30.6,
+        "quick-3": 35,
+        "quick-4": 34.04,
+        "quick-6": 36.4,
+        "quick-3-extra": 34.08
+      },
+      "huntAvg": {
+        "hunt-2": 43.16,
+        "hunt-3": 53.2,
+        "hunt-4": 56.2,
+        "hunt-6": 60.08,
+        "hunt-3-extra": 55.08
+      }
+    },
+    {
+      "id": "R2-final-offset",
+      "label": "抵消仅在最终决战生效",
+      "decision": "环境更差，否决",
+      "games": 300,
+      "avgRounds": 43.82,
+      "deaths": 775,
+      "envOnlyDeaths": 329,
+      "envOnlyOfDeaths": 42.5,
+      "playerOnlyOfDeaths": 49.7,
+      "globalOnlyDeaths": 290,
+      "globalOnlyOfDeaths": 37.4,
+      "mutualEndings": 33,
+      "hardDraws": 8,
+      "offsets": 64,
+      "quickAvg": {
+        "quick-2": 30.64,
+        "quick-3": 34.84,
+        "quick-4": 33.84,
+        "quick-6": 36.16,
+        "quick-3-extra": 33.94
+      },
+      "huntAvg": {
+        "hunt-2": 43,
+        "hunt-3": 53.12,
+        "hunt-4": 56.08,
+        "hunt-6": 60.12,
+        "hunt-3-extra": 55.08
+      }
+    },
+    {
+      "id": "R3-aggressive-ai",
+      "label": "失稳/衰竭阶段 AI 更主动进攻",
+      "decision": "接近目标，继续收敛残血目标",
+      "games": 300,
+      "avgRounds": 43.35,
+      "deaths": 774,
+      "envOnlyDeaths": 295,
+      "envOnlyOfDeaths": 38.1,
+      "playerOnlyOfDeaths": 54,
+      "globalOnlyDeaths": 257,
+      "globalOnlyOfDeaths": 33.2,
+      "mutualEndings": 29,
+      "hardDraws": 5,
+      "offsets": 283,
+      "quickAvg": {
+        "quick-2": 31.12,
+        "quick-3": 33.76,
+        "quick-4": 33.92,
+        "quick-6": 36,
+        "quick-3-extra": 33.28
+      },
+      "huntAvg": {
+        "hunt-2": 42.6,
+        "hunt-3": 52.36,
+        "hunt-4": 55.4,
+        "hunt-6": 59.76,
+        "hunt-3-extra": 54.38
+      }
+    },
+    {
+      "id": "R4-heal-cd",
+      "label": "更强连疗冷却",
+      "decision": "无显著收益，否决",
+      "games": 300,
+      "avgRounds": 43.91,
+      "deaths": 759,
+      "envOnlyDeaths": 302,
+      "envOnlyOfDeaths": 39.8,
+      "playerOnlyOfDeaths": 52.6,
+      "globalOnlyDeaths": 266,
+      "globalOnlyOfDeaths": 35,
+      "mutualEndings": 26,
+      "hardDraws": 17,
+      "offsets": 336,
+      "quickAvg": {
+        "quick-2": 30.6,
+        "quick-3": 34.88,
+        "quick-4": 34.04,
+        "quick-6": 36.52,
+        "quick-3-extra": 34.14
+      },
+      "huntAvg": {
+        "hunt-2": 43.08,
+        "hunt-3": 53,
+        "hunt-4": 56.2,
+        "hunt-6": 60.16,
+        "hunt-3-extra": 55.08
+      }
+    },
+    {
+      "id": "R5-aggressive-dash",
+      "label": "攻击优先 + 减少后撤/滑铲",
+      "decision": "环境 34.8%，硬平局 5",
+      "games": 300,
+      "avgRounds": 43.26,
+      "deaths": 779,
+      "envOnlyDeaths": 271,
+      "envOnlyOfDeaths": 34.8,
+      "playerOnlyOfDeaths": 56.9,
+      "globalOnlyDeaths": 234,
+      "globalOnlyOfDeaths": 30,
+      "mutualEndings": 34,
+      "hardDraws": 5,
+      "offsets": 297,
+      "quickAvg": {
+        "quick-2": 31.36,
+        "quick-3": 33.56,
+        "quick-4": 33.72,
+        "quick-6": 35.88,
+        "quick-3-extra": 33.3
+      },
+      "huntAvg": {
+        "hunt-2": 42.08,
+        "hunt-3": 52.2,
+        "hunt-4": 55.32,
+        "hunt-6": 60,
+        "hunt-3-extra": 54.22
+      }
+    },
+    {
+      "id": "R6-aggressive-heal",
+      "label": "R5 + 更强连疗冷却",
+      "decision": "无显著收益，否决",
+      "games": 300,
+      "avgRounds": 43.27,
+      "deaths": 777,
+      "envOnlyDeaths": 273,
+      "envOnlyOfDeaths": 35.1,
+      "playerOnlyOfDeaths": 56.8,
+      "globalOnlyDeaths": 235,
+      "globalOnlyOfDeaths": 30.2,
+      "mutualEndings": 33,
+      "hardDraws": 6,
+      "offsets": 293,
+      "quickAvg": {
+        "quick-2": 31.36,
+        "quick-3": 33.4,
+        "quick-4": 33.72,
+        "quick-6": 35.88,
+        "quick-3-extra": 33.34
+      },
+      "huntAvg": {
+        "hunt-2": 42.08,
+        "hunt-3": 52.28,
+        "hunt-4": 55.32,
+        "hunt-6": 60.04,
+        "hunt-3-extra": 54.22
+      }
+    },
+    {
+      "id": "R7-focus-all",
+      "label": "残血优先对所有人数生效",
+      "decision": "硬平局 8～9，2 人长局过快，否决",
+      "games": 300,
+      "avgRounds": 43.3,
+      "deaths": 773,
+      "envOnlyDeaths": 235,
+      "envOnlyOfDeaths": 30.4,
+      "playerOnlyOfDeaths": 60.9,
+      "globalOnlyDeaths": 206,
+      "globalOnlyOfDeaths": 26.6,
+      "mutualEndings": 32,
+      "hardDraws": 9,
+      "offsets": 329,
+      "quickAvg": {
+        "quick-2": 31.24,
+        "quick-3": 33.64,
+        "quick-4": 33.64,
+        "quick-6": 36.28,
+        "quick-3-extra": 33.44
+      },
+      "huntAvg": {
+        "hunt-2": 42,
+        "hunt-3": 52.08,
+        "hunt-4": 55.52,
+        "hunt-6": 60,
+        "hunt-3-extra": 54.14
+      }
+    },
+    {
+      "id": "R8-focus-tick",
+      "label": "残血优先只在衰竭 tick 生效",
+      "decision": "环境 33.8%，劣于 3～4 人限定",
+      "games": 300,
+      "avgRounds": 43.34,
+      "deaths": 778,
+      "envOnlyDeaths": 263,
+      "envOnlyOfDeaths": 33.8,
+      "playerOnlyOfDeaths": 56.6,
+      "globalOnlyDeaths": 227,
+      "globalOnlyOfDeaths": 29.2,
+      "mutualEndings": 32,
+      "hardDraws": 4,
+      "offsets": 292,
+      "quickAvg": {
+        "quick-2": 31.32,
+        "quick-3": 33.76,
+        "quick-4": 33.76,
+        "quick-6": 36.12,
+        "quick-3-extra": 33.36
+      },
+      "huntAvg": {
+        "hunt-2": 42.08,
+        "hunt-3": 52.24,
+        "hunt-4": 55.36,
+        "hunt-6": 60.12,
+        "hunt-3-extra": 54.28
+      }
+    },
+    {
+      "id": "R9-focus-3plus",
+      "label": "残血优先对 3 人以上生效",
+      "decision": "6 人硬平局 7，否决",
+      "games": 300,
+      "avgRounds": 43.31,
+      "deaths": 772,
+      "envOnlyDeaths": 238,
+      "envOnlyOfDeaths": 30.8,
+      "playerOnlyOfDeaths": 60.8,
+      "globalOnlyDeaths": 209,
+      "globalOnlyOfDeaths": 27.1,
+      "mutualEndings": 31,
+      "hardDraws": 9,
+      "offsets": 328,
+      "quickAvg": {
+        "quick-2": 31.36,
+        "quick-3": 33.64,
+        "quick-4": 33.64,
+        "quick-6": 36.28,
+        "quick-3-extra": 33.44
+      },
+      "huntAvg": {
+        "hunt-2": 42.08,
+        "hunt-3": 52.08,
+        "hunt-4": 55.52,
+        "hunt-6": 60,
+        "hunt-3-extra": 54.14
+      }
+    },
+    {
+      "id": "adopted",
+      "label": "采用版：AI 主动进攻 + 3～4 人残血优先",
+      "decision": "最终采用",
+      "games": 300,
+      "avgRounds": 43.28,
+      "deaths": 774,
+      "envOnlyDeaths": 255,
+      "envOnlyOfDeaths": 32.9,
+      "playerOnlyOfDeaths": 58.8,
+      "globalOnlyDeaths": 223,
+      "globalOnlyOfDeaths": 28.8,
+      "mutualEndings": 29,
+      "hardDraws": 5,
+      "offsets": 302,
+      "quickAvg": {
+        "quick-2": 31.36,
+        "quick-3": 33.64,
+        "quick-4": 33.64,
+        "quick-6": 35.88,
+        "quick-3-extra": 33.44
+      },
+      "huntAvg": {
+        "hunt-2": 42.08,
+        "hunt-3": 52.08,
+        "hunt-4": 55.52,
+        "hunt-6": 60,
+        "hunt-3-extra": 54.14
+      }
+    },
+    {
+      "id": "rejected-bridge-collapse",
+      "label": "采用版 + 末批连木桥一起塌到 14 格",
+      "decision": "回合略升，否决",
+      "games": 300,
+      "avgRounds": 43.39,
+      "deaths": 775,
+      "envOnlyDeaths": 250,
+      "envOnlyOfDeaths": 32.3,
+      "playerOnlyOfDeaths": 59.9,
+      "globalOnlyDeaths": 209,
+      "globalOnlyOfDeaths": 27,
+      "mutualEndings": 30,
+      "hardDraws": 5,
+      "offsets": 319,
+      "quickAvg": {
+        "quick-2": 31.68,
+        "quick-3": 34.16,
+        "quick-4": 34.04,
+        "quick-6": 35.76,
+        "quick-3-extra": 33.3
+      },
+      "huntAvg": {
+        "hunt-2": 41.96,
+        "hunt-3": 52.12,
+        "hunt-4": 55.68,
+        "hunt-6": 60.68,
+        "hunt-3-extra": 54.02
+      }
+    }
+  ]
+}

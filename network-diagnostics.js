@@ -1,4 +1,4 @@
-/* 焦土战线 V8.0.0.4 · 网络诊断浮窗
+/* 焦土战线 V8.1.0 · 网络诊断浮窗
  *
  * 独立浏览器脚本，加载后自动在屏幕左下角挂一个小型状态按钮（Shadow DOM 隔离样式）。
  * 只通过 window.PSSync 的公开 API 读取状态：getDiagnostics() / onStatus(fn) / retry()。
@@ -16,7 +16,7 @@
   return;
  }
 
- const VERSION = '8.0.0.4';
+ const VERSION = '8.1.0';
  const SLOW_MS = 600;      // 黄色阈值
  const SEVERE_MS = 2000;   // 红色阈值
  const CHECK_PSSYNC_MS = 300;

@@ -1,5 +1,7 @@
 # V8.0.0.4 稳链更新 · Alpha 4 接力文档（当前）
 
+> 历史文档：本文件记录 V8.0.0.4「稳链更新」阶段。当前交付版本为 V8.1.0「绝境争锋」，请优先阅读 `HANDOFF-V8.1.md`、`TEST_REPORT-V8.1.md` 与 `BALANCE_REPORT-V8.1.md`；文中 86/87、8.0.0.4 与 Alpha4 APK 描述保留为历史。
+
 最后更新：2026-12-18（Asia/Shanghai）。状态：**已在本地完成并打包，尚未推送 GitHub、未部署上线**；本工作区 8.0.0.4 不应称为已发布。Alpha3 的 8.0.0.3 仍保存在 `Downloads\Pulse-Strike-V8-Alpha3` / zip，未被覆盖。
 
 ## A. 本轮目标与边界

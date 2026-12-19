@@ -86,7 +86,7 @@ async function measure({ A, B, mode, backend, rest }) {
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH, headless: true });
   const server = await createSiteServer({ root: workspace });
-  const result = { note: '本地模拟：fake Firebase/内存后端；latency 为每次后端/REST 请求的人工延迟；从玩家B点击“准备就绪”到玩家A页面显示“已就绪”的墙钟时间，包含 Playwright 点击与 UI 渲染开销。非公网/真机数据。', date: new Date().toISOString(), version: '8.0.0.4', modes: {} };
+  const result = { note: '本地模拟：fake Firebase/内存后端；latency 为每次后端/REST 请求的人工延迟；从玩家B点击“准备就绪”到玩家A页面显示“已就绪”的墙钟时间，包含 Playwright 点击与 UI 渲染开销。非公网/真机数据。', date: new Date().toISOString(), version: '8.1.0', modes: {} };
   try {
     // ---- realtime ----
     const r = await setupPair(browser, server, { mode: 'realtime', nameA: '甲', nameB: '乙' });

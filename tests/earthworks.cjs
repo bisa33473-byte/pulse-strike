@@ -23,15 +23,17 @@ function warningFixture(){
  const from=F.around(target).find(j=>g.finaleCells.includes(j)&&!g.fall.cells.includes(j)&&!g.lost?.[j]);
  return {g,a,b,target,from}
 }
-// 1. Every free map has a river, one bridge, two adjacent cliffs; walkability and bridge-free detour stay connected.
+// 1. Every free map keeps a river, 1 or 2 bridges, two adjacent cliffs; walkability and bridge-free detour stay connected.
 for(const pace of ['quick','hunt'])for(const n of [2,3,4,6])for(const field of [1,2,3]){
  const g=F.create('free','甲','a');g.rules.pace=pace;g.rules.bless=false;g.layout=field;
  for(let i=1;i<n;i++)F.apply(g,'a',{type:'bot'});
  F.apply(g,'a',{type:'start'});
  const tiles=Object.values(g.map),cliffs=Object.keys(g.map).filter(k=>g.map[k]==='cliff');
- assert.equal(tiles.filter(t=>t==='bridge').length,1,`${pace}/${n}/${field} bridge`);
- assert(cliffs.length===2&&F.around(cliffs[0]).includes(cliffs[1]),`${pace}/${n}/${field} cliffs`);
- assert(tiles.filter(t=>t==='river').length>=3);
+  const bridges=Object.keys(g.map).filter(k=>g.map[k]==='bridge');
+  assert(bridges.length>=1&&bridges.length<=2,`${pace}/${n}/${field} bridge count ${bridges.length}`);
+  if(bridges.length===2){assert(g.radius>=5,`${pace}/${n}/${field} twin bridge only on large maps`);assert(F.dist(bridges[0],bridges[1])>=3,`${pace}/${n}/${field} bridge spacing`)}
+  assert(cliffs.length===2&&F.around(cliffs[0]).includes(cliffs[1]),`${pace}/${n}/${field} cliffs`);
+  assert(tiles.filter(t=>t==='river').length>=3);
  const pass=Object.keys(g.map).filter(k=>!F.blockedTile(g.map[k]));
  assert(F.connected(pass),`${pace}/${n}/${field} walkable`);
  assert(F.connected(pass.filter(k=>g.map[k]!=='bridge')),`${pace}/${n}/${field} river detour`);
@@ -43,8 +45,8 @@ for(const [mode,label] of [['team','分队'],['coop','讨伐']]){
  F.apply(g,'a',{type:'start'});
  assert(!Object.values(g.map).some(t=>['river','swell','bridge','broken','cliff'].includes(t)),label+' must keep old terrain rules');
 }
-assert.equal(F.create('free','甲','a').protocol,86);
-assert.equal(F.create('coop','甲','a').protocol,87);
+assert.equal(F.create('free','甲','a').protocol,88);
+assert.equal(F.create('coop','甲','a').protocol,89);
 // 审查复现：只有零星草甸的边界图也必须落成完整浅河/木桥/双裂崖。
 {
  const saved=Math.random;
@@ -53,7 +55,7 @@ assert.equal(F.create('coop','甲','a').protocol,87);
   const g=F.create('free','甲','a');g.rules.pace='quick';g.rules.bless=false;g.layout=1;
   F.apply(g,'a',{type:'bot'});F.apply(g,'a',{type:'start'});
   const tiles=Object.values(g.map);
-  assert.equal(tiles.filter(t=>t==='bridge').length,1,'sparse map bridge');
+  assert(tiles.filter(t=>t==='bridge').length>=1&&tiles.filter(t=>t==='bridge').length<=2,'sparse map bridge');
   assert.equal(tiles.filter(t=>t==='cliff').length,2,'sparse map cliffs');
   assert(tiles.filter(t=>t==='river').length>=3,'sparse map river');
  }finally{Math.random=saved}
@@ -67,7 +69,8 @@ assert.equal(F.create('coop','甲','a').protocol,87);
    const g=F.create('free','甲','a');g.rules.pace='quick';g.rules.bless=false;g.layout=1+i%3;
    F.apply(g,'a',{type:'bot'});F.apply(g,'a',{type:'start'});
    const tiles=Object.values(g.map),pass=Object.keys(g.map).filter(k=>!F.blockedTile(g.map[k]));
-   if(!(tiles.filter(t=>t==='bridge').length===1&&tiles.filter(t=>t==='cliff').length===2&&tiles.filter(t=>t==='river').length>=3&&F.connected(pass)&&F.connected(pass.filter(k=>g.map[k]!=='bridge'))))bad++;
+    const bridgeN=tiles.filter(t=>t==='bridge').length;
+    if(!(bridgeN>=1&&bridgeN<=2&&tiles.filter(t=>t==='cliff').length===2&&tiles.filter(t=>t==='river').length>=3&&F.connected(pass)&&F.connected(pass.filter(k=>g.map[k]!=='bridge'))))bad++;
   }
  }finally{Math.random=saved}
  assert.equal(bad,0,'150 random maps missing relief or disconnected');

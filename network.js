@@ -1,4 +1,4 @@
-/* 焦土战线 V8.0.0.4 · 网络传输模块 PSSync
+/* 焦土战线 V8.1.0 · 网络传输模块 PSSync
  *
  * 独立浏览器全局模块（普通 <script>，非 ESM），同时支持 Node require 做单元测试：
  *   window.PSSync = { configure, request, watch, stop, retry, getDiagnostics, onStatus, isWatching }
@@ -14,7 +14,7 @@
 (function (global) {
  'use strict';
 
- const APP_VERSION = '8.0.0.4';
+ const APP_VERSION = '8.1.0';
  const ROOM_RE = /^[A-Z0-9]{6}$/;
  const TOKEN_RE = /^[a-f0-9]{16,64}$/;
  const CHAT_KEY_RE = /^[a-f0-9]{16}$/;
@@ -418,7 +418,7 @@
   if (typeof cfg.protocolFor === 'function') {
    try { p = cfg.protocolFor(g); } catch (e) { throw dataErr(); }
   } else {
-   p = g.mode === 'coop' ? 87 : 86;
+   p = g.mode === 'coop' ? 89 : 88;
   }
   p = Number(p);
   if (!Number.isFinite(p)) throw dataErr();

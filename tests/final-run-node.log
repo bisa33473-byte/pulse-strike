@@ -1,0 +1,288 @@
+﻿
+
+===== tutorial =====
+46 sections, 114 entries, 39 questions, 65 steps OK
+V8.1.0 release notes and guide OK
+
+===== finale81 =====
+ok 01 - timeline: free quick — finale 16, unstable 25-29, global 30/32/34 then 35+, hard end 38
+ok 02 - timeline: free long — finale 44, unstable 53-59, global 60/62/64 then 65+, hard end 70
+ok 03 - timeline: finale terrain reshape begins exactly at 16 (quick) / 44 (long)
+ok 04 - timeline: team keeps the old 27 / 60 global schedule and never offsets
+ok 05 - timeline: coop has no global exhaustion, no loss and no offset
+ok 06 - timeline: hard end via finish unchanged — quick 38, long 70
+ok 07 - settlement: team round 27 direct hits do not offset exhaustion
+ok 08 - offset: actual shot HP damage offsets global exhaustion; target still takes shot + own global
+ok 09 - offset: fully guarded shot gives no offset
+ok 10 - offset: partial shield block leaving >=1 HP damage still offsets
+ok 11 - offset: dodging with duck or slide gives no offset
+ok 12 - offset: target moves out of range / shot misses gives no offset
+ok 13 - offset: terrain-only prediction on a bridge (no enemy in area) gives no offset
+ok 14 - offset: dash shot (rush) that hits offsets exhaustion
+ok 15 - offset: prediction (aim) hit offsets exhaustion
+ok 16 - offset: spike hit on a ducking or sliding target offsets exhaustion
+ok 17 - offset: spike reflected by stone — attacker takes rebound + global, defender only global, no offset
+ok 18 - offset: multi-target spread (3 players, 1 shot each at 2 targets) offsets exactly once, no heal
+ok 19 - offset: outside zone + rift + global + hit — only global is offset; zone(2)+rift(1) still apply
+ok 20 - offset: overheat / self-damage does not offset and still takes overheat + global
+ok 21 - offset: simultaneous lethal hits — both die, 同归于尽, both offset flags true
+ok 22 - offset: revive (归光还魂, core 8) — lethal shot, global offset, revive to 2, flags kept
+ok 23 - no carry: an offset round does not make the next non-global hit offset, nor later idle rounds
+ok 24 - no banking: a failed offset (fully guarded hit) at a global round does not offset a later global round
+ok 25 - heal strain: normal before 25, then recent-heal penalty (min 1, +1 cd), old heals expire, 余光 still adds
+ok 26 - rift: identical state clones -> identical prepare output (same rift cells, fall, counts)
+ok 27 - rift: candidate shortage never duplicates or invents cells; zero pool yields null
+ok 28 - rift timing: hastened gold-2 collapse and rift hit the right units, once; relocation valid; hasten cleared
+ok 29 - rift legality: sampled real prepared rounds never place rift on lost/blocked/fall/broken/cliff/occupied cells
+ok 30 - rift: a broken bridge, lost cells and occupied cells are excluded (late-round real state)
+ok 31 - bridge relocation: unit on a bridge is shot-broken out and relocated by next prepare (round 30)
+ok 32 - bridge relocation: late (round 37) bridge break still keeps passable >= 14 and connected
+ok 33 - bridge relocation: non-finale bridge break (round 10) moves the unit to a passable connected cell
+ok 34 - old V8.0.0.4 mid-finale save loads in V8.1 with computed passable fallback
+
+34 passed, 0 failed
+All V8.1 settlement / rift timing checks passed.
+
+===== maps81 =====
+[1] map stress: 504 distinct maps across 24 player/pace/layout combos (21 each); unique terrain signatures 504/504
+    bridges: 1=401, 2=103 (twin radius>=5, min bridge gap 3); river cells per map: 3→97, 4→313, 5→94
+    river-layout inference (not an exact pattern label): twin=103; single-bridge=401 → 3 rivers=97 (valley-like), 4 rivers=210, 5 rivers=94 (long/shoal overlap)
+    finale: 2016 waves / 10406 warned cells collapsed (max wave 6); rifts 2436 events / 5678 cells, invalid=0
+    min standing/passable/durable=14/14/14; final avg standing/passable/durable=16.35/15.03/14.00
+
+[2] fixed case A — seed 821683147, 4p quick, layout 1, bridge 1,0 broken before finale
+    old baseline: r16 standing/passable/durable=37/34/34; r24=16/15/15 with fall 2 cells due r25 (5th wave required); r26 after extra wave=14/13/13, fall=null
+    new V8.1:     r16 standing/passable/durable=37/34/34; r24=17/14/14, fall=null; r25 still no fall; passable + bridge-free connected at every checked round
+
+[3] fixed case B — seed 2824832794, 6p quick, layout 3, bridge 0,3
+    old baseline: natural bridge=0,3; broken at r16 → standing=37, actual passable=34, durable=34, components=33+1 (isolated 1,2), connected=false
+    new natural:  initial bridges=-1,-1 / 1,0, initial 0,3=plain; finale entry 0,3=plain, entry 37-grid standing/passable/durable=37/35/33; final=18/16/14
+    new injected: base 0,3=bridge + works broken → entry tile broken, entry standing/passable/durable=37/34/32; final=19/16/14; connected at every checked round
+
+[4] multi-hasten resolve — case A map, bridge 1,0 broken, r16: 3 of 5 warned cells added to g.hasten, 3 units stand on them
+    before=37/34/34; after r17=34/31/31; remaining fall=2 cells due r17; rifts at r17=2
+    hastened=-3,4 / -2,4 / 1,2; relocated → -4,4 / -1,3 / 0,2 (distinct); each warned unit lost exactly 1 HP from fall; stationary unit untouched
+
+[5] all bridges broken mid-finale — quick sample: map#389 6p/quick/L1, r16, bridges 0,-1 / 1,1
+    entry=37/37/35; moved units P1:0,-1→0,0, P2:1,1→0,1; post-break passable=durable; wave sizes 6+5+5+5; 5 fall hit(s) at due rounds; final=16/14/14, connected
+
+[5] all bridges broken mid-finale — hunt sample: map#63 2p/hunt/L1, r44, bridges -1,-1 / 0,1
+    entry=37/37/35; moved units P1:-1,-1→-1,-2, P2:0,1→-1,1; post-break passable=durable; wave sizes 6+5+5+5; 0 fall hit(s) at due rounds; final=16/14/14, connected
+
+Summary:
+- maps=504; unique=504; combos=24; waves=2016; collapsed=10406; rifts=2436 events/5678 cells (0 invalid)
+- fixed A: old r24 standing 16 + extra wave (r26 actual passable 13) → new r24 standing/passable/durable 17/14/14, no extra wave
+- fixed B: old natural bridge 0,3 broken → disconnected [33,1]; new natural 0,3=plain (no bridge); injected broken 0,3 stays connected, final 19/16/14
+- multi-hasten: 3 units took exactly 1 fall damage each and relocated to distinct passable cells; 2 warnings remain; passable=31
+- bridge break mid-finale: 2 samples × 4 waves, all units relocated off broken bridges and kept on passable connected cells
+Runtime: 4.65s
+All maps81 checks passed
+
+===== earthworks =====
+maps, detours, protocol and old-mode isolation OK
+river weather costs OK
+cliff crack via shots and stonework OK
+bridge destruction, repair and occupant relocation OK
+ruins repair and invalid-work guards OK
+accelerated collapse, damage and evacuation OK
+warning-cliff priority and finale terrain preservation OK
+AI stonework trials: { crackUse: 27, repairUse: 23, trials: 40 }
+AI stonework OK
+fog-safe durability OK
+All earthworks checks passed
+
+===== terrain8-20 =====
+waves, connectivity, bridge reserve, legal rifts, relocation and damage OK
+{
+  pace: 'quick',
+  n: 2,
+  runs: 20,
+  avg: 31.05,
+  finals: 20,
+  fall: 0,
+  draws: 0
+}
+{
+  pace: 'quick',
+  n: 3,
+  runs: 20,
+  avg: 33,
+  finals: 20,
+  fall: 1,
+  draws: 0
+}
+{
+  pace: 'quick',
+  n: 4,
+  runs: 20,
+  avg: 33.75,
+  finals: 20,
+  fall: 1,
+  draws: 1
+}
+{
+  pace: 'quick',
+  n: 6,
+  runs: 20,
+  avg: 36.15,
+  finals: 20,
+  fall: 1,
+  draws: 2
+}
+{
+  pace: 'hunt',
+  n: 2,
+  runs: 20,
+  avg: 42.3,
+  finals: 9,
+  fall: 0,
+  draws: 0
+}
+{
+  pace: 'hunt',
+  n: 3,
+  runs: 20,
+  avg: 51.2,
+  finals: 14,
+  fall: 1,
+  draws: 0
+}
+{
+  pace: 'hunt',
+  n: 4,
+  runs: 20,
+  avg: 53.85,
+  finals: 17,
+  fall: 0,
+  draws: 0
+}
+{
+  pace: 'hunt',
+  n: 6,
+  runs: 20,
+  avg: 59.15,
+  finals: 19,
+  fall: 0,
+  draws: 0
+}
+Fire, rain and spread limit OK
+
+===== network-unit =====
+ok   codec: gzip 往返（中文 / 长 history / 四段版本 / transient 剥离）
+ok   codec: 坏数据 / 超长 / 不安全字符串 / 解压炸弹拒绝
+ok   chat: 最近 40 条、push key 时间序、seq 只增不减、key+seat 去重、坏条目跳过
+ok   lazy: configure / getDiagnostics 不加载 SDK、不发请求；未联机诊断完整
+ok   REST create: frontier_v6 / PSGZ / bless / protocol 88/89 / 冲突 / 旧房清 c
+ok   REST 读取: resume / poll 真实读取；协议不兼容抛错；leave/不存在
+ok   REST CAS: if-match 412 重试成功；耗尽报“房间变化频繁”；PUT 不丢并发
+ok   REST chat: 作者取自 state、push 小写、不写 s、key+seat 去重、输入校验
+ok   轮询 watch: 首帧 ready、外部状态推送、chatOnly、无变化不重复 onView、离开清理
+ok   轮询 watch: 45 条聊天 → 最近 40 条 + seq 单调；新消息 chatOnly 且 seq 增
+ok   轮询：网络错误退避（2 级）后恢复、成功重置；lastError/state 诊断
+ok   轮询：页面隐藏暂停、回前台立即同步；online/offline 立即同步
+ok   stop：轮询首帧前停止 → ready=false、无 onView/onError、无残留计时器/监听；在途 request 被取消
+ok   轮询单飞：online / visibility / retry 并发触发时不叠加轮询；retry 等待下一次成功同步
+ok   实时：on(value) 首帧、SDK 事务写 s、无 PUT、旧快照丢弃、聊天 chatOnly、重复 watch 不累积监听
+ok   实时：事务并发不丢更新；重复锁定指令被 F.apply 挡住
+ok   stop：在途 SDK 事务被 PS_CANCELLED 释放，旧监听/回调不再触发
+ok   实时降级 1：首帧超时 → 轮询（不 onError）→ retry() 重新连回实时
+ok   实时降级 2：监听 error → 轮询；info 断开宽限后 → 轮询；重连后恢复
+ok   SDK 加载失败自动降级轮询；retry() 重新加载 SDK 并恢复实时
+ok   watch: 房间不存在 / 协议不兼容 → onError 后停止；坏数据不崩循环并可恢复
+ok   watch: 非法参数走 onError/拒绝；request 校验 room/token；不泄露 token 到错误文本
+
+22 passed, 0 failed, 22 total
+
+===== mobility =====
+Combo, burst caps, medical cooldowns, slide counters, talents, terrain and prediction OK
+
+===== raid =====
+Raid tiers, movement, towers, rage, support, pings, solo recovery and honors OK
+
+===== rooms =====
+Room commands, stale ready/order, chat, choice and wait progress OK
+
+===== results =====
+Free, team, raid, reopen, classic damage and four layouts OK
+
+===== online =====
+invite and friend join OK
+concurrent separate chat writes OK
+layout 393 852 []
+layout 320 568 []
+layout 375 667 []
+layout 844 390 []
+layout 667 320 []
+layout 1280 800 []
+ETag CAS conflict + retry OK
+lock, undo, cross-round chat, simultaneous action OK
+
+===== spectate =====
+Spectator lobby, live updates, death, focus, roster refresh, friend entry, results, room close OK
+
+===== network-e2e =====
+realtime room E140F4
+A1 3 players joined; all watches connected via realtime SDK (sdkLoaded=true)
+A2 diagnostics UI: green/realtime/connected, explicit app-RTT-not-Ping note, retry control present
+A3 concurrent 3-player chat delivered; all three clients see all messages
+A4 chat separate from state: s revision unchanged; stored state is PSGZ1 compressed
+A5 lobby start with three humans OK
+A6 all 3 lock concurrently -> round 2 on all; last-lock-to-all-visible ~66ms; SDK transactions +3
+A7 F.view still hides tokens and opponent orders through the new transport
+REALTIME E2E OK
+fallback room 77ABBD
+B1 SDK failed to load -> automatic REST polling fallback (no manual mode switch)
+B2 polling fallback: chat delivered via POST c.json, no state PUT for chat
+B3 offline -> online reconnect: missed bless event caught up via REST polling
+B4 fallback diagnostics: yellow/polling with app-RTT note
+FALLBACK E2E OK
+NETWORK E2E TESTS OK
+
+===== devhub =====
+DevHub safe areas 393 852 59 OK
+DevHub safe areas 390 844 47 OK
+DevHub safe areas 320 568 20 OK
+DevHub safe areas 393 852 0 OK
+DevHub safe areas 852 393 0 OK
+DevHub safe areas 667 320 0 OK
+DevHub safe areas 375 360 44 OK
+DevHub safe areas 768 1024 24 OK
+DevHub safe areas 1280 800 0 OK
+Mock cloud and local feedback OK
+
+===== update =====
+A1 first install: all manifest files written + re-read verified 22 files
+A2 offline reload served from committed cache
+A3 manager panel + repair link present; old race-prone force-clear removed
+B upgrade complete: one reload, progress observed, old cache cleaned 120 snapshots
+C remote older version ignored (no downgrade)
+D 404 failure: old version kept, partial files preserved (7/22), retry resumed with reused=7
+E stalled body: failed with timeout, verified 21/22, old page kept
+E retry after stalled-body fix succeeded
+F in-battle update deferred without reload; activated after returning home
+G reload mid-download resumed; reused=0, final verified=22/22
+UPDATE TESTS OK
+
+===== repair =====
+--- legacy 7.0.0 repair via /api/hub?repair=1 ---
+direct /repair.html is intercepted by old SW as expected; now switch origin to new release
+repair 7.0.0 OK: redirected to v8.1.0, old cache gone, localStorage preserved
+--- legacy 8.0.0.2 repair via /api/hub?repair=1 ---
+direct /repair.html is intercepted by old SW as expected; now switch origin to new release
+repair 8.0.0.2 OK: redirected to v8.1.0, old cache gone, localStorage preserved
+--- legacy 8.0.0.2 normal updater migration ---
+old pwa migration 8.0.0.2 OK
+REPAIR / LEGACY UPGRADE TESTS OK
+
+===== network-bench =====
+realtime L=50 ms -> 269/220/250 median 250
+realtime L=200 ms -> 683/687/683 median 683
+realtime L=500 ms -> 1558/1599/1573 median 1573
+realtime L=1000 ms -> 3098/3064/3059 median 3064
+state payload: encoded 510 chars; raw JSON 660 bytes
+polling L=50 ms -> 1412/1303/1289 median 1303
+polling L=200 ms -> 1435/1433/1428 median 1433
+polling L=500 ms -> 1783/1710/1755 median 1755
+polling L=1000 ms -> 2265/2272/2223 median 2265
+wrote tests/network-bench-results.json
+NETWORK BENCH OK
