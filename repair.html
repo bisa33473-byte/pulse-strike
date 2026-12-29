@@ -224,26 +224,19 @@
         throw new Error('更新清单缺失或版本不匹配，可能站点还未发布完整。请稍后再试。');
       }
       log('远端目标 v' + latest.version + '，清单 ' + manifest.files.length + ' 个文件。');
-      // Already clean & latest?
-      var activeReg = ('serviceWorker' in navigator) ? await navigator.serviceWorker.getRegistration(ROOT) : null;
-      if (activeReg && activeReg.active) {
-        var av = await askWorkerVersion(activeReg.active);
-        if (av === latest.version && !activeReg.installing && !activeReg.waiting) {
-          els.engine.textContent = '已是最新'; setProgress(manifest.files.length, manifest.files.length);
-          setStage('当前已由最新版接管', '新版 Service Worker 已激活，正在打开游戏。'); setStatus('当前已是 v' + latest.version + '，无需重新下载。', 'ok');
-          log('活动 Service Worker 已是 v' + latest.version + '。');
-          var controlled = await waitForController(latest.version, 5000);
-          if (controlled || !navigator.serviceWorker.controller) { await redirectToGame(); return; }
-          throw new Error('新版已激活，但当前页面仍被旧控制器占用。请关闭本页并从主屏幕重新打开；或重试。');
-        }
-      }
+      // The active version alone cannot prove Cache Storage is intact.
+      var activeReg = await navigator.serviceWorker.getRegistration(ROOT);
+      var recheck = activeReg && activeReg.active && !activeReg.waiting && !activeReg.installing &&
+        await askWorkerVersion(activeReg.active) === latest.version;
+      var recheckStart = Date.now();
+      if (recheck) log('当前版本已激活，将重新校验并补齐缓存。');
       setStatus('正在启动新版安装并复用已校验的文件…', 'info'); setStage('安装新版本', '新版 Service Worker 会逐文件下载、写入并校验；进度只有写入成功后才增加。');
       els.engine.textContent = '等待新 Service Worker';
       subscribeWorkerMessages();
       if (!activeReg) reg = await navigator.serviceWorker.register(new URL('sw.js', ROOT).href, { scope: ROOT, updateViaCache: 'none' });
       else reg = activeReg;
-      if (force && attempt > 1) {
-        try { reg = await navigator.serviceWorker.register(new URL('sw.js?repair=' + Date.now(), ROOT).href, { scope: ROOT, updateViaCache: 'none' }); log('已用新的更新器地址强制安装。'); } catch (e) { log('强制地址注册失败，继续使用原地址：' + e.message); }
+      if (recheck || (force && attempt > 1)) {
+        try { reg = await navigator.serviceWorker.register(new URL('sw.js?repair=' + Date.now(), ROOT).href, { scope: ROOT, updateViaCache: 'none' }); log('已用新的更新器地址强制安装。'); } catch (e) { if (recheck) throw e; log('强制地址注册失败，继续使用原地址：' + e.message); }
       }
       try { await reg.update(); } catch (e) { log('update() 返回：' + (e && e.message || e)); }
       var started = Date.now(), softRetry = false, forced = false;
@@ -252,7 +245,7 @@
         if (p) {
           if (p.total) setProgress(p.verified || 0, p.total);
           if (p.state === 'failed' && p.error) {
-            if (!reg.installing) throw new Error('新版安装失败：' + (p.error.message || '未知错误'));
+            if (!reg.installing) throw new Error('新版安装失败：' + (p.error.message || '未知错误') + (p.error.file ? '（' + p.error.file + '）' : ''));
           } else if (p.phase === 'downloading') { els.engine.textContent = '下载资源'; setStage('下载新版本资源', p.file ? '正在获取 ' + String(p.file).split('/').pop() : '正在准备下载…'); }
           else if (p.phase === 'writing') { els.engine.textContent = '写入缓存'; setStage('写入离线缓存', p.file ? '正在写入 ' + String(p.file).split('/').pop() : '正在写入…'); }
           else if (p.phase === 'verifying') { els.engine.textContent = '校验资源'; setStage('校验资源完整性', p.file ? '正在校验 ' + String(p.file).split('/').pop() : '正在校验…'); }
@@ -261,7 +254,7 @@
         var wv = reg.waiting ? await askWorkerVersion(reg.waiting) : null;
         var av2 = reg.active ? await askWorkerVersion(reg.active) : null;
         var installing = reg.installing;
-        if (!installing && !reg.waiting && av2 === latest.version) {
+        if (!installing && !reg.waiting && av2 === latest.version && (!recheck || (p && p.state === 'installed' && p.updatedAt >= recheckStart))) {
           // New worker is active. Wait briefly for it to claim this controlled page.
           var claimed = await waitForController(latest.version, 5000);
           if (claimed) { await finishRepair(); return; }

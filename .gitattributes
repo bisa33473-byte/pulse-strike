@@ -1,0 +1,7 @@
+# Cache manifest uses exact bytes. Keep existing LF / CRLF on Windows too.
+*.js -text
+*.css -text
+*.html -text
+*.json -text
+*.webmanifest -text
+assets/** -text

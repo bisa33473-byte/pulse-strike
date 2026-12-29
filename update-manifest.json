@@ -1,79 +1,79 @@
 {
   "schema": 1,
-  "version": "8.2.0",
-  "build": "20261219-33",
-  "notes": "山河为界：河桥边界、四类地理模板、桥梁攻防与潮汐终局",
-  "generatedAt": "2026-12-19T04:32:52.072Z",
+  "version": "8.2.1",
+  "build": "20261229-34",
+  "notes": "修复更新卡在 25/26，增加界面加载失败时的救援入口",
+  "generatedAt": "2026-12-29T12:24:36.746Z",
   "files": [
     {
       "url": "./index.html",
-      "size": 81100,
-      "sha256": "65520cb8eb4f82a4d3354e7de3e7079b6890b816d0c7738e535cbe87a3742caf"
+      "size": 83185,
+      "sha256": "95745b261c9f2b2c021ad77a7e9bdb1375bbeb1ea2e886915724219c8c93ff53"
     },
     {
-      "url": "./style.css?v=8.2.0",
+      "url": "./style.css?v=8.2.1",
       "size": 168698,
       "sha256": "36832514dc160e9d8e35590d459e68953311e22107ba63552c16218ac14d16e3"
     },
     {
-      "url": "./updater.js?v=8.2.0",
+      "url": "./updater.js?v=8.2.1",
       "size": 42386,
-      "sha256": "f6da56f120bd72805d9eb5020425dc88b18feedebef6664d34141e45924d974a"
+      "sha256": "1dae88d85a930cb868d8125b74dfe8a68fa64f259c22bd543447fd6282ac786d"
     },
     {
-      "url": "./pwa.js?v=8.2.0",
-      "size": 22804,
-      "sha256": "2dff9902c73af1cca8d8a494b11a1ccc4854c5073de77789f1b9b27a04e50748"
+      "url": "./pwa.js?v=8.2.1",
+      "size": 22891,
+      "sha256": "877539f60ac80a0c53df1ea953085a03ca1a2c5ba5aa34c25c81598e4e48c46d"
     },
     {
-      "url": "./network.js?v=8.2.0",
+      "url": "./network.js?v=8.2.1",
       "size": 93612,
-      "sha256": "c34dc7b54c947555876a9e9e2dad928ce21e50a35ca0b66179391c3a5ada9dd6"
+      "sha256": "3769d539031493323c94442a1e813328e1f240fe91b90cae62b35d4f070a7073"
     },
     {
-      "url": "./network-diagnostics.js?v=8.2.0",
+      "url": "./network-diagnostics.js?v=8.2.1",
       "size": 28254,
-      "sha256": "64897b4ffde433384257068128af3b4bf2df80e104379afc8cd0767949edf031"
+      "sha256": "ebb72b47ec3b42b710c3c5f8bcf086b239300d9b3c536644ff16298adbd50823"
     },
     {
-      "url": "./geology.js?v=8.2.0",
+      "url": "./geology.js?v=8.2.1",
       "size": 125688,
       "sha256": "70fbdd3fe9195a020eebbbe77d45682c70b2bd73ad5f226b1ff5d5ec1422333c"
     },
     {
-      "url": "./content-v82.js?v=8.2.0",
+      "url": "./content-v82.js?v=8.2.1",
       "size": 79749,
       "sha256": "b4ecfede19aed570afaf75eeb58ad8590a8e20ec70f2f11fc2b1efdda6e09997"
     },
     {
-      "url": "./boundary-ui.js?v=8.2.0",
+      "url": "./boundary-ui.js?v=8.2.1",
       "size": 120702,
       "sha256": "a1d92127505bde58678468e952462fa1b4754684bb1ab84ebac052d0a5698f8b"
     },
     {
-      "url": "./boundary-ui.css?v=8.2.0",
-      "size": 4925,
-      "sha256": "bf76d719137b3d72bf4b1585b5b4d04352891ba6e6b1c168d0c0e5263f69fc5d"
+      "url": "./boundary-ui.css?v=8.2.1",
+      "size": 4714,
+      "sha256": "e18707db29c4d03d3f49acf3bbdb809660a438b9a659c6df5b2cef219c77af22"
     },
     {
-      "url": "./script.js?v=8.2.0",
-      "size": 765103,
-      "sha256": "a18464c6a89bfd0bb46288b9a7bb31b1c65588ce15e8a01c0b9fa5b801eb4c86"
+      "url": "./script.js?v=8.2.1",
+      "size": 765489,
+      "sha256": "82a74da09125377bfb55d882eef50522b796ab43eb3456f589efef1f930d8166"
     },
     {
-      "url": "./account.js?v=8.2.0",
+      "url": "./account.js?v=8.2.1",
       "size": 44174,
-      "sha256": "d55b2b085f545e9111ad332c54fb39972b058e04580ae5d2c991943fad4d7091"
+      "sha256": "1e4335dc060f0684ddd3c9daf3d7f19dd1bb04df48bccb3f55694b452d9e8e4c"
     },
     {
-      "url": "./social.js?v=8.2.0",
+      "url": "./social.js?v=8.2.1",
       "size": 30850,
       "sha256": "04eb99e060e7501215ebc8fc0ee1bb6432ae7e61963f9a0961d55e0607cb3cdc"
     },
     {
       "url": "./devhub.html",
       "size": 86109,
-      "sha256": "4918b5cbbdf099982b5c727fb7d20195d756c9dd632f6382db42af551f57d1f0"
+      "sha256": "d7a2e37c9ed2e535f8777751f38be7ac62fed9c3eb9a38dcf3ea08537765d1c3"
     },
     {
       "url": "./manifest.webmanifest",

@@ -5,7 +5,7 @@
 (function (rootScope) {
   'use strict';
 
-  const APP_VERSION = (typeof window !== 'undefined' && window.__PS_APP_VERSION__) || '8.2.0';
+  const APP_VERSION = (typeof window !== 'undefined' && window.__PS_APP_VERSION__) || '8.2.1';
   const SAVE_SCHEMA = 1;
   const MAX_IMPORT_BYTES = 512 * 1024;
 
@@ -193,7 +193,8 @@
     let tries = 0;
     const iv = setInterval(() => {
       tries++;
-      if ((field && field.children.length > 0) || tries > 25) { clearInterval(iv); hideBootLoader(); }
+      if (field && field.children.length > 0) { clearInterval(iv); hideBootLoader(); }
+      else if (tries > 25) { clearInterval(iv); window.psBootFailure?.('游戏界面未能启动'); }
     }, 60);
   }
 

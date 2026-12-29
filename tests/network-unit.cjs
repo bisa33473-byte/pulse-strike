@@ -118,12 +118,12 @@ function test(name, fn) { tests.push([name, fn]); }
 test('codec: gzip 往返（中文 / 长 history / 四段版本 / transient 剥离）', async () => {
  const P = freshNetwork();
  const I = P._internals;
- assert.equal(P.version, '8.2.0');
+ assert.equal(P.version, '8.2.1');
  const g = F.create('free', '甲', TOKEN_A);
  F.apply(g, TOKEN_B, { type: 'join', name: '乙' });
  g.history = [];
  for (let i = 0; i < 500; i++) g.history.push({ r: i, units: [{ id: 1, pos: '0,0', hp: 8, note: '中文记录' + i }], changes: { '0,0': 'plain' } });
- g.appVersion = '8.2.0';
+ g.appVersion = '8.2.1';
  g.中文 = '保留';
  g.chat = [{ seq: 99, body: 'transient' }];
  g.chatSeq = 99;
@@ -131,7 +131,7 @@ test('codec: gzip 往返（中文 / 长 history / 四段版本 / transient 剥�
  assert.ok(encoded.startsWith('PSGZ1:'), 'write prefers gzip');
  assert.ok(encoded.length < 20000, 'long history compresses: ' + encoded.length);
  const back = I.decodeState(encoded);
- assert.equal(back.appVersion, '8.2.0');
+ assert.equal(back.appVersion, '8.2.1');
  assert.equal(back.中文, '保留');
  assert.equal(back.history.length, 500);
  assert.equal(back.history[499].units[0].note, '中文记录499');

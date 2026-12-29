@@ -1,6 +1,6 @@
 /* Pulse Strike (焦土战线) — Resumable, Verified, Version-Isolated Service Worker
  *
- * v8.2.0 山河为界:
+ * v8.2.1 山河为界:
  * - Reads update-manifest.json supplied with this release; only files listed there enter this version's cache.
  * - A file counts as downloaded only after fetch + body read + size/SHA-256 check.
  * - A file counts as written only after cache.put succeeds within a timeout.
@@ -11,7 +11,7 @@
  * - Legacy clients (old caches without updater.js) trigger auto skipWaiting so an old broken updater migrates when safe.
  */
 
-const APP_VERSION = '8.2.0';
+const APP_VERSION = '8.2.1';
 const CACHE_PREFIX = 'pulse-strike-v';
 const CACHE_NAME = CACHE_PREFIX + APP_VERSION;
 const MANIFEST_REL = 'update-manifest.json';
@@ -210,6 +210,21 @@ async function verifyCacheEntry(cache, file) {
   }
 }
 
+// A missing entry must not import a newer shell or module into a running release.
+async function refill(cache, file) {
+  try {
+    const fetched = await fetchBuffer(resolveInScope(file.url), FILE_TIMEOUT_MS, 'timeout');
+    if (fetched.buffer.byteLength === file.size &&
+        (await sha256Hex(fetched.buffer)).toLowerCase() === file.sha256.toLowerCase()) {
+      await writeCacheEntry(cache, file, fetched.buffer, fetched.contentType).catch(() => {});
+      return new Response(fetched.buffer, { headers: { 'Content-Type': fetched.contentType } });
+    }
+  } catch {}
+  return new Response('<meta charset="utf-8"><p>当前版本资源不完整，请联网后重试。</p><a href="./repair.html">打开更新救援页</a>', {
+    status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }
+  });
+}
+
 async function writeCacheEntry(cache, file, buffer, contentType) {
   const key = resolveInScope(file.url);
   const headers = new Headers();
@@ -402,7 +417,7 @@ async function runInstall(event) {
     const meta = {
       schema: 1, version: APP_VERSION, build: manifest.build || '', notes: manifest.notes || '',
       manifestDigest: manifest._digest, total: manifest.files.length, verified: manifest.files.length,
-      committed: true, installedAt: Date.now(), legacyMigration
+      files: manifest.files, committed: true, installedAt: Date.now(), legacyMigration
     };
     await putInternal(cache, META_KEY, JSON.stringify(meta));
     const metaRead = await readMeta(cache);
@@ -508,11 +523,10 @@ self.addEventListener('fetch', (event) => {
           const indexUrl = resolveInScope('./index.html');
           const hit = await cache.match(indexUrl);
           if (hit) return hit;
+          return refill(cache, meta.files?.find(f => resolveInScope(f.url) === indexUrl));
         }
         try {
-          const net = await fetch(req);
-          if (net && net.ok && meta) cache.put(resolveInScope('./index.html'), net.clone()).catch(() => {});
-          return net;
+          return await fetch(req);
         } catch {
           if (!meta) {
             const fallback = await cache.match(resolveInScope('./index.html')).catch(() => null);
@@ -535,6 +549,8 @@ self.addEventListener('fetch', (event) => {
     const cached = await cache.match(req);
     if (cached) return cached;
 
+    const file = meta.files?.find(f => resolveInScope(f.url) === req.url);
+    if (file) return refill(cache, file);
     const buildVersion = url.searchParams.get('v');
     if (buildVersion && buildVersion !== APP_VERSION) {
       // Never mix this release's assets with a different ?v= module.
