@@ -10,8 +10,13 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; min-height: 100%; }
   body { background: radial-gradient(1100px 650px at 78% -8%, #1a3c4a 0%, #0c1b2d 42%, #061321 100%); color: #eaf4fa; font: 15px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; padding: max(18px, env(safe-area-inset-top)) 14px max(28px, env(safe-area-inset-bottom)); }
-  .wrap { width: min(96vw, 680px); margin: 0 auto; }
-  header { display: flex; align-items: center; gap: 12px; padding: 8px 2px 18px; }
+  .wrap { width: min(100%, 680px); margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 12px; padding: 8px 2px 12px; margin-bottom: 6px; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: #0c1b2d; border-bottom: 1px solid var(--line); }
+  #back-game { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 12px; font-size: 14px; font-weight: 600; text-decoration: none; color: var(--teal); background: #102c3c; border: 1px solid #427581; border-radius: 10px; }
+  #back-game:active { background: #194258; }
+  #back-game:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  @media (max-width: 475px), (max-height: 480px) { .wrap header small { display: none; } }
+  @media (max-width: 340px) { header .sigil { display: none; } }
   .sigil { width: 42px; height: 42px; border-radius: 12px; border: 1px solid #897958; display: grid; place-items: center; color: var(--gold); background: #0c2033; font-size: 21px; box-shadow: 0 8px 24px #0007; }
   h1 { font-size: clamp(21px, 5vw, 27px); margin: 0; color: var(--gold); letter-spacing: .04em; }
   header small { display: block; color: var(--soft); font-size: 11.5px; letter-spacing: .09em; margin-top: 2px; }
@@ -56,6 +61,7 @@
   <header>
     <div class="sigil" aria-hidden="true">✦</div>
     <div><h1>更新救援</h1><small>PULSE STRIKE · RECOVERY CONSOLE</small></div>
+    <a id="back-game" href="./index.html"><span aria-hidden="true">‹</span> 返回游戏</a>
   </header>
 
   <section class="card">
@@ -107,6 +113,14 @@
   var $ = function (id) { return document.getElementById(id); };
   var els = { origin: $('origin'), net: $('net'), oldCaches: $('oldCaches'), swState: $('swState'), target: $('target'), engine: $('engine'), stage: $('stage'), progressText: $('progressText'), bar: $('bar'), detail: $('detail'), status: $('status'), start: $('start'), retry: $('retry'), go: $('go'), log: $('log') };
   var running = false, latest = null, reg = null, attempt = 0, activeWatch = null, lastVersionState = {};
+  var backGame = $('back-game');
+  backGame.href = new URL('index.html', ROOT).href;
+  backGame.addEventListener('click', function (event) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (running && els.go.hidden && !window.confirm('修复尚未完成，现在返回游戏吗？离开后可能需要重新打开救援页继续修复。')) return;
+    location.replace(backGame.href);
+  });
   els.origin.textContent = location.host + (rootPath || '/');
   els.net.textContent = navigator.onLine ? '在线' : '离线';
   function log(text) {
