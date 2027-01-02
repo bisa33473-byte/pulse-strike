@@ -1,79 +1,79 @@
 {
   "schema": 1,
-  "version": "8.6.0",
-  "build": "20270102-38",
-  "notes": "雾桥疑兵 · 真假桥响、可跳过的战场预告与精简对战界面",
-  "generatedAt": "2027-01-02T04:41:03.607Z",
+  "version": "8.7.0",
+  "build": "20270102-39",
+  "notes": "战场脉冲 · 底部十键指令栏、地图点选与格挡、破盾、闪避、预判反馈",
+  "generatedAt": "2027-01-02T05:24:20.270Z",
   "files": [
     {
       "url": "./index.html",
       "size": 83185,
-      "sha256": "895aac7b123cc12557670b489a29727ca9ba7d0ef5c6e5705053bba59e25cf75"
+      "sha256": "f78f08b395241a766fe192f7be2e41cc87171e0d35193fedb9ed4ea0e902c269"
     },
     {
-      "url": "./style.css?v=8.6.0",
-      "size": 187431,
-      "sha256": "0014f125fe9dc8755c85c7d71b3c16aa7274c86b271b90608ea1a89f3e74a18d"
+      "url": "./style.css?v=8.7.0",
+      "size": 202771,
+      "sha256": "d4ce541d552d03465abe00b482297581cfe279ce5da46ced2a9ffcf256f89c55"
     },
     {
-      "url": "./updater.js?v=8.6.0",
+      "url": "./updater.js?v=8.7.0",
       "size": 42386,
-      "sha256": "698457ba7aed344ad39e5e70156f709fd7f508a577cd9ae3fb25b8cedcd929bf"
+      "sha256": "f556e6cefac0a4bb660bc50e4b02f61980ab98c1d9a453c81d103c3bb4ab7a3b"
     },
     {
-      "url": "./pwa.js?v=8.6.0",
+      "url": "./pwa.js?v=8.7.0",
       "size": 22891,
-      "sha256": "e60cf153795a52e1ed34039822051562f67ce7381d32d20e929da36d99786fd9"
+      "sha256": "946123b28269ba9cf8cfa1ec540758921a703dc1b0115b5144980e97bc196635"
     },
     {
-      "url": "./network.js?v=8.6.0",
+      "url": "./network.js?v=8.7.0",
       "size": 93612,
-      "sha256": "e15d8b977fb4d503e078ae600fab06492d9236cb6a34f7b443ebd12afed8a35d"
+      "sha256": "cf29fcb8e2c2537d6b0801a92cc42b35bc1106dbddc7a48522032fb04307ad68"
     },
     {
-      "url": "./network-diagnostics.js?v=8.6.0",
+      "url": "./network-diagnostics.js?v=8.7.0",
       "size": 28980,
-      "sha256": "77ba67ff308c6b63e7072dfe8d11c2dedab30f551ea8efb1a11e41884ede4ea1"
+      "sha256": "d99cac89611fd6a30ca2052daf238ab2811a6f37629ed030e2459cdeeed2c8cb"
     },
     {
-      "url": "./geology.js?v=8.6.0",
+      "url": "./geology.js?v=8.7.0",
       "size": 125688,
       "sha256": "70fbdd3fe9195a020eebbbe77d45682c70b2bd73ad5f226b1ff5d5ec1422333c"
     },
     {
-      "url": "./content-v82.js?v=8.6.0",
+      "url": "./content-v82.js?v=8.7.0",
       "size": 79986,
       "sha256": "c0361ff1001b674d3b267216f3814e37a1f83676546862fedf8cbff6f7d567c6"
     },
     {
-      "url": "./boundary-ui.js?v=8.6.0",
+      "url": "./boundary-ui.js?v=8.7.0",
       "size": 120702,
       "sha256": "a1d92127505bde58678468e952462fa1b4754684bb1ab84ebac052d0a5698f8b"
     },
     {
-      "url": "./boundary-ui.css?v=8.6.0",
+      "url": "./boundary-ui.css?v=8.7.0",
       "size": 4714,
       "sha256": "e18707db29c4d03d3f49acf3bbdb809660a438b9a659c6df5b2cef219c77af22"
     },
     {
-      "url": "./script.js?v=8.6.0",
-      "size": 815491,
-      "sha256": "84da075e9a7e846d97cdeda3b93f2a48c467a08c2c5f7b48f0584bfcbebd539d"
+      "url": "./script.js?v=8.7.0",
+      "size": 826983,
+      "sha256": "e1fd7d743f4282eb566128582ccc9b8c9934833a78c78ece6901ed1155d44cde"
     },
     {
-      "url": "./account.js?v=8.6.0",
+      "url": "./account.js?v=8.7.0",
       "size": 44174,
-      "sha256": "837e2c2444b96f99aef261b41ac72f23828d8dc3df9c810bfab7f9ebe20ba3f6"
+      "sha256": "8d88845f28b911a440d99ce953755f46e68ddbd5c3d88fb5da57de75855982ad"
     },
     {
-      "url": "./social.js?v=8.6.0",
+      "url": "./social.js?v=8.7.0",
       "size": 30850,
       "sha256": "04eb99e060e7501215ebc8fc0ee1bb6432ae7e61963f9a0961d55e0607cb3cdc"
     },
     {
       "url": "./devhub.html",
-      "size": 87083,
-      "sha256": "672176971314a6d0c4c930ba84ae538fb6e2f0682e83d549a40156c949de7c7a"
+      "size": 87359,
+      "sha256": "ee3172a0749f648fe2053213249fb64ddb318c2ff29576cd67234012dc440a62"
     },
     {
       "url": "./manifest.webmanifest",
