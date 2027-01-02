@@ -2703,3 +2703,63 @@ body:has(#front .fgame .ftip) #ps-net-diag{display:none}
 #front .replay84 article b{color:#8bf5e2}
 #front .replay84 article span{font-size:13px;color:#b6cadb;margin-right:12px}
 #front .replay84 em,.replaySound{font-style:normal;color:#ffda8e}
+
+/* V8.5 · 分级训练 */
+#front #fpop:has(.academy85,.guide85,.trainingActions){
+ width:min(94vw,550px,100vw - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px) - 16px);
+ max-height:calc(96dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+ padding:0 15px 14px;background:#0b1b2b
+}
+#front #fpop:has(.academy85,.guide85,.trainingActions)>.frow{position:sticky;top:0;z-index:3;padding:10px 0;margin:0;background:#0b1b2b}
+#front #fpop:has(.academy85,.guide85,.trainingActions) h2{font-size:19px}
+#front #fpop:has(.academy85,.guide85,.trainingActions) .ftool{width:39px;height:39px}
+.academy85,.guide85,.trainingActions{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.academy85 nav,.guide85 nav,.academyLinks,.guideTools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+#front .academy85 nav button,#front .guide85 button,#front .academyLinks button{
+ display:flex;align-items:center;justify-content:center;gap:4px;min-height:40px;font-size:14px;letter-spacing:0;padding:5px 0;min-width:0;
+ background:#142b3f;border:1px solid #28475c;color:#c5ddea;border-radius:8px
+}
+#front .academy85 nav button[aria-pressed=true],#front .guide85 nav button[aria-pressed=true]{background:#14443f;color:#a0ffea;border-color:#61d4ba;font-weight:750}
+.trackProgress{display:flex;align-items:center;gap:12px;font-size:13px;color:#bbd9e8;margin:1px 2px}
+.trackProgress progress{flex:1;display:block;min-width:0;height:6px;border:0;border-radius:10px;overflow:hidden;background:#264256;accent-color:#70e7ca}
+.trackProgress progress::-webkit-progress-bar{background:#264256}
+.trackProgress progress::-webkit-progress-value{background:linear-gradient(90deg,#50d8bf,#ffe193);border-radius:10px}
+.lessonHero,.lessonSummary{isolation:isolate;position:relative;overflow:hidden;background:radial-gradient(ellipse at top right,#22645c66,transparent 65%),linear-gradient(110deg,#17384b,#0b2636);border:1px solid #407a82;border-radius:14px;padding:14px}
+#front .lessonHero small{display:block;color:#ffda95;font-size:13px;font-weight:700}
+#front #fpop .lessonHero h3,#front #fpop .lessonSummary h3{font-size:21px;color:#f4fffc;line-height:1.3;margin:5px 0 0}
+#front #fpop .lessonHero p,#front #fpop .lessonSummary p{font-size:15px;line-height:1.5;color:#d6edf4;margin:6px 0 12px}
+#front .lessonHero .fprimary{min-height:44px;font-size:17px;letter-spacing:.04em;margin:0}
+.lessonBadge{position:absolute;z-index:-1;top:-11px;right:-7px;width:102px;aspect-ratio:1;display:grid;place-items:center;color:#78e1ce35;transform:rotate(13deg)}
+.lessonBadge:before,.lessonBadge:after{content:"";position:absolute;inset:0;border:2px dashed;border-radius:50%}
+.lessonBadge:after{inset:10px;border-style:solid}
+#front .lessonBadge svg{height:52%;width:52%}
+.lessonRows{display:grid;gap:6px}
+#front .academy85 .lessonRow{display:flex;align-items:center;width:100%;gap:10px;padding:10px;min-height:60px;text-align:left;border:1px solid #2c465c;border-radius:10px;background:#102438;color:#e8f6fc;letter-spacing:0}
+#front .academy85 .lessonRow:hover,#front .academy85 .lessonRow:focus-visible{border-color:#73e5d5;background:#18384b}
+.lessonRow>span:nth-child(2){flex:1;min-width:0}
+.lessonIcon{width:32px;height:32px;border-radius:9px;background:#203b51;color:#9dd2f0;display:grid;place-items:center;flex:none}
+#front .lessonIcon svg{width:21px;height:21px}
+#front .lessonRow b{display:block;font-size:15px;font-weight:650;line-height:1.35}
+#front .lessonRow small{display:block;font-size:13px;line-height:1.45;color:#bbd1de;margin-top:3px}
+#front .lessonState{font-size:12px;color:#ffdb99;white-space:nowrap}
+#front .isDone .lessonState,.isDone .lessonIcon{color:#84edd4}
+.academyLinks,.guide85 nav{grid-template-columns:repeat(3,minmax(0,1fr))}
+#front .academyLinks button,#front .guide85 .guideTools button{font-size:13px;background:transparent}
+#front .academyLinks svg{width:16px;height:16px}
+#front .trainingNote,#front .guide85 #learnHit{color:#abc4d5;font-size:12px;line-height:1.5}
+#front .guide85 #learnQuery{margin:0}
+#front .guide85 .guideTools{grid-template-columns:repeat(auto-fit,minmax(23%,1fr))}
+#front .guide85 .tBook[hidden]{display:none}
+#front .lessonSummary .lessonIcon{float:right;color:#ffdc9a}
+#front #fpop .lessonSummary p{margin-bottom:0}
+#front .trainingActions{margin-top:12px;gap:6px}
+#front .trainingActions button{margin:0;letter-spacing:0;font-size:15px;min-height:43px}
+@media(max-width:380px),(max-height:440px){
+ #front #fpop:has(.academy85,.guide85,.trainingActions){padding:0 10px 10px}
+ #front #fpop:has(.academy85,.guide85,.trainingActions)>.frow{padding:5px 0}
+ #front .academy85 nav button,#front .guide85 button{font-size:13px}
+ #front .lessonHero{padding:10px}
+ #front .academy85 .lessonRow{padding:8px;gap:7px}
+ #front .academyLinks svg{display:none}
+ .academy85,.guide85{gap:7px}
+}

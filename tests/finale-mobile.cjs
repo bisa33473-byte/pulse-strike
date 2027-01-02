@@ -11,7 +11,7 @@ const url=require('node:url').pathToFileURL(require('path').resolve(process.env.
   const round=n=>p.locator('.fbrief b').filter({hasText:'第 '+n+' 回合'}).waitFor();
 
   // 实操 12：红 1 撤离 → 震裂开路 → 木桥浅河疾行 → 有效进攻抵消衰竭。
-  await click('academy');await click('workshop:finale');await round(16);
+  await click('academy');await click('track:field');await click('workshop:finale');await round(16);
   await click('act:guard');await move('1,0');await click('lock');await round(17);
   await click('act:stone');await click('stoneOp:crack');await move('1,0');
   assert((await p.locator('[data-f="lock"]:visible').innerText()).includes('/1 AP'));

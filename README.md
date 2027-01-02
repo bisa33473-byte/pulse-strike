@@ -1,5 +1,14 @@
 # 圣魔机缘 · 焦土战线（Pulse Strike）
 
+## V8.5.0 第一次交手
+
+- 新手训练分为基础教程、进阶教程、专项训练、读招挑战。原 13 章实操和 3 个独立局面均可直接选择。训练结束会回顾本课关键判断并推荐下一课。
+- 第一课在第 4 轮结束。可选的「两发子弹」自测使用真实战斗结算，教官先锁定射击。玩家自己选择行动，只要本轮没有受到伤害就算达成目标。通过后可进入单机演练设置，创建新局时沿用旧存档覆盖确认。
+- 训练记录单独保存在本机 `ps.front2.trainingProgress`，记录已完成的课和推荐入口。中途退出从该课开头重练。第二课可单独启动，重建前 4 轮局面不会把第一课标为完成。
+- 51 节文字教程按 5 个主题筛选，搜索覆盖所有章节。保留原编号、图鉴和小题。经典模式、实战数值与联机协议 92/93 保持原样。
+- 设计参考了[《帝国时代 IV》的入门任务和专项挑战](https://www.ageofempires.com/news/quickstart-guide-age-of-empires-iv/)、[Chess.com 的学习路径与自选课程](https://support.chess.com/en/articles/8609703-how-do-lessons-work-on-chess-com)和[《万智牌：竞技场》的跳过教程功能](https://magic.wizards.com/en/mtgarena/getting-started)。首课长度与自测条件是本项目的设计选择，仍需真人试玩验证。
+- 回归检查可运行 `node tests/academy85.cjs`、`node tests/duel83-mobile.cjs` 和 `node tests/tutorial.cjs`。浏览器测试使用隔离的 Playwright 上下文。
+
 ## V8.4.0 高光时刻
 
 - 修复 V8.3.0 离线更新停在 25/26 的问题。旧工作区的 `boundary-ui.css` 是 CRLF（4,925 字节），Git 中是 LF（4,714 字节）。现在 CSS 统一 LF，生成清单时拒绝 CRLF。下载或补齐 CSS 时仅在大小不符时尝试恢复换行，仍需与清单的大小和 SHA-256 完全相符。校验失败保留旧版缓存。

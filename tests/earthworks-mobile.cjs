@@ -9,7 +9,7 @@ const url=require('node:url').pathToFileURL(require('path').resolve(process.env.
  const click=id=>p.locator('[data-f="'+id+'"]:visible').last().tap();
  const move=k=>p.locator('#fbig [data-cell="'+k+'"]').first().tap();
  // 实操 11：震裂 → 走新路 → 拆桥 → 涉浅河 → 抢修。
- await click('academy');await click('workshop:earth');
+ await click('academy');await click('track:field');await click('workshop:earth');
  await p.locator('.fbrief b').filter({hasText:'第 1 回合'}).waitFor();
  await click('act:stone');
  for(const mode of ['auto','build','repair','crack'])assert(await p.locator('[data-f="stoneOp:'+mode+'"]:visible').count(),'stone submenu '+mode);

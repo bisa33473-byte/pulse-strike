@@ -122,6 +122,7 @@ async function main() {
     await page.goto(URL);
     await page.waitForTimeout(800);
     await click(page, 'academy');
+    await click(page, 'track:field');
     await click(page, 'workshop:river');
     await page.locator('.fbrief b').filter({ hasText: '第 1 回合' }).waitFor({ timeout: 6000 });
     await click(page, 'act:guard');

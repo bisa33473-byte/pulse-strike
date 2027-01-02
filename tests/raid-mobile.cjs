@@ -14,7 +14,7 @@ const url=require('node:url').pathToFileURL(require('path').resolve(__dirname,'.
   assert.match(await newest.textContent(),new RegExp(require('../version.json').version.replaceAll('.', '[.]')));
   assert.match(await newest.locator('time').textContent(),/[0-9]+:[0-9]+:[0-9]+/);
   await click('close');
-  await click('academy');await click('workshop:raid');
+  await click('academy');await click('track:field');await click('workshop:raid');
   async function layout(){
    for(const [width,height,top,bottom,side] of [[320,568,20,0,0],[667,320,0,0,0],[844,390,0,21,54],[393,852,59,34,0]]){
     await p.setViewportSize({width,height});await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:{top,bottom,left:side,right:side}});

@@ -8,7 +8,7 @@ const url=require('node:url').pathToFileURL(require('path').resolve(process.env.
  p.setDefaultTimeout(3800);await p.route(/^https?:/,r=>r.abort());await p.goto(url);
  const click=id=>p.locator('[data-f="'+id+'"]:visible').last().tap();
  const move=k=>p.locator('#fbig [data-cell="'+k+'"]').first().tap();
- await click('academy');await click('workshop:forge');
+ await click('academy');await click('track:field');await click('workshop:forge');
  for(const [i,a,k] of [[1,'stone'],[2,'reload'],[3,'reload','1,0'],[4,'shoot'],[5,'guard','2,0']]){
   await p.locator('.fbrief b').filter({hasText:'第 '+i+' 回合'}).waitFor();
   await click('act:'+a);if(k)await move(k);
