@@ -63,7 +63,7 @@ for(const [action,damage] of [['spike',2],['shoot',0]]){
  const {a,play}=duel({ammo:0},{pos:'1,1'},{'1,0':'wood'});
  play({a:'guard',to:'2,0',rush:true});assert.deepEqual([a.ap,a.shield],[2,1]);
 }
-for(const [to,damage] of [['2,0',5],['3,0',4],['4,0',2]]){
+for(const [to,damage] of [['2,0',5],['3,0',3],['4,0',2]]){
  const {b,play}=duel({}, {pos:'1,0'});play({a:'shoot',aim:'2,0',n:4},{a:'dash',to});assert.equal(b.hp,10-damage,to);
 }
 {

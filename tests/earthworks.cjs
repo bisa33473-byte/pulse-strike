@@ -45,8 +45,8 @@ for(const [mode,label] of [['team','分队'],['coop','讨伐']]){
  F.apply(g,'a',{type:'start'});
  assert(!Object.values(g.map).some(t=>['river','swell','bridge','broken','cliff'].includes(t)),label+' must keep old terrain rules');
 }
-assert.equal(F.create('free','甲','a').protocol,90);
-assert.equal(F.create('coop','甲','a').protocol,91);
+assert.equal(F.create('free','甲','a').protocol,92);
+assert.equal(F.create('coop','甲','a').protocol,93);
 // 审查复现：只有零星草甸的边界图也必须落成完整浅河/木桥/双裂崖。
 {
  const saved=Math.random;

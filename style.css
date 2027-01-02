@@ -2639,3 +2639,43 @@ dialog.ps-pwa-modal::backdrop {
 @keyframes crumble8{from{fill:#ffddb4;stroke:#ff7656;stroke-width:9}to{fill:#101022;stroke:#885670;stroke-width:3}}@media(prefers-reduced-motion:no-preference){.newRuin{animation:crumble8 .7s ease-out both}}
 @keyframes mist8{from{transform:translateY(4px);opacity:.55}to{transform:translateY(-2px);opacity:1}}
 @media(prefers-reduced-motion:no-preference){.smoke8{animation:mist8 .9s ease-out 1}}
+
+/* V8.3 · 训练指令与近距离情报。文字、金框与形状一起提示，不依赖动画。 */
+#front .fgame .fmap button.ftip{
+  display:flex;align-items:center;gap:12px;flex:none;width:100%;min-width:0;
+  padding:11px 14px;border:0;border-top:1px solid #ffda82;border-radius:0;
+  background:linear-gradient(100deg,#372a1c,#192737 64%);box-shadow:inset 4px 0 #ffd477;
+  text-align:left;white-space:normal;letter-spacing:normal;color:#fff8ea;
+  font:500 16px/1.4 system-ui,"Microsoft YaHei",sans-serif;
+}
+#front .ftip .fStep{color:#2b2114;background:#ffda84;padding:4px 7px;border-radius:6px;
+  font:800 13px/1.35 system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+#front .ftip .fInstruction{flex:1;min-width:0;display:grid;gap:2px}
+#front .ftip .fInstruction strong{font-size:19px;line-height:1.3;font-weight:800;color:#ffdc88}
+#front .ftip .fWhy{border:1px solid #dfbf82;color:#ffe0a1;text-align:center;border-radius:50%;font:bold 16px/24px system-ui;width:26px}
+#front .fgame .fCue:enabled{outline:3px solid #ffdb78;outline-offset:-3px;box-shadow:inset 0 0 0 4px #442912,0 0 10px #ffcf6344}
+#front .fcrew button.fTell{display:flex;min-height:27px;padding:3px 9px;line-height:1.25;font-size:13px;background:#17344a;color:#e2f7ff;white-space:nowrap}
+#front .fcrew button.fReady{background:#41321f;color:#ffde96;border-color:#ffce72}
+#front .fgame .fstats button[data-f="cast"].sel{background:#ffdb84;color:#2a2013;border-color:#fff0bd}
+@media(max-width:530px),(max-height:680px){
+  #front .fgame .fmap button.ftip{padding:8px 10px;gap:9px;font-size:15px}
+  #front .ftip .fInstruction strong{font-size:17px}
+  #front .ftip .fStep{font-size:12px;padding:3px 6px}
+}
+@media(max-height:630px),(max-width:350px){
+  #front .fgame .fmap button.ftip{padding:6px 9px;gap:7px;line-height:1.3;font-size:14px}
+  #front .ftip .fInstruction strong{font-size:16px}
+  #front .ftip .fWhy{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  #front .fgame .fCue:enabled{animation:none}
+}
+
+/* 训练时为操作栏留出空间，联网诊断在离开训练时自动恢复。 */
+body:has(#front .fgame .ftip) #ps-net-diag{display:none}
+#front .fgame .fstats button[data-f="cast"]{white-space:nowrap;width:auto;flex:none;min-width:max-content;padding:5px 7px;font-size:13px}
+#front .fgame .fmap .fAimCue{stroke:#ffe27a;stroke-width:5px;fill:#ffbd284a}
+#front .fgame .fmap .fTarget83{pointer-events:none}
+@media(max-width:360px){
+ #front .fgame .fstats:has([data-f="cast"]) .vMeter div:first-child{font-size:10px;letter-spacing:0}
+}

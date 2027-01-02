@@ -14,7 +14,7 @@
  *   - meleeConnected + cross-river shooting / cross-river spike
  *   - shoal water sound through hunt/hear and quick/listen (sneak cannot stay silent)
  *   - view/watch edge & bridgeHp filtering, known-but-not-visible memory
- *   - protocol 90 (free/team) / 91 (coop), old 88/89 rejected
+ *   - protocol 92 (free/team) / 93 (coop), old 88/89 rejected
  *   - legacy tile maps without boundary edges still follow old terrain rules
  *   - finaleCounts current vs worst, fracture >=14 & no bridge-only lifeline, makeRift, evacuate
  *
@@ -1328,19 +1328,19 @@ test('view at end must not expose hidden per-round bridge hp in history', () => 
 // ===========================================================================
 section('10. protocol');
 // ===========================================================================
-test('create and network expectedProtocol: free/team 90, coop 91; old 88/89 rejected', () => {
-  assert.equal(F.create('free', '甲', 't1').protocol, 90);
-  assert.equal(F.create('team', '甲', 't1').protocol, 90);
-  assert.equal(F.create('coop', '甲', 't1').protocol, 91);
+test('create and network expectedProtocol: free/team 92, coop 93; old 88/89 rejected', () => {
+  assert.equal(F.create('free', '甲', 't1').protocol, 92);
+  assert.equal(F.create('team', '甲', 't1').protocol, 92);
+  assert.equal(F.create('coop', '甲', 't1').protocol, 93);
   const I = NET._internals;
   assert.equal(typeof I.expectedProtocol, 'function');
-  assert.equal(I.expectedProtocol({ mode: 'free' }), 90);
-  assert.equal(I.expectedProtocol({ mode: 'team' }), 90);
-  assert.equal(I.expectedProtocol({ mode: 'coop' }), 91);
-  assert.equal(I.checkProtocol({ mode: 'free', protocol: 90 }), true);
-  assert.equal(I.checkProtocol({ mode: 'team', protocol: 90 }), true);
-  assert.equal(I.checkProtocol({ mode: 'coop', protocol: 91 }), true);
-  for (const [mode, protocol] of [['free', 88], ['team', 89], ['free', 91], ['coop', 90], ['coop', 89], ['free', 87]]) {
+  assert.equal(I.expectedProtocol({ mode: 'free' }), 92);
+  assert.equal(I.expectedProtocol({ mode: 'team' }), 92);
+  assert.equal(I.expectedProtocol({ mode: 'coop' }), 93);
+  assert.equal(I.checkProtocol({ mode: 'free', protocol: 92 }), true);
+  assert.equal(I.checkProtocol({ mode: 'team', protocol: 92 }), true);
+  assert.equal(I.checkProtocol({ mode: 'coop', protocol: 93 }), true);
+  for (const [mode, protocol] of [['free', 90], ['team', 90], ['coop', 91], ['free', 88], ['team', 89], ['free', 93], ['coop', 92], ['coop', 89], ['free', 87]]) {
     assert.throws(() => I.checkProtocol({ mode, protocol }), /请用同一版本新建房间/, mode + '/' + protocol + ' must be rejected');
   }
   // a real created game passes the protocol check
