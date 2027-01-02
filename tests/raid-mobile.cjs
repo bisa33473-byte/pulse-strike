@@ -42,6 +42,9 @@ const url=require('node:url').pathToFileURL(require('path').resolve(__dirname,'.
   await click('exit');await click('home');await click('continue');await p.locator('.raidHUD').waitFor();
   for(let i=0;i<71;i++){
    if(await p.locator('.raidReport').count())break;
+   if(await p.locator('#fpop[open] #effectPreview').count()){
+    assert.match(await p.locator('#effectPreview').innerText(),/下轮/);await click('skipEffect')
+   }
    await click('lock');
   }
   await p.locator('.raidReport').waitFor();

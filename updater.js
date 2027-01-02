@@ -1,4 +1,4 @@
-/* Pulse Strike (焦土战线) — Unified automatic updater (v8.5.0)
+/* Pulse Strike (焦土战线) — Unified automatic updater (v8.6.0)
  *
  * One state machine owns checking, background download, cache verification, safe activation and reload.
  * It deliberately does NOT own cache writes: sw.js writes/verifies file-by-file and publishes real progress
@@ -9,7 +9,7 @@
   'use strict';
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
-  const APP_VERSION = window.__PS_APP_VERSION__ || '8.5.0';
+  const APP_VERSION = window.__PS_APP_VERSION__ || '8.6.0';
   const IS_LAN = document.documentElement.dataset.frontLan === '1';
   const SW_URL = './sw.js';
   const VERSION_URL = './version.json';

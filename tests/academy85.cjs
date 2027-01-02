@@ -7,7 +7,7 @@ const courses={
  basic:['lesson','duel:3','advanced','tideLesson'],
  next:['drill','hunter','workshop:aid','workshop:terrain','workshop:motion'],
  field:['workshop:river','workshop:earth','workshop:forge','workshop:finale','workshop:raid'],
- read:['duel:0','duel:1','duel:2']
+ read:['duel:0','duel:1','duel:2','duel:4']
 };
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_PATH});
@@ -88,6 +88,6 @@ const courses={
   }
   assert.equal(await p.evaluate(()=>localStorage.getItem('ps.front8.solo')),saved);
   assert.deepEqual(errors,[]);
-  console.log('Academy OK: all 17 entries, 51 help sections, self-check failure and two wins, progress, old save and four layouts');
+  console.log('Academy OK: all 18 entries, 51 help sections, self-check failure and two wins, progress, old save and four layouts');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -33,6 +33,11 @@ async function checkLayout(p){
   if(process.env.PREVIEW && (width===393||width===320||width===667))await p.screenshot({path:'.layout-'+width+'.png'});
   const bad=await p.evaluate(({width,height,top,bottom,side})=>{
    const issues=[];
+   const dock=document.querySelector('.duel86 .netSpace'),badge=document.getElementById('ps-net-diag');
+   if(dock?.offsetWidth&&badge?.dataset.watching==='1'){
+    const area=dock.getBoundingClientRect(),pos=badge.getBoundingClientRect();
+    if(pos.bottom>area.bottom+3||pos.top<area.top-2||pos.right>area.right+1)issues.push(['network badge',pos.top,area.top])
+   }
    for(const n of document.querySelectorAll('.fgame header button,.fbrief button,.vMeter,.fcmds button,.forder button,#fbig,.fcrew')){
     const r=n.getBoundingClientRect();
     if(!r.width||r.left<side-1||r.right>width-side+1||r.top<top-1||r.bottom>height-bottom+1)issues.push([n.dataset.f||n.className,r.x,r.y,r.width,r.height]);

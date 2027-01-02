@@ -2763,3 +2763,126 @@ body:has(#front .fgame .ftip) #ps-net-diag{display:none}
  #front .academyLinks svg{display:none}
  .academy85,.guide85{gap:7px}
 }
+
+/* V8.6 · 战场预告只占用本机界面，指令栏与训练提示保持各自的布局。 */
+body:has(#front .fgame,#front .fhome) #ps-net-diag[data-watching="0"]{display:none!important}
+#front .fhome .fstack{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:min(100%,370px)}
+#front .fhome .fstack>:is(.flesson,.fresume,.frow){grid-column:1/-1}
+#front .fhome .fstack>button{border-radius:9px;letter-spacing:.04em;font-size:clamp(14px,4vw,17px);padding-inline:5px;gap:6px;min-height:50px}
+#front .fhome .fstack>.flesson{color:#cff6ed;border-color:#72b6b35e;font-size:15px;min-height:42px}
+#front .fhome .fstack>.fresume{min-height:38px;font-size:14px}
+#front .fhome .fstack .frow{gap:1px;justify-content:space-between}
+#front .fhome .fstack .frow button{flex:0 0 auto;min-width:0;font-size:clamp(12px,3.4vw,14px);padding:6px 3px}
+#front .fhome .fstack .frow:before{display:none}
+#front .fhome .fdevlog{width:min(100%,370px);max-width:370px;background:none;box-shadow:none;border:0;border-top:1px solid #aacad536;border-radius:0;padding:6px 0;margin-top:6px}
+#front .fhome .releaseLink{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:4px;font-size:13px;color:#bed1dc;letter-spacing:0;background:none;border:0}
+#front .fhome .releaseLink small{color:#f5cc8f;flex:none;font-size:13px}
+#front .fhome .releaseLink span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#front .fhome .fhero p{letter-spacing:.16em;color:#e2f4ff}
+@media(max-width:1024px){
+ #front .fhome .fhero{padding-top:clamp(28px,12dvh,155px)}
+ #front .fhome .fdevlog{margin-inline:auto}
+ #front .fhome .fhero section{margin-bottom:6dvh}
+}
+@media(max-height:650px){
+ #front .fhome .fhero{padding-top:8px}
+ #front .fhome .fhero section{margin-bottom:4px}
+ #front .fhome .fstack{gap:5px}
+ #front .fhome .fstack>button,#front .fhome .fstack>.flesson{min-height:38px}
+}
+#front .duel86 .battleBar,#front .duel86 .battleRoom{display:flex;align-items:center;gap:clamp(6px,1vw,14px);min-width:0}
+#front .duel86 .battleBar{padding:6px 0}
+#front .duel86 .netSpace{display:none}
+@media(max-width:760px) and (orientation:portrait){#front .duel86 .battleRoom .netSpace{display:block;flex:1;height:30px}}
+#front .duel86 .battleBar .fbrief{flex:1;min-width:0;background:none;border:0;padding:0;justify-content:flex-start;gap:clamp(6px,1vw,14px)}
+#front .duel86 .battleBar .fbrief b{white-space:nowrap;color:#ffe3a7}
+#front .duel86 .battleBar .tBrief{flex:0 1 auto;min-width:0;padding:5px 2px;color:#aceaed;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#front .duel86 .battleBar .tScan{flex:none;color:#95f8df;background:#13474788;border-color:#488786;border-radius:8px}
+#front .duel86 .fplay{display:flex;position:relative;gap:0;min-height:0}
+#front .duel86 .fmap{position:relative;flex:1;min-width:0;border-color:#45637999;background:#0b2033b0}
+#front .duel86 .fviewport{background:radial-gradient(ellipse at center,#0c2b3bd9 12%,#051326df 96%),var(--world) center/cover}
+#front .fgame.duel86 .fplay aside{display:block;position:absolute;inset:8px auto auto 8px;pointer-events:none;border:none;background:transparent;padding:0;width:auto;height:auto;z-index:2;overflow:visible}
+#front .fgame.duel86 .fplay aside .fmini{display:block;pointer-events:auto;margin:0;width:clamp(68px,19vw,135px);height:clamp(51px,14vw,100px);border:1px solid #6b98ae75;border-radius:10px;background:#081827dc}
+#front .duel86 .duelContacts{position:absolute;z-index:2;display:flex;right:8px;top:8px;max-width:68%;overflow-x:auto;scrollbar-width:none;gap:6px}
+#front .duel86 .duelContacts button{min-height:30px;flex:none;white-space:nowrap;background:#281c2aed;color:#ffdec1;border:1px solid #c7896a91;border-radius:7px;font-size:13px;padding:4px 8px}
+#front .duel86 .duelContacts .near{background:#591f30f5;border-color:#eb8969}
+#front .duel86 .duelContacts b{color:#ffb890}
+#front .duel86 .duelContacts+.fviewport .zChip{top:43px}
+#front .duel86 .fSense .soundHint{pointer-events:auto;white-space:nowrap;display:flex;align-items:center;gap:6px;background:#092333f7;border:1px solid #77bcd486;border-radius:7px;color:#d8f5ff;font-size:13px;padding:5px 9px;min-height:32px}
+#front .duel86 .soundHint .fico,#front .duel86 .fintel .fico{width:16px;height:16px;flex:none}
+#front .duel86 .fSense .falseAlarm{color:#83e0d6}
+#front .duel86 .fSense .verifiedStep{color:#ffbb87}
+#front .duel86 .finspect{background:#0c2032e8;border-color:#44627875;min-height:34px}
+#front .duel86 .fdock{border-color:#406077aa;background:linear-gradient(155deg,#142c40,#081727)}
+#front .duel86 .fintel{background:transparent}
+#front .duel86 .fintel button[data-f="log"]{display:flex;align-items:center;gap:7px;min-width:0;color:#c4e6ef;text-align:left;justify-content:flex-start;background:none}
+#front .duel86 .fintel button span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#front .duel86 .fcmds button:not(.sel):not(.fCue):not(.link7){background:#20395199;border:1px solid #62839a45;box-shadow:none}
+#front .duel86 .fcmds button.sel{color:#dbfff8;background:linear-gradient(150deg,#1b5c64,#103844);border-color:#66dac7;box-shadow:inset 0 -2px #64e0cb}
+#front .duel86 .fcmds button:disabled{opacity:.5}
+#front .duel86 .forder .fprimary{border-radius:9px;box-shadow:0 3px 12px #0002}
+@media(min-width:1050px) and (min-height:660px){
+ #front .duel86 .fintel{gap:2px}
+ #front .duel86 .fintel button{min-height:28px}
+ #front .duel86 .fstats{padding:7px 0 10px;border-bottom:1px solid #4875916b}
+ #front .duel86 .fcmds button{font-size:16px}
+}
+@media(max-width:760px),(max-height:540px){
+ #front .duel86 .battleBar{gap:5px;padding:4px 0;flex-wrap:wrap}
+ #front .duel86 .battleBar .fgroup,#front .duel86 .battleBar .fbrief{gap:4px}
+ #front .duel86 .battleBar .ftool{width:32px;height:32px;min-height:32px}
+ #front .duel86 .battleBar .fbrief b{font-size:13px}
+ #front .duel86 .battleBar .tBrief{flex:1;font-size:12px}
+ #front .duel86 .battleBar .battleRoom{order:3;flex-basis:100%;justify-content:flex-end;max-height:32px}
+ #front .duel86 .battleBar:has(.fPhaseTag) .fbrief{order:4;flex-basis:100%}
+ #front .duel86 .battleBar:has(.fPhaseTag) .battleRoom{order:0;flex:1}
+ #front .duel86 .fintel button[data-f="log"]{padding-left:1px}
+ #front .duel86 .duelContacts button{font-size:12px}
+}
+@media(orientation:landscape) and (max-height:540px){
+ #front .duel86 .battleBar .battleRoom{order:0;flex-basis:auto}
+ #front .fgame.duel86 .fplay aside .fmini{width:64px;height:48px}
+}
+#fpop:has(#effectPreview){max-width:min(460px,94vw);background:linear-gradient(150deg,#16334a,#091b2e 72%);border-color:#547489}
+#effectPreview figure{margin:12px 0;background:#05172780;padding:10px;border-radius:10px}
+#effectPreview svg{display:block;height:clamp(90px,23dvh,206px);max-width:100%;margin:auto}
+#effectPreview figcaption{text-align:center;color:#8ff4de;font-size:12px;margin-top:6px}
+#effectPreview figcaption span{color:#ffba87}
+#effectPreview .effectLine{margin:16px 0}
+#effectPreview .effectLine strong{font-size:18px;color:#ffe0a5}
+#effectPreview .effectLine p{font-size:15px;line-height:1.65;margin:5px 0;color:#e0edf4}
+#effectPreview .effectClock{height:3px;background:#79e3cf;margin:14px 0;transform-origin:left;animation:previewTime var(--duration) linear forwards}
+@keyframes previewTime{to{transform:scaleX(0)}}
+#fpop .effectActions{display:grid;grid-template-columns:1.24fr 1fr;gap:10px}
+#fpop .effectActions button{margin:0;min-height:44px;font-size:15px;padding:6px}
+@media(max-height:540px) and (orientation:landscape){
+ #fpop:has(#effectPreview){max-width:min(640px,94vw);width:94vw}
+ #effectPreview figure{float:left;width:38%;margin:0 16px 8px 0}
+ #effectPreview .effectClock,#effectPreview .effectActions{clear:both}
+}
+@media(prefers-reduced-motion:reduce){#effectPreview .effectClock{animation:none}}
+
+#front .duel86 .fSense .soundHint:focus-visible,#front .duel86 .battleBar button:focus-visible{outline:2px solid #ffe5a8}
+@media(max-width:430px){
+ #front .fhome .fbrand span{white-space:nowrap}
+ #front .fhome .fbrand small{letter-spacing:.06em;font-size:9px}
+ #front .fhome .fbrand{font-size:14px;letter-spacing:.09em;gap:5px}
+ #front .fhome .fbrand .fico{width:30px;height:30px}
+ #front .fhome header .fgroup{gap:4px}
+ #front .duel86 .fSense .soundHint{letter-spacing:0;font-size:12px;padding-inline:6px;gap:3px}
+}
+@media(max-width:355px){
+ #front .fhome .fbrand .fico{display:none}
+ #front .duel86 .fSense .soundHint{font-size:11px;padding-inline:5px}
+ #front .duel86 .fSense .soundHint .fico{display:none}
+ #front .duel86 .battleBar .fbrief b{font-size:12px;letter-spacing:0}
+ #front .duel86 .battleBar .tScan{padding-inline:5px}
+ #front .duel86 .battleBar .ftool{width:29px;height:30px;min-width:29px;min-height:30px}
+}
+@media(max-width:760px),(max-height:520px){
+ #fpop:has(#effectPreview) .effectActions{position:sticky;bottom:0;background:#091b2e;box-shadow:0 0 10px 6px #091b2e}
+}
+@media(prefers-reduced-motion:no-preference){
+ #effectPreview figure polygon[fill="#f9ad63"]{animation:effectHighlight 1.65s ease-in-out infinite alternate}
+ @keyframes effectHighlight{to{fill:#ffe396}}
+}

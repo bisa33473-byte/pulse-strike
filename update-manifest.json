@@ -1,79 +1,79 @@
 {
   "schema": 1,
-  "version": "8.5.0",
-  "build": "20270102-37",
-  "notes": "第一次交手 · 新手训练分级，4 轮入门后可选实战自测，按课记录进度",
-  "generatedAt": "2027-01-02T04:08:14.556Z",
+  "version": "8.6.0",
+  "build": "20270102-38",
+  "notes": "雾桥疑兵 · 真假桥响、可跳过的战场预告与精简对战界面",
+  "generatedAt": "2027-01-02T04:41:03.607Z",
   "files": [
     {
       "url": "./index.html",
-      "size": 83188,
-      "sha256": "5415d84dcd3905c58a6f2a3f4b701cbd5b653c32bfa59219ee185c72e0ea1a0e"
+      "size": 83185,
+      "sha256": "895aac7b123cc12557670b489a29727ca9ba7d0ef5c6e5705053bba59e25cf75"
     },
     {
-      "url": "./style.css?v=8.5.0",
-      "size": 178339,
-      "sha256": "7e326c1147185f2d23defb965970f33eea7c8954c8dd834f431e3a3a687aa421"
+      "url": "./style.css?v=8.6.0",
+      "size": 187431,
+      "sha256": "0014f125fe9dc8755c85c7d71b3c16aa7274c86b271b90608ea1a89f3e74a18d"
     },
     {
-      "url": "./updater.js?v=8.5.0",
+      "url": "./updater.js?v=8.6.0",
       "size": 42386,
-      "sha256": "16a460f724c671b2d58caad1b3cca62c51112fe5f863afc7df21e62915ddf61b"
+      "sha256": "698457ba7aed344ad39e5e70156f709fd7f508a577cd9ae3fb25b8cedcd929bf"
     },
     {
-      "url": "./pwa.js?v=8.5.0",
+      "url": "./pwa.js?v=8.6.0",
       "size": 22891,
-      "sha256": "d1c493d2e4a3f0d81c6503b10525e3b389685f5da365448f1ced00d25dd97ebe"
+      "sha256": "e60cf153795a52e1ed34039822051562f67ce7381d32d20e929da36d99786fd9"
     },
     {
-      "url": "./network.js?v=8.5.0",
+      "url": "./network.js?v=8.6.0",
       "size": 93612,
-      "sha256": "0be62c55cbd2550469f72d01d70959670c62e0aedd39f4133315e2c311ec4c48"
+      "sha256": "e15d8b977fb4d503e078ae600fab06492d9236cb6a34f7b443ebd12afed8a35d"
     },
     {
-      "url": "./network-diagnostics.js?v=8.5.0",
-      "size": 28254,
-      "sha256": "9aafc0dde2267ac0dfdb8688517bfc37da4a5c567545ce1422202b9939ca3f39"
+      "url": "./network-diagnostics.js?v=8.6.0",
+      "size": 28980,
+      "sha256": "77ba67ff308c6b63e7072dfe8d11c2dedab30f551ea8efb1a11e41884ede4ea1"
     },
     {
-      "url": "./geology.js?v=8.5.0",
+      "url": "./geology.js?v=8.6.0",
       "size": 125688,
       "sha256": "70fbdd3fe9195a020eebbbe77d45682c70b2bd73ad5f226b1ff5d5ec1422333c"
     },
     {
-      "url": "./content-v82.js?v=8.5.0",
+      "url": "./content-v82.js?v=8.6.0",
       "size": 79986,
       "sha256": "c0361ff1001b674d3b267216f3814e37a1f83676546862fedf8cbff6f7d567c6"
     },
     {
-      "url": "./boundary-ui.js?v=8.5.0",
+      "url": "./boundary-ui.js?v=8.6.0",
       "size": 120702,
       "sha256": "a1d92127505bde58678468e952462fa1b4754684bb1ab84ebac052d0a5698f8b"
     },
     {
-      "url": "./boundary-ui.css?v=8.5.0",
+      "url": "./boundary-ui.css?v=8.6.0",
       "size": 4714,
       "sha256": "e18707db29c4d03d3f49acf3bbdb809660a438b9a659c6df5b2cef219c77af22"
     },
     {
-      "url": "./script.js?v=8.5.0",
-      "size": 801913,
-      "sha256": "ca024104aecea2545d00e4c00291a27f5e6417eed8875e5f2ded4ad297791ca0"
+      "url": "./script.js?v=8.6.0",
+      "size": 815491,
+      "sha256": "84da075e9a7e846d97cdeda3b93f2a48c467a08c2c5f7b48f0584bfcbebd539d"
     },
     {
-      "url": "./account.js?v=8.5.0",
+      "url": "./account.js?v=8.6.0",
       "size": 44174,
-      "sha256": "13a9897243f4aee9cba4b4cda75500b78043280c5ac8bd5a08d927331ecdcb91"
+      "sha256": "837e2c2444b96f99aef261b41ac72f23828d8dc3df9c810bfab7f9ebe20ba3f6"
     },
     {
-      "url": "./social.js?v=8.5.0",
+      "url": "./social.js?v=8.6.0",
       "size": 30850,
       "sha256": "04eb99e060e7501215ebc8fc0ee1bb6432ae7e61963f9a0961d55e0607cb3cdc"
     },
     {
       "url": "./devhub.html",
-      "size": 86801,
-      "sha256": "e98e19a51557a39f6f8d3b8149b5bacfa4e3a2d412750d581ef49c1d073013b1"
+      "size": 87083,
+      "sha256": "672176971314a6d0c4c930ba84ae538fb6e2f0682e83d549a40156c949de7c7a"
     },
     {
       "url": "./manifest.webmanifest",

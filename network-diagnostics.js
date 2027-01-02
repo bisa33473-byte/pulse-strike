@@ -1,4 +1,4 @@
-/* 焦土战线 V8.5.0 · 网络诊断浮窗
+/* 焦土战线 V8.6.0 · 网络诊断浮窗
  *
  * 独立浏览器脚本，加载后自动在屏幕左下角挂一个小型状态按钮（Shadow DOM 隔离样式）。
  * 只通过 window.PSSync 的公开 API 读取状态：getDiagnostics() / onStatus(fn) / retry()。
@@ -16,7 +16,7 @@
   return;
  }
 
- const VERSION = '8.5.0';
+ const VERSION = '8.6.0';
  const SLOW_MS = 600;      // 黄色阈值
  const SEVERE_MS = 2000;   // 红色阈值
  const CHECK_PSSYNC_MS = 300;
@@ -480,6 +480,18 @@
 
  function placeWidget() {
   if (!ui || !host || !host.isConnected || document.hidden) return;
+  // 竖屏对战给在线状态留了独立位置，避免悬浮按钮遮住当前指令。
+  const slot = document.querySelector('.duel86 .netSpace')?.getBoundingClientRect();
+  if (slot && slot.width >= ui.btn.offsetWidth && slot.height && host.dataset.watching === '1') {
+   host.dataset.pos = 'tl';
+   // 系统安全区可能在布局后变化而不触发 resize，让浏览器自行跟随。
+   const inset = parseFloat(getComputedStyle(document.querySelector('.duel86')).paddingTop) || 0;
+   host.style.top = 'calc(env(safe-area-inset-top, 0px) + ' + (slot.top - inset) + 'px)';
+   host.style.left = slot.left + 'px';
+   return;
+  }
+  host.style.removeProperty('top');
+  host.style.removeProperty('left');
   const targets = collectControls();
   if (!targets.length) return; // 模态框/加载中：保持当前位置
   const order = ['bl', 'tr', 'tl', 'br'];

@@ -6,7 +6,7 @@ const F=require('../script.js'),assert=require('node:assert/strict');
 const playerCounts=[2,3,4,6],maps=['split','triple','citadel','marsh'];
 let seed=169034;
 Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-const report={games:0,rounds:0,withTank:0,cast:0,blocked:0,bridgeSounds:0,disputes:0,bridges:0,highWater:0,orderCount:0,withBridgeSounds:0,withContests:0};
+const report={ringingCrossings:0,decoyTosses:0,verifiedSounds:0,games:0,rounds:0,withTank:0,cast:0,blocked:0,bridgeSounds:0,disputes:0,bridges:0,highWater:0,orderCount:0,withBridgeSounds:0,withContests:0};
 for(let j=0;j<80;j++){
  const g=F.create('free','模拟','a');
  g.bless=true;
@@ -25,9 +25,13 @@ for(let j=0;j<80;j++){
    F.resolve(g);report.rounds++;
    for(const u of live){
     report.orderCount++;
+    if(u.fx.bridgeNoise){
+     if(u.last==='toss')report.decoyTosses++;else report.ringingCrossings++
+    }
+    report.verifiedSounds+=u.signals.filter(s=>/真实桥响|投石假响/.test(s.type)&&!s.type.startsWith('上轮')).length;
     if(u.fx.light){report.cast++;if(u.fx.blocked)report.blocked++}
     if(u.contested)disputes++;
-    sound+=u.signals.filter(s=>s.type.endsWith('桥响')&&!s.type.startsWith('上轮')).length;
+    sound+=u.signals.filter(s=>/桥响|投石假响/.test(s.type)&&!s.type.startsWith('上轮')).length;
     report.bridges+=u.crossedEdges.filter(e=>['wood','stone'].includes(e.kind)).length
    }
  }
