@@ -1,79 +1,79 @@
 {
   "schema": 1,
-  "version": "8.3.0",
-  "build": "20270102-35",
-  "notes": "见招拆招 · 圣光、桥响、建筑争夺和读招挑战，强化新手提示",
-  "generatedAt": "2027-01-02T03:05:10.851Z",
+  "version": "8.4.0",
+  "build": "20270102-36",
+  "notes": "高光时刻 · 修复离线更新卡在 25/26，新增战后高光、行动前后对照和圣光演出",
+  "generatedAt": "2027-01-02T03:47:20.233Z",
   "files": [
     {
       "url": "./index.html",
       "size": 83185,
-      "sha256": "043785b8f434b3154715db165b482f414e046f16d2781e4c07f20f31bdce0c53"
+      "sha256": "a3472fe2842ac1534e398ad6707ef8f9bc365c31988e34152e6676e2b1801714"
     },
     {
-      "url": "./style.css?v=8.3.0",
-      "size": 171248,
-      "sha256": "a8927d10150df82715c2ed28bffbda4c327eb62a3ad26dbddd63fc2f93d5a249"
+      "url": "./style.css?v=8.4.0",
+      "size": 173494,
+      "sha256": "f97e8c1dffb809231917f03e42bd975ef73c880d0f48e0d1a2d5d1e180656ca3"
     },
     {
-      "url": "./updater.js?v=8.3.0",
+      "url": "./updater.js?v=8.4.0",
       "size": 42386,
-      "sha256": "824abc2b148dd0ecd3c9865fd031bed1a6eb59a9b3f071a935b752d871ea5ebd"
+      "sha256": "3a3c467aefa8745536a7a3950f1401ecfff9be1010e037560b83fb9e850b9e71"
     },
     {
-      "url": "./pwa.js?v=8.3.0",
+      "url": "./pwa.js?v=8.4.0",
       "size": 22891,
-      "sha256": "2eff3b556a149237129e989e11eac6cf079bd61eef87aa5d00f721e3ae6b6b32"
+      "sha256": "f9c2eb3e519964e1fe422a18687b456cd42500b1f99775d9f4bc7ec310310e2f"
     },
     {
-      "url": "./network.js?v=8.3.0",
+      "url": "./network.js?v=8.4.0",
       "size": 93612,
-      "sha256": "56900462d4deebc3e65d34165691ccae826aaf84837e6365d272ebb67a2c6029"
+      "sha256": "c8e9aa3ad3d3ccc12c0e2637c80f384dbcac023719270bdec0487dc6b1dc279e"
     },
     {
-      "url": "./network-diagnostics.js?v=8.3.0",
+      "url": "./network-diagnostics.js?v=8.4.0",
       "size": 28254,
-      "sha256": "2fd8d3d824f00a4b7a90bd980c09639548a954bdc05abaad8931535e88068e15"
+      "sha256": "1645af0d93c72ab81ab5efb03117d4da45d057fb8483d4de47accd928b28f7d7"
     },
     {
-      "url": "./geology.js?v=8.3.0",
+      "url": "./geology.js?v=8.4.0",
       "size": 125688,
       "sha256": "70fbdd3fe9195a020eebbbe77d45682c70b2bd73ad5f226b1ff5d5ec1422333c"
     },
     {
-      "url": "./content-v82.js?v=8.3.0",
+      "url": "./content-v82.js?v=8.4.0",
       "size": 79986,
       "sha256": "c0361ff1001b674d3b267216f3814e37a1f83676546862fedf8cbff6f7d567c6"
     },
     {
-      "url": "./boundary-ui.js?v=8.3.0",
+      "url": "./boundary-ui.js?v=8.4.0",
       "size": 120702,
       "sha256": "a1d92127505bde58678468e952462fa1b4754684bb1ab84ebac052d0a5698f8b"
     },
     {
-      "url": "./boundary-ui.css?v=8.3.0",
-      "size": 4925,
-      "sha256": "bf76d719137b3d72bf4b1585b5b4d04352891ba6e6b1c168d0c0e5263f69fc5d"
+      "url": "./boundary-ui.css?v=8.4.0",
+      "size": 4714,
+      "sha256": "e18707db29c4d03d3f49acf3bbdb809660a438b9a659c6df5b2cef219c77af22"
     },
     {
-      "url": "./script.js?v=8.3.0",
-      "size": 783395,
-      "sha256": "7a0262e8ede6d7f25dca2417294581e4ccdb1613b02b99f3e458fffeaa50375d"
+      "url": "./script.js?v=8.4.0",
+      "size": 793148,
+      "sha256": "096820567fd0d632b084522293d361915a162c6cf008c8640e55bc957bd43f98"
     },
     {
-      "url": "./account.js?v=8.3.0",
+      "url": "./account.js?v=8.4.0",
       "size": 44174,
-      "sha256": "a37f8fd6a4719d18a31ded6510a5420e6e85d4c44135ac7ee8dcb59ac645291e"
+      "sha256": "b41e676a0996444545198e492e57caa4cf0c2b7be96652c8498296b4f3a0a06b"
     },
     {
-      "url": "./social.js?v=8.3.0",
+      "url": "./social.js?v=8.4.0",
       "size": 30850,
       "sha256": "04eb99e060e7501215ebc8fc0ee1bb6432ae7e61963f9a0961d55e0607cb3cdc"
     },
     {
       "url": "./devhub.html",
-      "size": 86331,
-      "sha256": "1d04d06a5e69192844caaf9a4d42610a4d2048206c8c4a820cc655640475f7d8"
+      "size": 86558,
+      "sha256": "edf08803d8831f61b069161d0244522a73b5e49880a00e8f531ed2624718c73e"
     },
     {
       "url": "./manifest.webmanifest",

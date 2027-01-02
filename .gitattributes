@@ -1,6 +1,7 @@
 # Cache manifest uses exact bytes. Keep existing LF / CRLF on Windows too.
 *.js -text
-*.css -text
+# CSS is shipped as LF. The manifest builder also rejects stale CRLF checkouts.
+*.css text eol=lf
 *.html -text
 *.json -text
 *.webmanifest -text

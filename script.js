@@ -2095,7 +2095,7 @@ function collectActionFx(data, aliveKeys, moveMap) {
 
 // 核心更新：全局引入 roundDmg 变量以支撑共生机制
 // Shared visual report. Only finished matches supply the per-player comparison data.
-function matchReport({mode,round,rows,me,teamGrade,reason,labels,detail='',outcome,raid=false}){
+function matchReport({mode,round,rows,me,teamGrade,reason,labels,detail='',outcome,raid=false,highlights=''}){
  const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
  const number=n=>Math.round((Number(n)||0)*10)/10;
  const best=Math.max(0,...rows.map(x=>number(x.values[0])));
@@ -2123,7 +2123,7 @@ function matchReport({mode,round,rows,me,teamGrade,reason,labels,detail='',outco
   <strong>${esc(outcome)}</strong><div>${rank?(teamGrade?'团队':'个人')+'评级 · '+rank+'　':''}${mine?esc(mine.name):'观战视角'}</div></div></div>
   ${mine?`<div class="meritFacts">${metrics(mine.personal?['总伤害','击败','移动格数','探索率']:labels,mine.personal||mine.values)}</div>`:''}
   <details><summary>${detail?'<span class="meritDetail">'+esc(detail)+'</span>':''}评级说明</summary>${esc(rules)}</details>
-  <div class="meritHeading">${raid?'小队贡献':'全场表现'}<span>按${labels[0]}排序</span></div>
+  ${highlights}<div class="meritHeading">${raid?'小队贡献':'全场表现'}<span>按${labels[0]}排序</span></div>
   <section class="meritRows ${raid?'raidReport':''}">${cards}</section></section>`
 }
 function classicReport(data,role){
@@ -5354,7 +5354,10 @@ function station(g,p,all){
    const cells=Object.keys(g.base),changes=Object.fromEntries(cells.filter(k=>g.base[k]!==g.map[k]).map(k=>[k,g.map[k]]));
    const edgeHp={};for(const [id,rec] of Object.entries(g.edges||{}))if(rec.type==='wood'||rec.type==='stone')edgeHp[id]=bridgeHpAt(g,id);
    return {r:g.round,z:g.z,weather:g.weather,sky:g.sky,fog:g.fog,prize:g.prize,waterLevel:g.waterLevel||waterAt(g,g.round),edgeHp,changes,units:all.map(p=>({
-    id:p.id,pos:p.pos,hp:p.hp,ap:p.ap,shadows:shadows(g,p),vis:visible(g,p).map(k=>cells.indexOf(k)),see:all.filter(x=>canSee(g,p,x)).map(x=>x.id),a:p.order.a,rush:!!p.order.rush,sentry:!!p.order.sentry,work:p.order.work||'',workTarget:p.order.work?p.order.aim||'':'' ,edge:p.order.edge||''
+    id:p.id,pos:p.pos,hp:p.hp,ap:p.ap,
+    ...(p.order.a==='shoot'&&!p.order.sentry?{n:p.order.n}:{}),
+    ...(p.signals?.length?{heard:p.signals.slice(0,3).map(s=>[s.dir,s.type])}:{}),
+    shadows:shadows(g,p),vis:visible(g,p).map(k=>cells.indexOf(k)),see:all.filter(x=>canSee(g,p,x)).map(x=>x.id),a:p.order.a,rush:!!p.order.rush,sentry:!!p.order.sentry,work:p.order.work||'',workTarget:p.order.work?p.order.aim||'':'' ,edge:p.order.edge||''
    }))}
   }
   function create(mode,name,token,uid){
@@ -6266,8 +6269,8 @@ function station(g,p,all){
    if(hit>0)for(const {p:a,amount} of p.hitBy){p.damageParts.push({kind:'shoot',by:a.id,n:hit*amount/Math.max(1,p.hits)});a.directHit=true}
    for(const {p:a,amount} of p.hitBy){
     if(hit)p.sources.push([a.id,amount*hit/p.hits]);
-    const grade=a.marks.find(m=>m.id===p.id)?.grade;
-    if(hit&&grade&&(!a.grade||grade==='中心命中'))a.grade=grade;
+    const mark=a.marks.find(m=>m.id===p.id),grade=mark?.grade;
+    if(hit&&grade&&(!a.grade||grade==='中心命中')){a.grade=grade;if(a.order.volley)a.fx.impact=mark.k}
     if(!hit&&!a.grade){
      const why=p.fx.light?'圣光挡下':'被抵挡';
      a.readout=grade?grade.replace('命中','')+' · '+why:why
@@ -6342,7 +6345,24 @@ function station(g,p,all){
   }
   leaveClues(g,all);
   collect(g);
-    for(const row of record.units){const p=at(g,row.id);row.end=p.pos;row.after=p.hp;row.grade=p.grade;if(p.readout)row.readout=p.readout;row.aim=p.aim;row.volley=p.order.volley;row.edge=p.order.edge||p.edge||'';row.edgeHit=p.edgeHit||0;row.repairEdge=p.repairEdge||'';row.damage=p.damage;row.offset=!!p.exhaustOffset;row.healStrain=!!p.healStrain;row.damageParts=(p.damageParts||[]).map(x=>({...x}))}
+    for(const row of record.units){
+   const p=at(g,row.id);
+   Object.assign(row,{end:p.pos,after:p.hp,grade:p.grade,aim:p.aim,volley:p.order.volley,
+    edge:p.order.edge||p.edge||'',edgeHit:p.edgeHit||0,repairEdge:p.repairEdge||'',
+    damage:p.damage,offset:!!p.exhaustOffset,healStrain:!!p.healStrain,damageParts:(p.damageParts||[]).map(x=>({...x}))});
+   if(p.readout)row.readout=p.readout;
+   // 稀疏保存已发生的结果。决策视野与结算视野分开，个人复盘不推算敌人的路线。
+   if(p.trace.length>1)row.route=p.trace.slice(1);
+   row.afterSee=p.hp?all.filter(x=>canSee(g,p,x)).map(x=>x.id):[p.id];
+   if(p.fx.light)row.light=p.hits;
+   if(p.fx.impact)row.impact=p.fx.impact;
+   if(p.fx.reflect)row.reflect=true;
+   if(p.fx.rise)row.rise=true;
+   if(p.contested)row.contest=true;
+   if(p.fx.credit)row.credit=p.fx.credit;
+   if(p.edgeHit&&p.edge&&record.edgeHp[p.edge]>0&&bridgeHpAt(g,p.edge)===0)row.bridgeDown=true;
+   if(g.taken?.r===round&&g.taken.id===p.id)row.coreTaken=true
+  }
   if(g.raid)raidAfter(g,all);
   g.history.push(record);
   all.forEach(p=>p.order=null);finish(g);if(g.state==='fight'){g.round++;prepare(g);settle(g)}
@@ -6547,8 +6567,10 @@ function station(g,p,all){
    if(shown){
     const f=u.fx||{},killer=at(g,f.credit);
     if(killer&&(killer===p||vis.includes(killer.pos)&&canSee(g,p,killer)))row.credit=f.credit;
+    if(u===p&&f.impact)row.impact=f.impact;
     if(u===p){if(!u.hp&&f.farewell?.some(x=>x.id===u.attack))row.lastThreat=u.attack;row.noise=f.noise||null;row.missed=['预判落空','目标脱离锁定','地刺落空','对方闪避','被抵挡'].includes(u.note)?u.note:''}
-    for(const key of ['rise','reflect','rebound','blocked','broke'])if(f[key])row[key]=true;
+    for(const key of ['rise','reflect','rebound','blocked','broke','light'])if(f[key])row[key]=true;
+    if(u.contested)row.contest=true;
     if(u.dodged)row.dodge=true;
     if(u.aim&&(u===p||vis.includes(u.aim)))row.aim=u.aim;row.rushed=!!u.rushed;row.recent=u.last;row.injury=u.damage||0;row.restore=u.restore||0;
     if(u.trace&&p.fromIds?.includes(u.id)&&u.trace.every(k=>vis.includes(k)))row.trace=u.trace;
@@ -6735,6 +6757,11 @@ if(typeof document!=='undefined')(()=>{
   const DEVLOG_DEVELOPER_UID='355383';
   const DEVLOG_KINDS=['更新','修复','说明'];
   const DEVLOG_SEED=[
+   {
+    id:'ai-840-moments',version:'8.4.0',kind:'更新',title:'高光时刻 · 战后复盘与离线更新修复',
+    body:'修复河桥样式换行差异导致更新卡在 25/26 的问题，下载和缺件补齐仍需通过大小与 SHA-256 校验。焦土战线结算可直达关键回合，切换行动前与揭招，查看自己的听声线索、移动路线和预判落点。圣光和中心命中加入演出试映。战斗数值与胜负规则保持原样。',
+    authorType:'ai',authorName:'AI',createdAt:1798860859209,updatedAt:1798860859209
+   },
    {
     id:'ai-830-read',version:'8.3.0',kind:'更新',title:'见招拆招 · 圣光、桥响与读招挑战',
     body:'对战预判地刺不再避弹。开启中心加伤时，邻格伤害减 1，最低 1。圣盾坚壁可改开圣光，近距离显示弹量档位与机缘。涨水过桥有方向声，敌对双方可争夺建筑。战报和复盘区分闪避与抵挡。训练突出当前操作，增加三个可重试的读招局面。联机请全员更新后新建房间。',
@@ -7210,7 +7237,7 @@ if(typeof document!=='undefined')(()=>{
  }
  function speedLabel(){return ['关闭','标准','快速'][speed]}
  function config(){
-   dialog('战场设置',b('accountpanel','账号与资料','fsecondary')+b('friends','特工通讯','fsecondary')+b('chat','世界聊天','fsecondary')+b('hub66','反馈问题 · 云端 DevHub','fsecondary')+(!state?b('gallery','✦　演出试映 · 看击杀与复活','fprimary'):'')+'<h3>结算动画</h3><div class="fmodes">'+['关闭','标准','快速'].map((v,i)=>b('speed:'+i,v,i===speed?'sel':'')).join('')+'<p>普通回合约 1.7 秒，快速减半。决胜演出可跳过。关闭后直接显示结果。</p><div class="fmodes">'+b('dust:0','轻量粒子',!density?'sel':'')+b('dust:1','丰富粒子',density?'sel':'')+b('shake',shake?'震屏开':'震屏关',shake?'sel':'')+'</div>'+b('sound',sfx?'关闭音效':'开启音效','fsecondary')+b('pwa','离线、安装与存档迁移','fsecondary')+b('guide','纯文字教程','fsecondary')+b('roster','参战者与机缘','fsecondary'))
+   dialog('战场设置',b('accountpanel','账号与资料','fsecondary')+b('friends','特工通讯','fsecondary')+b('chat','世界聊天','fsecondary')+b('hub66','反馈问题 · 云端 DevHub','fsecondary')+(!state?b('gallery','✦　演出试映 · 圣光、预判与击杀','fprimary'):'')+'<h3>结算动画</h3><div class="fmodes">'+['关闭','标准','快速'].map((v,i)=>b('speed:'+i,v,i===speed?'sel':'')).join('')+'<p>普通回合约 1.7 秒，快速减半。决胜演出可跳过。关闭后直接显示结果。</p><div class="fmodes">'+b('dust:0','轻量粒子',!density?'sel':'')+b('dust:1','丰富粒子',density?'sel':'')+b('shake',shake?'震屏开':'震屏关',shake?'sel':'')+'</div>'+b('sound',sfx?'关闭音效':'开启音效','fsecondary')+b('pwa','离线、安装与存档迁移','fsecondary')+b('guide','纯文字教程','fsecondary')+b('roster','参战者与机缘','fsecondary'))
  }
  // Use real orders for both sides. The advanced entry replays the first four turns.
  const course=[
@@ -7626,26 +7653,27 @@ function lessonCue(g,p){
    svg.insertAdjacentHTML('beforeend','<g pointer-events="none" transform="translate('+x+' '+y+') rotate('+(p.beam*60||0)+')">'+(p.beam!=null?'<path class="pxSweep" d="M0 0 L398 -230 A460 460 0 0 1 398 230Z" fill="#59edff42" stroke="#affffb" stroke-width="3"/>':'<circle class="pxSweep" r="350" stroke="#9cfffb" stroke-width="6" fill="#69efff44"/>')+'</g>')
   }
  }
- const clips={victory:'终局 · 星屑破碎',rise:'归光 · 逆转复活',tie:'双落 · 同归于尽',guard:'护盾 · 破裂',stone:'岩壁 · 地刺反弹',evade:'闪避 · 预判落空',noise:'虚声 · 投石与屏息',dash:'疾行 · 追逐残影',loss:'退场 · 最后一击'};
+ const clips={light:'圣光 · 接住齐射',center:'预判 · 正中落点',victory:'终局 · 星屑破碎',rise:'归光 · 逆转复活',tie:'双落 · 同归于尽',guard:'护盾 · 破裂',stone:'岩壁 · 地刺反弹',evade:'闪避 · 预判落空',noise:'虚声 · 投石与屏息',dash:'疾行 · 追逐残影',loss:'退场 · 最后一击'};
  function gallery(last){
   dialog('演出试映','<p>'+(last?'刚刚播放了「'+clips[last]+'」。':'点选片段，直接看一个回合。')+'试映使用独立练习场，不影响已有存档。关闭动画时仅试映使用标准速度。</p>'+Object.entries(clips).map(([id,title])=>b('showfx:'+id,(last===id?'↻　':'▷　')+title,id===last?'fprimary':'fsecondary')).join('')+b('config','返回设置','fsecondary'))
  }
  function showFx(id){
   if(!Object.hasOwn(clips,id))return;
   home();demo=id;token='sample';
-  const g=F.create('free','星火',token);Object.assign(g.rules,{pace:'hunt',core:'off',sky:false,woods:false,fog:false});
+  const g=F.create('free','星火',token);Object.assign(g.rules,{pace:'hunt',geo:'none',core:'off',sky:false,woods:false,fog:false});
   const submit=(t,c)=>F.apply(g,t,{session:g.session,round:g.round,...c});
   submit('other',{type:'join',name:'余晖'});submit('other',{type:'ready',value:true});submit(token,{type:'start'});
   const [p,t]=g.units;
   for(const k in g.base)g.base[k]=F.dist(k)>=3?'wood':'plain';
   Object.assign(g.base,{'0,2':'mirror','-2,0':'rock','2,-2':'fire','1,-2':'fire','-2,2':'star'});
   g.units.forEach((u,i)=>Object.assign(u,{pos:i?'1,0':id==='stone'?'0,0':'-1,0',seen:[],knownMap:{},ammo:4,shield:1}));
+  if(id==='light'){p.core=0;p.hp=3}
   if(id==='rise')t.core=8;
   if(['rise','victory','tie'].includes(id))t.hp=2;
   if(['loss','tie'].includes(id))p.hp=2;
   F.prepare(g);const prev=F.view(g,token);refresh(prev);
   const shoot={a:'shoot',n:3,id:t.id},back={a:'shoot',n:3,id:p.id},reload={a:'reload'};
-  const [a,b]=({stone:[{a:'stone'},{a:'spike',id:p.id}],guard:[{a:'shoot',n:2,id:t.id},{a:'guard'}],tie:[shoot,back],noise:[{a:'toss',noise:'0,-1'},{a:'pause'}],dash:[{a:'dash',to:'0,-2'},{a:'sneak',to:'1,1'}],evade:[{a:'shoot',n:1,aim:t.pos},{a:'duck'}],loss:[reload,back]})[id]||[shoot,reload];
+  const [a,b]=({light:[{a:'guard',cast:true},{...back,n:4}],center:[{a:'shoot',aim:'1,-1',n:3},{a:'reload',to:'1,-1'}],stone:[{a:'stone'},{a:'spike',id:p.id}],guard:[{a:'shoot',n:2,id:t.id},{a:'guard'}],tie:[shoot,back],noise:[{a:'toss',noise:'0,-1'},{a:'pause'}],dash:[{a:'dash',to:'0,-2'},{a:'sneak',to:'1,1'}],evade:[{a:'shoot',n:1,aim:t.pos},{a:'duck'}],loss:[reload,back]})[id]||[shoot,reload];
   try{
    submit('other',{type:'order',order:{to:t.pos,...b}});submit(token,{type:'order',order:{to:p.pos,...a}});
    play(prev,F.view(g,token))
@@ -7705,6 +7733,18 @@ function lessonCue(g,p){
   const ns=svg.namespaceURI,layer=document.createElementNS(ns,'g');
   layer.setAttribute('pointer-events','none');svg.append(layer);
   const point=(u)=>center(u.pos);
+  const sigils=[];
+  function sigil(kind,x,y){
+   const ring=document.createElementNS(ns,'g'),holy=kind==='light';
+   ring.setAttribute('data-sigil',kind);
+   // Keep the middle clear so the unit number remains readable.
+   ring.innerHTML=holy?
+    '<circle r="37" fill="#ffcb521c" stroke="#fff1ac" stroke-width="2"/><circle r="42" fill="none" stroke="#ffc957" stroke-width="4" stroke-dasharray="32 12"/>'+
+    Array.from({length:8},(_,i)=>'<path transform="rotate('+i*45+')" d="M0 -29 5 -40 0 -54 -5 -40Z" fill="#ffdf76" stroke="#fff8dc" stroke-width="1.5"/>').join(''):
+    '<circle r="29" fill="none" stroke="#ffed9a" stroke-width="2" stroke-dasharray="4 4"/>'+
+    Array.from({length:4},(_,i)=>'<path transform="rotate('+i*90+')" d="M-18 -32H-32V-18 M0 -43V-22" fill="none" stroke="#fff3b1" stroke-width="4" stroke-linecap="round"/>').join('');
+   layer.append(ring);sigils.push({ring,x,y,holy})
+  }
   let moves=[],shapes=[],arcs=[],labels=[];
   const old=F.at(prev,prev.me);
   for(const u of data.units){
@@ -7713,13 +7753,19 @@ function lessonCue(g,p){
    const path=u.trace&&prior?.pos===u.trace[0]?u.trace.map(center):[[x,y]];
    if(node)moves.push({node,path,x,y,newly:!prior?.pos});
    let color=alignColor(u);
-   if(u.grade&&u.aim&&u.id===data.me){
+   if(u.light){
+    sigil('light',x,y);
+    if(u.blocked)burst(x,y,'#ffe58b',.63,1.32)
+   }
+   if(u.grade==='中心命中'&&u.aim&&u.id===data.me){
+    const hit=center(u.impact||u.aim);sigil('center',...hit);burst(...hit,'#ffe18d',.62,1.35)
+   }else if(u.grade&&u.aim&&u.id===data.me){
     const [tx,ty]=center(u.aim);burst(tx,ty,'#ffdd86',.58,1.4);
     const flash=document.createElementNS(ns,'g');flash.innerHTML='<path d="M-36 -36L36 36M-36 36L36 -36" stroke="#fff0aa" stroke-width="5"/><circle r="34" fill="none" stroke="#ffd065" stroke-width="3"/>';layer.append(flash);shapes.push({art:flash,x:tx,y:ty,late:true})
    }
    if(u.injury)burst(x,y,'#ff6937',.66,.54+Math.min(4,u.injury)*.26);
    else if(u.restore)burst(x,y,'#7cffbf',.52,.85);
-   if(u.recent==='guard'||u.recent==='stone'||u.recent==='reload')burst(x,y,({guard:'#6fcbff',stone:'#ffbc6e',reload:'#ffdf89'})[u.recent],.32,.74);
+   if(!u.light&&(u.recent==='guard'||u.recent==='stone'||u.recent==='reload'))burst(x,y,({guard:'#6fcbff',stone:'#ffbc6e',reload:'#ffdf89'})[u.recent],.32,.74);
    if(u.attack)burst(x,y,'#fff095',.45,.6);
    const terrain=data.map[u.pos];
    if((terrain==='mirror'&&prev.round%5===0)||(terrain==='sun'&&prev.round%4===0)||(!prev.lit.includes(u.pos)&&data.lit.includes(u.pos)))burst(x,y,'#93fbff',.7,1.2);
@@ -7734,7 +7780,7 @@ function lessonCue(g,p){
     duck:'<path d="M-21-12 0 6 21-12M-21 4 0 22 21 4" stroke="#9bc6ff" stroke-width="4" fill="none"/>',
     dash:'<path d="M-18-18 0 0-18 18M0-18 18 0 0 18" stroke="#93ffe3" stroke-width="4" fill="none"/>'
    }[u.recent];
-   if(symbol){
+   if(symbol&&!u.light){
     const art=document.createElementNS(ns,'g');art.innerHTML=symbol;layer.append(art);shapes.push({art,x,y})
    }
    const other=u.aim?{pos:u.aim}:data.units.find(v=>v.id===u.attack&&v.pos);
@@ -7755,7 +7801,7 @@ function lessonCue(g,p){
    let label=document.createElementNS(ns,'text');label.setAttribute('class','fhit');
    label.setAttribute('fill',u.injury?'#ff9e83':u.restore?'#adffa5':'#fff');
    label.textContent=u.injury?'−'+u.injury:u.restore?'+'+u.restore:'';
-   const note=u.reflect?'反弹':u.rebound?'反伤':u.broke?'破盾':u.blocked?'格挡':u.dodge?'闪避':u.missed||'';
+   const note=u.light?(u.blocked?'圣光挡下':'圣光落空'):u.id===data.me&&u.grade==='中心命中'?'中心命中':u.reflect?'反弹':u.rebound?'反伤':u.broke?'破盾':u.blocked?'格挡':u.dodge?'闪避':u.missed||'';
    if(note)label.textContent=note+(label.textContent?' '+label.textContent:'');
    if(!label.textContent)continue;
    label.style.fontSize=(note?21:23+Math.min(4,u.injury||0)*3)+'px';
@@ -7801,6 +7847,12 @@ function lessonCue(g,p){
    shapes.forEach(({art,x,y,late})=>{
     let f=clamp((t-(late?.54:.32))/.32);art.style.opacity=Math.sin(f*Math.PI);
     art.setAttribute('transform','translate('+x+' '+y+') scale('+(.7+f*.6)+')')
+   });
+   sigils.forEach(({ring,x,y,holy})=>{
+    const f=clamp((t-(holy?.24:.1))/.28),pulse=Math.sin(Math.PI*clamp((t-.56)/.23));
+    const scale=holy?.32+.68*f+.23*pulse:1+.6*(1-f)**2-.14*pulse;
+    ring.style.opacity=f*clamp((.95-t)*6);
+    ring.setAttribute('transform','translate('+x+' '+y+') rotate('+(holy?70*t:45*(1-f))+') scale('+scale+')')
    });
    arcs.forEach(({line,dot,length})=>{
     line.setAttribute('stroke-dasharray',strike+' 1');line.style.opacity=dot.style.opacity=strike?1-end:0;
@@ -7946,7 +7998,7 @@ function lessonCue(g,p){
   clearAwakening();
   $('fnotice').textContent='';clearTimeout(notice);  halt();root.classList.add('isHome');clearAim();hideTip();opening=false;clearTimeout(introTimer);pin=blindCell='';cellAim=false;training=false;cast=false;queued=null;sequence++;playing=false;root.classList.remove('fbusiness');root.classList.toggle('fxoff',!speed);
   clearTimeout(timer);serial++;pop.close();menu='home';state=null;code='';frame='';solo=null;
- const back=load('resume'),local=load('solo'),appVer=window.__PS_APP_VERSION__||'8.3.0';
+ const back=load('resume'),local=load('solo'),appVer=window.__PS_APP_VERSION__||'8.4.0';
   field.innerHTML='<div class="fhome">'+art()+'<header>'+brand+tools()+'</header><div class="fhero"><section><div class="fkicker">PULSE STRIKE　 /　 V'+appVer+'</div><h1>焦土战线</h1><p>循声辨影，穿过雾中的猎场。与好友交锋，<br>或三人并肩，讨伐深渊领主。</p><div class="fstack">'+
    b('academy',icon('book')+'新手训练 · 实操与图鉴','flesson')+b('solo',icon('map')+'单机演练','fprimary')+b('online',icon('users')+'联机大厅','fsecondary')+b('chat',icon('chat')+'世界聊天','fsecondary')+
    (back?b('resume','重连房间 '+back.id,'fresume'):'')+(local?b('continue','继续单机 · '+modes[local.g.mode],'fresume'):'')+
@@ -8390,19 +8442,100 @@ function lessonCue(g,p){
   }
   return s
  }
- function replay(i=0,seat=0){
-  const g=state,log=g.history;if(!log?.length)return;
-  replayIndex=Math.min(log.length-1,Math.max(0,i));replaySeat=seat;
-  const t=log[replayIndex],me=t.units.find(x=>x.id===seat),units=t.units.filter(x=>!seat||me?.see.includes(x.id));
+ // 从结算记录中挑选关键轮。只使用已判定的结果，猜中但被挡不算中心命中。
+ function roundMoments(log,me){
+  const rounds=[];
+  log.forEach((t,i)=>{
+   let best=null;
+   function offer(id,kind,label,score){
+    const value=score+(id===me?2:0);
+    if(!best||value>best.value)best={i,r:t.r,id,kind,label,value}
+   }
+   for(const u of t.units){
+    if(u.light>0)offer(u.id,'light','圣光挡下 '+u.light+' 点火力',8);
+    if(u.grade==='中心命中'||u.grade==='路径拦截')offer(u.id,'focus',u.grade+(u.volley&&!u.impact?'':' · '+(u.impact||u.aim)),7);
+    if(u.reflect)offer(u.id,'stone','石头反弹地刺',7);
+    if(u.rise)offer(u.id,'heart','归光复活',6);
+    if(u.coreTaken)offer(u.id,'guard','夺得巡游核心',6);
+    if(u.bridgeDown)offer(u.id,'shoot','打断桥梁',6);
+    if(u.contest)offer(u.id,'guard','建筑争夺',5);
+    if(u.credit)offer(u.credit,'shoot','击败 P'+u.id,4);
+   }
+   if(best)rounds.push(best)
+  });
+  return rounds
+ }
+ function matchMoments(g){
+  const rounds=roundMoments(g.history||[],g.me);
+  if(!rounds.length)return '';
+  rounds.sort((a,b)=>b.value-a.value||b.i-a.i);
+  const picks=[];
+  for(const m of rounds)if(picks.length<3&&!picks.some(x=>x.kind===m.kind))picks.push(m);
+  for(const m of rounds)if(picks.length<3&&!picks.includes(m))picks.push(m);
+  return '<div class="meritHeading">高光时刻<span>点选回看</span></div><div class="momentList">'+
+   picks.sort((a,b)=>a.i-b.i).map(m=>b('moment:'+m.i,'<span>第 '+Number(m.r)+' 轮</span><b>P'+Number(m.id)+'　'+briefingEscape(m.label)+'</b>›')).join('')+'</div>'
+ }
+ let replayAfter=false;
+ function replay(i=0,seat=0,after=replayAfter){
+  const g=state,log=g?.history;
+  if(g?.state!=='end'||!log?.length||!Number.isInteger(i))return;
+  replayIndex=Math.min(log.length-1,Math.max(0,i));replaySeat=seat;replayAfter=after;
+  const t=log[replayIndex],me=t.units.find(x=>x.id===seat);
+  const visibleIds=after?me?.afterSee:me?.see;
+  const units=t.units.filter(u=>!seat||u.id===seat||visibleIds?.includes(u.id));
+  const details=seat?(me?[me]:[]):t.units,esc=briefingEscape;
   const w=g.radius*87+55,h=g.radius*59+50;
-  let cells='';
+  let cells='',marks='',pieces='';
   for(const k in t.map){
-   const [x,y]=center(k),known=!seat||me?.vis.includes(k),ids=units.filter(u=>u.pos===k).map(u=>u.id);if(me?.shadows?.includes(k))ids.push('?');
-   cells+='<g transform="translate('+x+' '+y+')"><polygon points="'+hex+'" fill="'+(known?F.terrains[t.map[k]][1]:'#132536')+'" opacity="'+(F.dist(k,t.z.c)<=t.z.rad?1:.25)+'" stroke="'+(t.fog.includes(k)?'#def4ff':'#102439')+'" stroke-width="5"/>'+
-   (t.prize===k?'<text x="-26" y="-10" fill="#fff" font-size="29">★</text>':'')+
-   ids.map((id,j)=>'<text x="'+((j%3-(Math.min(3,ids.length)-1)/2)*23)+'" y="'+(ids.length<=3?10:j<3?-2:22)+'" fill="'+(colors[id-1]||'#ffcf7b')+'" text-anchor="middle" stroke="#0e1d31" stroke-width="7" paint-order="stroke" font-size="28" font-weight="bold">'+id+'</text>').join('')+'</g>'
+   const [x,y]=center(k),known=!seat||me?.vis.includes(k);
+   const ids=units.filter(u=>(after?u.end:u.pos)===k).map(u=>u.id);
+   if(!after&&me?.shadows?.includes(k))ids.push('?');
+   const fill=known?F.terrains[t.map[k]]?.[1]:'#132536';
+   cells+='<g transform="translate('+x+' '+y+')"><polygon points="'+hex+'" fill="'+(fill||'#132536')+'" opacity="'+(F.dist(k,t.z.c)<=t.z.rad?1:.25)+'" stroke="'+(t.fog.includes(k)?'#def4ff':'#102439')+'" stroke-width="5"/>'+
+    (t.prize===k?'<text x="-26" y="-10" fill="#fff" font-size="29">★</text>':'')+'</g>';
+   if(ids.length)pieces+='<g transform="translate('+x+' '+y+')">'+ids.map((id,j)=>'<text x="'+((j%3-(Math.min(3,ids.length)-1)/2)*23)+'" y="'+(ids.length<=3?10:j<3?-2:22)+'" fill="'+(colors[id-1]||'#ffcf7b')+'" text-anchor="middle" stroke="#0e1d31" stroke-width="7" paint-order="stroke" font-size="30" font-weight="bold">'+esc(id)+'</text>').join('')+'</g>'
   }
-  dialog('复盘 · 第 '+t.r+' 轮','<label>决策视角<select id="replaySeat">'+[0,...g.units.map(x=>x.id)].map(id=>'<option value="'+id+'" '+(id===seat?'selected':'')+'>'+(id?'P'+id:'全局')+'</option>').join('')+'</select></label><svg viewBox="'+[-w,-h,2*w,2*h].join(' ')+'">'+cells+'</svg><div class="frow">'+b('rewind','上一轮','',!replayIndex)+'<input id="replayRange" type="range" min="0" max="'+(log.length-1)+'" value="'+replayIndex+'">'+b('forward','下一轮','',replayIndex===log.length-1)+'</div><small>行动前位置 · 暗区在圈外，白边为雾带'+(t.weather?' · '+skies[t.weather]:t.sky>0?' · 圣辉':t.sky<0?' · 长夜':'')+'</small>'+(seat&&!me?'<p>该玩家已退场</p>':units.filter(u=>!seat||seat===u.id).map(u=>'<p>P'+u.id+'　'+(u.rush?'疾行＋':'')+F.skills[u.a][0]+'　'+u.pos+' → '+u.end+(u.work?'　'+(u.work==='crack'?'震裂 ':'抢修 ')+(u.workTarget||u.aim||''):'')+(u.aim?'　预判 '+u.aim:'')+((u.readout||u.grade)?' · '+(u.readout||u.grade):'')+'　♥ '+u.hp+' → '+u.after+'</p>').join('')))
+  // 历史视图没有逐轮桥梁耐久。只标明河道和过河点，不用终局耐久倒推当时能否通行。
+  for(const [eid,edge] of Object.entries(t.edges||{})){
+   const ends=F.edgeEnds(eid);
+   if(!ends||seat&&!ends.some(k=>me?.vis.includes(k)))continue;
+   const [[x,y],[X,Y]]=ends.map(center);
+   const dx=y===Y?0:21.75,dy=dx?-9.85*Math.sign((X-x)*(Y-y)):19.7;
+   const bridge=edge.type==='stone'||edge.type==='wood';
+   cells+='<g class="replayEdge" transform="translate('+((x+X)/2)+' '+((y+Y)/2)+')">'+
+    '<path d="M'+(-dx)+' '+(-dy)+'L'+dx+' '+dy+'" stroke="#5ec6ff" stroke-width="7" stroke-linecap="round"/>'+
+    (bridge?'<rect x="-11" y="-6" width="22" height="12" transform="rotate('+(Math.atan2(Y-y,X-x)*180/Math.PI)+')" fill="#ffda8e" stroke="#654839" stroke-width="3"/>':
+      edge.type==='shoal'?'<circle r="5" fill="#f4f6ff"/>':'')+'</g>'
+  }
+  if(after)for(const u of details){
+   const color=colors[u.id-1]||'#fff',at=k=>center(k).join(' ');
+   if(u.route?.length){
+    marks+='<circle transform="translate('+at(u.pos)+')" r="10" fill="#152332" stroke="'+color+'" stroke-width="5"/>'+
+     '<polyline points="'+[u.pos,...u.route].map(at).join(' ')+'" fill="none" stroke="'+color+'" stroke-width="6" stroke-dasharray="6 9" stroke-linecap="round"/>'
+   }
+   for(const aim of new Set(u.volley||(u.aim?[u.aim]:[])))marks+='<g class="aimMark" transform="translate('+at(aim)+')" stroke="#ffe585" stroke-width="5" fill="none"><circle r="29"/><path d="M0-40V-23M0 23V40M-39 0H-23M23 0H39"/></g>';
+   if(u.light!=null)marks+='<circle transform="translate('+at(u.end)+')" r="33" stroke="#ffe585" stroke-dasharray="21 5" stroke-width="5" fill="none"/>'
+  }
+  const choices=[0,...g.units.map(x=>x.id)].map(id=>'<option value="'+Number(id)+'" '+(id===seat?'selected':'')+'>'+(id?'P'+Number(id)+(id===g.me?' · 你':''):'全局')+'</option>').join('');
+  const climate=t.weather?skies[t.weather]:t.sky>0?'圣辉':t.sky<0?'长夜':'';
+  const clues=me?.heard?.map(([d,type])=>F.dirs[d]+'方 · '+type).join('　');
+  const info=details.map(u=>{
+   const skill=u.light!=null?'圣光':u.sentry?'警戒':(u.rush?'疾行＋':'')+(F.skills[u.a]?.[0]||'行动');
+   const order=skill+(u.n?' ×'+u.n:'')+(u.work?' · '+(u.work==='crack'?'震裂 ':'抢修 ')+(u.workTarget||u.aim||''):u.edge?' · 桥梁 '+u.edge:u.aim?' · 预判 '+(u.volley?.join(' / ')||u.aim):'');
+   const result=[u.readout||u.grade,u.rise?'归光复活':'',u.coreTaken?'夺得巡游核心':''].filter(Boolean).join(' · ');
+   return '<article><div><b>P'+Number(u.id)+'</b> '+esc(after?order:u.pos)+'<strong>♥ '+esc(u.hp+(after?' → '+u.after:''))+'</strong></div>'+
+    (after?'<span>'+esc(u.pos+' → '+u.end)+'</span>'+(result?'<em>'+esc(result)+'</em>':''):'')+'</article>'
+  }).join('');
+  const moments=after&&!seat?roundMoments(log,g.me):[];
+  const prev=moments.filter(m=>m.i<replayIndex).at(-1),next=moments.find(m=>m.i>replayIndex);
+  const high=moments.length?'<div class="replayNav">'+b('moment:'+prev?.i,'‹ 上个高光','',!prev)+b('moment:'+next?.i,'下个高光 ›','',!next)+'</div>':'';
+  dialog('复盘 · 第 '+Number(t.r)+' 轮','<section class="replay84"><div class="replayTools"><select aria-label="决策视角" id="replaySeat">'+choices+'</select>'+
+   b('phase:before','行动前',after?'':'picked')+b('phase:after','揭招',after?'picked':'')+'</div>'+
+   '<svg class="replayMap" role="img" aria-label="'+(after?'结算位置':'行动前位置')+'" viewBox="'+[-w,-h,2*w,2*h].join(' ')+'">'+cells+marks+pieces+'</svg>'+
+   '<small>'+(climate?esc(climate)+' · ':'')+(after?'虚线为移动路线，金色准星为预判点':'暗区在圈外，白边为雾带')+'</small>'+
+   '<div class="replayNav">'+b('rewind','上一轮','',!replayIndex)+'<input aria-label="回合" id="replayRange" type="range" min="0" max="'+(log.length-1)+'" value="'+replayIndex+'">'+b('forward','下一轮','',replayIndex===log.length-1)+'</div>'+
+   (clues?'<div class="replaySound">行动前听到　'+esc(clues)+'</div>':'')+
+   (seat&&!me?'<p>该玩家已退场</p>':info)+high+b('summary','返回结算','fsecondary')+'</section>')
  }
  // 同一份步骤用于实操提示、教官行动和文字教程。
  const workshops={
@@ -8781,6 +8914,11 @@ manual.push(['45　全域衰竭与「进攻抵消」',
   ['涨水时如何避免发出桥响？',['潜行过桥','疾行过桥'],0,'潜行能消除桥响，涉水仍有水声。','bridgeSound'],
   ['两个敌人都在可用的泉水防御，谁回血？',['都回','都不回'],1,'双方争夺，建筑保持可用。','contest']);
 }
+ manual.push(['51　回看一次预判',
+  '焦土战线结束后，点结算页的高光时刻可以直接看那一轮的揭招。战局复盘从第一轮行动前开始，拖动进度条可以跳转。',
+  '先选自己的 P 编号，切到行动前。看看当时分辨出的对手、人影和最多三条听声提示，猜猜他会往哪走。再点揭招，看自己的路线、准星和实际结果。个人视角不展示对手的路线或指令。',
+  '换到全局看双方怎么走。底图保留行动前的地形，已知的桥只标位置，不显示耐久。虚线是移动路线，准星是预判点。预判落在中心仍可能被圣光挡住，以行动结果为准。旧记录没有的线索不会补猜。']);
+ archive.push(['moments','高光时刻','战后 · 回看关键回合',manual.at(-1)[1],'先在个人视角看桥响方向，揭招后切到全局，对照对手走位和你的预判点。','高光只标记部分回合，完整对局请用进度条回看。','log light bridgeSound','战场信息']);
 const shelves=[...new Set(archive.map(x=>x[7]))],lookup=Object.fromEntries(archive.map(x=>[x[0],x]));
  let shelf=0,needle='',scrollBook=0;
  function art63(id){
@@ -8961,7 +9099,7 @@ const shelves=[...new Set(archive.map(x=>x[7]))],lookup=Object.fromEntries(archi
   });
   const result=raid?g.result:draw?'平局':win?'胜利':'落败';
   const summary=matchReport({mode:modes[g.mode]+(raid?' · '+F.difficulty[g.rules.difficulty]:''),round:g.round,
-   rows,me:p.id,outcome:result,teamGrade:raid?.grade,raid:!!raid,
+   rows,me:p.id,outcome:result,teamGrade:raid?.grade,raid:!!raid,highlights:matchMoments(g),
    labels:raid?['领主伤害','小怪','承伤','救援','支援','破封']:['造成伤害','击败','移动格数','探索率'],
    detail:[!raid&&g.result,p.core!=null&&giftName(p),...(p.branches||[]).map(i=>F.gifts[p.core][i+2][0])].filter(Boolean).join(' · '),
    reason:raid?'全员存活且在快速 32 轮或长局 45 轮内获胜为 S。其余胜局至少两人存活为 A，一人为 B；失败为 C。':''});
@@ -9566,7 +9704,9 @@ const shelves=[...new Set(archive.map(x=>x[7]))],lookup=Object.fromEntries(archi
   if(id==='ping'){pop.close();send({type:'ping',kind:+arg,k:cmd.split(':')[2]})}
   if(id==='assist'){const [kind,who]=arg.split('-');pop.close();send({type:'order',order:{a:'support',kind,id:+who,to:u.pos}})}
   if(id==='summary'&&state?.state==='end')results(state,u);
-  if(id==='replay')replay();
+  if(id==='replay')replay(0,0,false);
+  if(id==='moment')replay(+arg,0,true);
+  if(id==='phase')replay(replayIndex,replaySeat,arg==='after');
   if(id==='forward'||id==='rewind')replay(replayIndex+(id==='forward'?1:-1),replaySeat);
   if(id==='skipIntro')pop.close();
   if(id==='bridgePick'){pop.close();const eid=bridgeChoiceIds[+arg];if(eid){if(bridgeChoiceMode==='inspect')showBridgeDetail(eid);else chooseBridgeEdge(eid)}return}
@@ -9598,7 +9738,7 @@ const shelves=[...new Set(archive.map(x=>x[7]))],lookup=Object.fromEntries(archi
   if(id==='hub66'){
    const acct=(window.PSAccount&&PSAccount.isLoggedIn())?PSAccount.profile():null;
    const who=acct?(acct.nickname||acct.username):F.clean($('fname')?.value||load('name',''));
- const context={version:window.__PS_APP_VERSION__||'8.3.0',who:who,uid:acct?String(acct.uid):''};
+ const context={version:window.__PS_APP_VERSION__||'8.4.0',who:who,uid:acct?String(acct.uid):''};
    if(state&&state.state!=='lobby'&&u)Object.assign(context,{round:state.round,mode:modes[state.mode],map:F.fields[state.field]?.[0]||'合作讨伐',seat:u.id,hp:u.hp,ammo:u.ammo,shield:u.shield,ap:u.ap,log:(u.news||[]).slice(0,5)});
    const hash='#cloud=1&who='+encodeURIComponent(who)+'&uid='+encodeURIComponent(acct?String(acct.uid):'')+'&report='+encodeURIComponent(JSON.stringify(context));
    window.open('./devhub.html'+hash,'_blank','noopener');

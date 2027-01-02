@@ -1,13 +1,24 @@
 #!/usr/bin/env node
 /* Build update-manifest.json for the resumable/verified Service Worker.
- * Usage: node tools/build-update-manifest.cjs [--check]
+ * Usage: node tools/build-update-manifest.cjs [--check | --check-index | --check-head]
  * Run after bumping version.json and index.html asset query versions.
  */
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const root = path.resolve(__dirname, '..');
-const { version, build, notes } = JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8'));
+// Read raw blobs, bypassing the checkout's autocrlf settings and stat cache.
+// A clean "git status" does not guarantee that the working files match a push.
+const snapshot = process.argv.includes('--check-head') ? 'HEAD' : process.argv.includes('--check-index') ? 'index' : '';
+const check = !!snapshot || process.argv.includes('--check');
+function git(...args) {
+  return require('node:child_process').execFileSync('git', args, { cwd: root, maxBuffer: 16 * 1024 * 1024 });
+}
+function read(rel) {
+  if (!snapshot) return fs.readFileSync(path.join(root, rel));
+  return git('cat-file', 'blob', (snapshot === 'HEAD' ? 'HEAD:' : ':') + rel);
+}
+const { version, build, notes } = JSON.parse(read('version.json'));
 const outFile = path.join(root, 'update-manifest.json');
 const V = encodeURIComponent(version);
 
@@ -36,7 +47,11 @@ function walk(dir, rel) {
     else if (ent.isFile()) assets.push('./' + r.split(path.sep).join('/'));
   }
 }
-walk(path.join(root, 'assets'), 'assets');
+if (snapshot) {
+  const paths = snapshot === 'HEAD' ? git('ls-tree', '-rz', '--name-only', 'HEAD', '--', 'assets') : git('ls-files', '-z', '--', 'assets');
+  for (const name of paths.toString().split('\0').filter(Boolean)) assets.push('./' + name);
+} else walk(path.join(root, 'assets'), 'assets');
+assets.sort();
 
 const extra = [
   './vendor/firebase/firebase-app-compat.js',
@@ -46,27 +61,33 @@ const extra = [
 const urls = [...new Set([...core, ...assets, ...extra])];
 const files = [];
 for (const url of urls) {
-  const filePath = path.join(root, decodeURIComponent(url.split('?')[0].replace(/^\.\//, '')));
-  if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
-    console.error('MISSING FILE for manifest:', url);
+  const rel = decodeURIComponent(url.split('?')[0].replace(/^\.\//, ''));
+  const bytes = read(rel);
+  if (rel.endsWith('.css') && bytes.includes('\r\n')) {
+    console.error(rel + ': CRLF detected. Save this CSS file with LF before generating the manifest (Git publishes LF).');
     process.exitCode = 1;
     continue;
   }
-  const bytes = fs.readFileSync(filePath);
   if (bytes.length > 8 * 1024 * 1024) throw new Error('file too large for manifest: ' + url);
   files.push({ url, size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex') });
 }
 if (process.exitCode) process.exit(process.exitCode);
 const manifest = { schema: 1, version, build: build || '', notes: notes || '', generatedAt: new Date().toISOString(), files };
 const text = JSON.stringify(manifest, null, 2) + '\n';
-if (process.argv.includes('--check')) {
-  if (!fs.existsSync(outFile) || fs.readFileSync(outFile, 'utf8') !== text) {
-    // generatedAt differs every run; compare semantic fields when checking existing manifests.
-    const existing = fs.existsSync(outFile) ? JSON.parse(fs.readFileSync(outFile, 'utf8')) : null;
-    const same = existing && existing.schema === manifest.schema && existing.version === manifest.version && existing.build === manifest.build && JSON.stringify(existing.files) === JSON.stringify(manifest.files);
-    if (!same) { console.error('update-manifest.json is out of date; run node tools/build-update-manifest.cjs'); process.exit(1); }
+if (check) {
+  const existing = JSON.parse(read('update-manifest.json'));
+  const source = snapshot || 'working tree';
+  if (existing.schema !== manifest.schema || existing.version !== version || existing.build !== manifest.build ||
+      existing.notes !== manifest.notes || JSON.stringify(existing.files) !== JSON.stringify(files)) {
+    console.error(source + ': update-manifest.json is out of date; run node tools/build-update-manifest.cjs');
+    for (const actual of files) {
+      const expected = existing.files?.find(f => f.url === actual.url);
+      if (!expected || expected.size !== actual.size || expected.sha256 !== actual.sha256)
+        console.error(actual.url, 'manifest:', expected?.size, 'bytes; actual:', actual.size, 'bytes; SHA-256:', actual.sha256);
+    }
+    process.exit(1);
   }
-  console.log('manifest check OK:', version, files.length, 'files');
+  console.log('manifest check OK:', source, version, files.length, 'files');
 } else {
   fs.writeFileSync(outFile, text);
   console.log('wrote update-manifest.json:', version, files.length, 'files', Buffer.byteLength(text), 'bytes');

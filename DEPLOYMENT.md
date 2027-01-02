@@ -28,7 +28,10 @@
 3. 在 `script.js` 的 `DEVLOG_SEED` 最上面加新条目（`createdAt:null,updatedAt:null`），更新 `README.md`、`CHANGELOG-V8.md`、`devhub.html` 记录。
 4. 运行一次 `node tools/stamp-devlog.cjs`（为初稿写入真实生成时间；不要手填）。
 5. 运行 `node tests/tutorial.cjs --write-guide` 更新离线指南版本头；再 `node tests/tutorial.cjs`。
-6. 运行 `node tools/build-update-manifest.cjs`。
+6. 确认 CSS 使用 LF，运行 `node tools/build-update-manifest.cjs`，再加 `--check` 验证工作区。旧 Windows 工作区即使显示干净也可能保留 CRLF，请按错误指明的路径保存为 LF 后重新生成。
+   - 暂存全部发布文件后运行 `node tools/build-update-manifest.cjs --check-index`。提交后、推送前运行 `node tools/build-update-manifest.cjs --check-head`。两者均为只读，直接检查 Git 中的字节。若有差异，修正文件与清单，再核对相应快照。
+   - GitHub Actions 启用后，`Verify offline manifest` 在推送和拉取请求上检查实际提交，失败会列出差异文件。此检查本身不控制部署。
+   - 一次发布使用新的版本号。不要原地替换已发布版本的清单。旧更新器在新版本发布后可以直接更新至新版，无需删除存档。
 7. 运行测试（见下）和 `tools/preview8.py` 生成 preview。
 8. 打包 APK（见 `MobileHost/README.md` 与第 6 节），部署。
 

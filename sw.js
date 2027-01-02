@@ -1,6 +1,6 @@
 /* Pulse Strike (焦土战线) — Resumable, Verified, Version-Isolated Service Worker
  *
- * v8.3.0 见招拆招:
+ * v8.4.0 高光时刻:
  * - Reads update-manifest.json supplied with this release; only files listed there enter this version's cache.
  * - A file counts as downloaded only after fetch + body read + size/SHA-256 check.
  * - A file counts as written only after cache.put succeeds within a timeout.
@@ -11,7 +11,7 @@
  * - Legacy clients (old caches without updater.js) trigger auto skipWaiting so an old broken updater migrates when safe.
  */
 
-const APP_VERSION = '8.3.0';
+const APP_VERSION = '8.4.0';
 const CACHE_PREFIX = 'pulse-strike-v';
 const CACHE_NAME = CACHE_PREFIX + APP_VERSION;
 const MANIFEST_REL = 'update-manifest.json';
@@ -210,15 +210,27 @@ async function verifyCacheEntry(cache, file) {
   }
 }
 
+// Only repair transport/checkout changes when the result is byte-for-byte
+// the release file. Never substitute an alternate digest or normalize the cache.
+async function verifiedDownload(file, buffer) {
+  if (buffer.byteLength !== file.size && /\.css(?:\?|$)/i.test(file.url)) {
+    const css = new TextDecoder('utf-8', { ignoreBOM: true }).decode(buffer);
+    const eol = buffer.byteLength > file.size ? '\n' : '\r\n';
+    buffer = new TextEncoder().encode(css.replace(/\r?\n/g, eol)).buffer;
+  }
+  if (buffer.byteLength !== file.size) throw makeError('size_mismatch', 'size ' + buffer.byteLength + ' != ' + file.size);
+  const digest = await sha256Hex(buffer);
+  if (digest.toLowerCase() !== file.sha256.toLowerCase()) throw makeError('hash_mismatch', 'hash mismatch');
+  return buffer;
+}
+
 // A missing entry must not import a newer shell or module into a running release.
 async function refill(cache, file) {
   try {
     const fetched = await fetchBuffer(resolveInScope(file.url), FILE_TIMEOUT_MS, 'timeout');
-    if (fetched.buffer.byteLength === file.size &&
-        (await sha256Hex(fetched.buffer)).toLowerCase() === file.sha256.toLowerCase()) {
-      await writeCacheEntry(cache, file, fetched.buffer, fetched.contentType).catch(() => {});
-      return new Response(fetched.buffer, { headers: { 'Content-Type': fetched.contentType } });
-    }
+    const bytes = await verifiedDownload(file, fetched.buffer);
+    await writeCacheEntry(cache, file, bytes, fetched.contentType).catch(() => {});
+    return new Response(bytes, { headers: { 'Content-Type': fetched.contentType } });
   } catch {}
   return new Response('<meta charset="utf-8"><p>当前版本资源不完整，请联网后重试。</p><a href="./repair.html">打开更新救援页</a>', {
     status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }
@@ -351,15 +363,11 @@ async function runInstall(event) {
           progress.phase = 'downloading';
           await emit();
           const fetched = await fetchBuffer(resolveInScope(file.url), FILE_TIMEOUT_MS, 'timeout');
-          if (fetched.buffer.byteLength !== file.size) {
-            throw makeError('size_mismatch', 'size ' + fetched.buffer.byteLength + ' != ' + file.size);
-          }
-          const digest = await sha256Hex(fetched.buffer);
-          if (digest.toLowerCase() !== file.sha256.toLowerCase()) throw makeError('hash_mismatch', 'hash mismatch');
+          const bytes = await verifiedDownload(file, fetched.buffer);
           progress.downloaded++;
           progress.phase = 'writing';
           await emit();
-          await writeCacheEntry(cache, file, fetched.buffer, fetched.contentType);
+          await writeCacheEntry(cache, file, bytes, fetched.contentType);
           progress.written++;
           progress.phase = 'verifying';
           await emit();

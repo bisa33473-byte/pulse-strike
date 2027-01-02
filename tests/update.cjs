@@ -87,7 +87,17 @@ async function openManager(page) {
   try {
     // ---------- A. first install, verification, offline reload ----------
     const ctxA = await browser.newContext({ viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+    let sentCRLF = false;
+    server.setHandler((req, res, url) => {
+      if (url.pathname !== '/boundary-ui.css') return false;
+      sentCRLF = true;
+      res.writeHead(200, { 'Content-Type': 'text/css' });
+      res.end(fs.readFileSync(path.join(workspace, 'boundary-ui.css'), 'utf8').replace(/\r?\n/g, '\r\n'));
+      return true;
+    });
     const { page: a, errors: errA } = await installBase(ctxA, server);
+    server.setHandler(null);
+    assert(sentCRLF);
     const manifest0 = JSON.parse(fs.readFileSync(path.join(workspace, 'update-manifest.json'), 'utf8'));
     assert.equal(await assertCacheMatchesManifest(a, workspace, BASE_VERSION), manifest0.files.length);
     const meta0 = await a.evaluate(async () => {
@@ -318,6 +328,54 @@ async function openManager(page) {
     assert(progressG && progressG.verified === progressG.total, 'reload mid-download must finish with all files verified');
     console.log('G reload mid-download resumed; reused=' + progressG.reused + ', final verified=' + progressG.verified + '/' + progressG.total);
     await ctxG.close();
+
+    // H. V8.3.0 regression: manifest generated from CRLF, Git served LF.
+    server.setHandler(null);
+    server.setRoot(workspace);
+    const ctxH = await browser.newContext();
+    const { page: h, errors: errH } = await installBase(ctxH, server);
+    const file = path.join(targetDir, 'boundary-ui.css');
+    const manifestFile = path.join(targetDir, 'update-manifest.json');
+    const manifest = JSON.parse(fs.readFileSync(manifestFile));
+    const css = fs.readFileSync(file, 'utf8');
+    const windows = Buffer.from(css.replace(/\r?\n/g, '\r\n'));
+    assert(windows.length > Buffer.byteLength(css));
+    const entry = manifest.files.find(f => f.url.startsWith('./boundary-ui.css?'));
+    entry.size = windows.length;
+    entry.sha256 = require('node:crypto').createHash('sha256').update(windows).digest('hex');
+    fs.writeFileSync(manifestFile, JSON.stringify(manifest));
+    fs.writeFileSync(file, windows);
+    for (const args of [[], ['--check']]) {
+      const result = require('node:child_process').spawnSync(process.execPath,
+        [path.join(targetDir, 'tools/build-update-manifest.cjs'), ...args], { cwd: targetDir, encoding: 'utf8' });
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /boundary-ui\.css: CRLF/);
+    }
+    // Same size after EOL conversion, one wrong character. Must not commit.
+    fs.writeFileSync(file, (css[0] === 'x' ? 'y' : 'x') + css.slice(1));
+    server.setRoot(targetDir);
+    await h.evaluate(() => window.PulseUpdater.checkNow());
+    await h.waitForFunction(() => window.PulseUpdater.getSnapshot().phase === 'failed', null, { timeout: 30000 });
+    assert.equal(await h.evaluate(() => window.PulseUpdater.getSnapshot().error.code), 'hash_mismatch');
+    assert.equal(await h.evaluate(() => window.__PS_APP_VERSION__), BASE_VERSION);
+    await assertCacheMatchesManifest(h, workspace, BASE_VERSION);
+    fs.writeFileSync(file, css);
+    await h.locator('#ps-update-bar [data-upd="retry"]').click();
+    await h.waitForFunction(v => window.__PS_APP_VERSION__ === v, NEXT_VERSION, { timeout: 45000 });
+    await waitForCache(h, NEXT_VERSION);
+    await assertCacheMatchesManifest(h, targetDir, NEXT_VERSION);
+    // A later cache miss must apply exactly the same validation.
+    const refill = await h.evaluate(async ({ url, version }) => {
+      const cache = await caches.open('pulse-strike-v' + version);
+      if (!await cache.delete(url)) throw Error('missing CSS');
+      return (await fetch(url)).status;
+    }, { url: entry.url, version: NEXT_VERSION });
+    assert.equal(refill, 200);
+    await assertCacheMatchesManifest(h, targetDir, NEXT_VERSION);
+    assert.deepEqual(errH, []);
+    await ctxH.close();
+    console.log('H CSS both EOL directions, corrupt content rejected, resume and refill verified');
+
 
     assert.deepEqual(errF, []); assert.deepEqual(errD, []); assert.deepEqual(errE, []); assert.deepEqual(errG, []);
     console.log('UPDATE TESTS OK');

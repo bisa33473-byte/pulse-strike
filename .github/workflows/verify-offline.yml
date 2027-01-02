@@ -1,0 +1,13 @@
+name: Verify offline manifest
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check actual Git blobs against the release manifest
+        run: node tools/build-update-manifest.cjs --check-head
